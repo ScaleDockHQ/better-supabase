@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"currencies">;
+export type Insert = InsertOf<"currencies">;
+export type Update = UpdateOf<"currencies">;
 
 export const currenciesTable = /*#__PURE__*/ defineTable({"key":"currencies","name":"currencies","schema":"public","kind":"table","columns":{"code":{"db":"code","type":"text"},"name":{"db":"name","type":"text"},"symbol":{"db":"symbol","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["code"],"uniqueKeys":{},"relations":{"customerAssets":{"table":"customerAssets","kind":"many","nullable":true,"foreignKey":"customer_assets_currency_fkey","columns":["code"],"references":["currency"],"direction":"reverse"},"inventoryStockRecords":{"table":"inventoryStockRecords","kind":"many","nullable":true,"foreignKey":"inventory_stock_records_currency_fkey","columns":["code"],"references":["currency"],"direction":"reverse"},"productSupplierLinks":{"table":"productSupplierLinks","kind":"many","nullable":true,"foreignKey":"product_supplier_links_currency_fkey","columns":["code"],"references":["currency"],"direction":"reverse"},"products":{"table":"products","kind":"many","nullable":true,"foreignKey":"products_currency_fkey","columns":["code"],"references":["currency"],"direction":"reverse"},"suppliers":{"table":"suppliers","kind":"many","nullable":true,"foreignKey":"suppliers_currency_fkey","columns":["code"],"references":["currency"],"direction":"reverse"},"taskMaterials":{"table":"taskMaterials","kind":"many","nullable":true,"foreignKey":"task_materials_currency_fkey","columns":["code"],"references":["currency"],"direction":"reverse"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

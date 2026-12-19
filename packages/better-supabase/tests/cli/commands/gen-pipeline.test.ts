@@ -7,7 +7,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { BetterSupabaseConfig } from "../../../src/config/index.ts";
@@ -215,5 +215,102 @@ describe("gen --only", () => {
     const result = await run(["gen", "--only", "lint", "--cwd", root]);
     expect(result.code).toBe(2);
     expect(result.stderr).toContain('Unknown gen task "lint"');
+  });
+});
+
+describe("staged pipeline overlay", () => {
+  it("exposes staged files to downstream steps in dry-run, check and write modes", async () => {
+    const seedSrc = resolve(
+      import.meta.dirname,
+      "../../../src/testing/seed.ts",
+    );
+
+    await mkdir(join(root, "supabase"), { recursive: true });
+    await writeFile(
+      join(root, "supabase/seed.ts"),
+      `import { defineSeed } from ${JSON.stringify(seedSrc)};
+import { SEED_ORG, stagedSchema } from "../src/db/staged-helper.ts";
+
+export const seed = defineSeed(stagedSchema, {
+  organizations: {
+    staged: { id: SEED_ORG, name: "Staged Org" },
+  },
+});
+`,
+    );
+
+    const staged = new Map<string, string>([
+      [
+        join(root, "src/db/staged-helper.ts"),
+        `export const SEED_ORG = "00000000-0000-0000-0000-000000000001";
+export const stagedSchema = {
+  meta: {
+    version: 1,
+    casing: "camel",
+    enums: {},
+    functions: {},
+    tables: {
+      organizations: {
+        key: "organizations",
+        name: "organizations",
+        schema: "public",
+        kind: "table",
+        primaryKey: ["id"],
+        uniqueKeys: {},
+        relations: {},
+        flags: {},
+        columns: {
+          id: { db: "id", type: "uuid", nullable: false, hasDefault: false },
+          name: { db: "name", type: "text", nullable: false, hasDefault: false },
+        },
+      },
+    },
+  },
+};
+`,
+      ],
+    ]);
+
+    const dry = await runSteps(["seed"], {
+      config: resolved(),
+      env: {},
+      check: false,
+      dryRun: true,
+      paint: plain,
+      staged,
+    });
+
+    expect(dry[0]?.result.error).toBeUndefined();
+    expect(dry[0]?.result.code).toBe(0);
+    expect(dry[0]?.result.output).toContain(
+      "Would create supabase/seeds/000_better_supabase.sql",
+    );
+
+    const checked = await runSteps(["seed"], {
+      config: resolved(),
+      env: {},
+      check: true,
+      paint: plain,
+      staged,
+    });
+
+    expect(checked[0]?.result.code).toBe(1);
+    expect(checked[0]?.result.errorCode).toBe("check_failed");
+
+    const written = await runSteps(["seed"], {
+      config: resolved(),
+      env: {},
+      check: false,
+      paint: plain,
+      staged,
+    });
+
+    expect(written[0]?.result.code).toBe(0);
+    expect(
+      await readFile(
+        join(root, "supabase/seeds/000_better_supabase.sql"),
+        "utf-8",
+      ),
+    ).toContain("00000000-0000-0000-0000-000000000001");
   });
 });

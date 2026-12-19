@@ -109,6 +109,67 @@ describe("readSupabaseConfig", () => {
     await mkdir(join(dir, ".git"));
     expect(findSupabaseRoot(nested)).toBe(dir);
   });
+
+  it("applies explicitly selected project overrides even without env()", async () => {
+    await writeFile(
+      join(dir, "supabase/config.toml"),
+      [
+        'project_id = "demo"',
+        "[auth]",
+        'site_url = "http://127.0.0.1:3000"',
+        "jwt_expiry = 3600",
+        "[db.seed]",
+        "enabled = true",
+        "[remotes.production]",
+        'project_id = "abcdefghijklmnopqrst"',
+        "[remotes.production.auth]",
+        'site_url = "https://prod.example.test"',
+        "",
+      ].join("\n"),
+    );
+
+    const base = await readSupabaseConfig(dir);
+    expect(base?.parser).toBe("smol-toml");
+    expect(tomlGet(base!.document, ["auth", "site_url"])).toBe(
+      "http://127.0.0.1:3000",
+    );
+    expect(tomlGet(base!.document, ["db", "seed", "enabled"])).toBe(true);
+
+    const prod = await readSupabaseConfig(dir, {
+      projectRef: "abcdefghijklmnopqrst",
+    });
+
+    expect(prod?.parser).toBe("@supabase/config");
+    expect(tomlGet(prod!.document, ["auth", "site_url"])).toBe(
+      "https://prod.example.test",
+    );
+    expect(tomlGet(prod!.document, ["auth", "jwt_expiry"])).toBe(3600);
+    expect(tomlGet(prod!.document, ["db", "seed", "enabled"])).toBe(false);
+    expect(prod).not.toBe(base);
+
+    const fromText = supabaseConfigFromText(
+      [
+        'project_id = "demo"',
+        "[auth]",
+        'site_url = "http://127.0.0.1:3000"',
+        "[db.seed]",
+        "enabled = true",
+        "[remotes.staging]",
+        'project_id = "zyxwvutsrqponmlkjihg"',
+        "[remotes.staging.auth]",
+        'site_url = "https://staging.example.test"',
+        "",
+      ].join("\n"),
+      "supabase/config.toml",
+      { projectRef: "zyxwvutsrqponmlkjihg" },
+    );
+
+    expect(tomlGet(fromText.document, ["auth", "site_url"])).toBe(
+      "https://staging.example.test",
+    );
+    expect(tomlGet(fromText.document, ["db", "seed", "enabled"])).toBe(false);
+    expect(tomlGet(fromText.document, ["remotes"])).toBeUndefined();
+  });
 });
 
 describe("parseToml", () => {

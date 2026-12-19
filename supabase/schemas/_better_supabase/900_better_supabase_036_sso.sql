@@ -1,6 +1,6 @@
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:3a887695716bb101dc09c89a315219f65a0c72eff8b6454a78e94b822e70a700
+-- @bsb-hash sha256:22dc7636b763e07861012443c6004c2397f8473db18ee7499f5af315247682e5
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -210,7 +210,7 @@ begin
     limit 1
   ), 'member') into v_role;
   if v_current is null then
-    insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_role)::text or r."key" = (v_role)::text) order by (r."id"::text = (v_role)::text) desc limit 1));
+    insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
     perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
@@ -221,7 +221,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role)
   );
   elsif v_current is distinct from v_role then
-    update "public"."memberships" mm set "role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_role)::text or r."key" = (v_role)::text) order by (r."id"::text = (v_role)::text) desc limit 1) where mm."organization_id" = v_tenant and mm."user_id" = v_user;
+    update "public"."memberships" mm set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) where mm."organization_id" = v_tenant and mm."user_id" = v_user;
     perform "better_supabase".emit_event('organization.role_changed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role, 'previousRole', v_current), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
   perform better_supabase.audit_event(
     event_type => 'organization.role_changed',
@@ -1170,7 +1170,7 @@ begin
       where x."tenant_id" = v_tenant and x."verified_at" is not null and x."auto_join_role" is not null
         and x."domain" = lower(split_part(v_email, '@', 2));
       if v_role is not null then
-        insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_role)::text or r."key" = (v_role)::text) order by (r."id"::text = (v_role)::text) desc limit 1));
+        insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
         perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',

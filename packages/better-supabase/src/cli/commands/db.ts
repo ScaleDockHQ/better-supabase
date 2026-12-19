@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
 import type { ConsentRequest } from "../core/agent.ts";
@@ -9,6 +10,7 @@ import type { CliEnv } from "../env.ts";
 import type {
   InStackDiffOptions,
   InStackDiffResult,
+  RenderedPlanFile,
 } from "../in-stack-diff.ts";
 
 import { parseRenameHints } from "../../create/index.ts";
@@ -281,6 +283,118 @@ function cliDiffCommand(
   }
 }
 
+/** Advances a 14-digit UTC migration version by `step` seconds. */
+function nextMigrationVersion(base: string, step: number): string {
+  if (step === 0) {
+    return base;
+  }
+
+  const parsed = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/u.exec(base);
+
+  if (parsed === null) {
+    return String(BigInt(base) + BigInt(step)).padStart(base.length, "0");
+  }
+
+  const [, year, month, day, hour, minute, second] = parsed;
+
+  const epoch = Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second) + step,
+  );
+
+  return migrationVersion(new Date(epoch));
+}
+
+/**
+ * Reserves strictly ordered, collision-free migration file paths for all
+ * rendered segments and refuses to overwrite any existing file.
+ */
+export function reserveMigrationPaths(
+  root: string,
+  supabaseDir: string,
+  name: string,
+  files: readonly RenderedPlanFile[],
+  existingMigrations: readonly string[],
+  now: Date = new Date(),
+): readonly { readonly path: string; readonly contents: string }[] {
+  let maxExisting = "";
+
+  for (const existing of existingMigrations) {
+    const version = /^(\d+)_/u.exec(basename(existing))?.[1];
+
+    if (version !== undefined && version > maxExisting) {
+      maxExisting = version;
+    }
+  }
+
+  let cursor = migrationVersion(now);
+
+  if (maxExisting !== "" && cursor <= maxExisting) {
+    cursor = nextMigrationVersion(maxExisting, 1);
+  }
+
+  const reserved: { path: string; contents: string }[] = [];
+
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+
+    if (file === undefined) {
+      continue;
+    }
+
+    const version = index === 0 ? cursor : nextMigrationVersion(cursor, index);
+    const suffix = file.suffix ?? "";
+
+    const filePath = join(
+      root,
+      supabaseDir,
+      "migrations",
+      `${version}_${name}${suffix}.sql`,
+    );
+
+    if (existsSync(filePath)) {
+      throw new CliError(
+        "check_failed",
+        `Refusing to overwrite existing migration ${display(root, filePath)}.`,
+      );
+    }
+
+    reserved.push({
+      path: filePath,
+      contents: `${MIGRATION_HEADER}\n${file.contents.trimEnd()}\n`,
+    });
+  }
+
+  return reserved;
+}
+
+/** Proof and safety flags that require the local in-stack planner. */
+function unsupportedFallbackFlags(args: DbDiffFlags): readonly string[] {
+  const flags: string[] = [];
+
+  if (args.prove === true) {
+    flags.push("--prove");
+  }
+
+  if (args["allow-unproven"] === true) {
+    flags.push("--allow-unproven");
+  }
+
+  if (args["allow-data-loss"] === true) {
+    flags.push("--allow-data-loss");
+  }
+
+  if (args["allow-platform-statements"] === true) {
+    flags.push("--allow-platform-statements");
+  }
+
+  return flags;
+}
+
 /**
  * Turns the declarative schema into a migration with the Supabase CLI's command
  * for the project's workflow. When the CLI can't start its shadow database (no
@@ -337,6 +451,15 @@ export async function runDbDiff(
     (workflow === "pg-delta" && url !== null && isLocalDatabaseUrl(url));
 
   if (!library) {
+    const unsupported = unsupportedFallbackFlags(args);
+
+    if (unsupported.length > 0) {
+      throw new CliError(
+        "usage",
+        `db diff cannot enforce ${unsupported.join(", ")} through the Supabase CLI fallback. Start a local stack or pass --in-stack.`,
+      );
+    }
+
     const command = cliDiffCommand(workflow, name, strictCoverage);
     const exitCode = command.includes("--exit-code");
     const result = await deps.supabase(command, config.root, env);
@@ -413,12 +536,41 @@ export async function runDbDiff(
     );
   }
 
-  const { sql } = result;
+  const { sql, warnings, skipped, schemaDml, segmentProblems } = result;
+
+  const renderedFiles =
+    result.files.length > 0
+      ? result.files
+      : sql === ""
+        ? []
+        : [
+            {
+              suffix: null,
+              contents: sql,
+              transactional: true,
+              actionCount: 1,
+            },
+          ];
 
   for (const issue of result.issues) {
     if (issue.severity !== "error") {
       deps.log(issue.message);
     }
+  }
+
+  for (const warning of warnings) {
+    const loc =
+      warning.file === undefined
+        ? ""
+        : `${warning.file}${warning.line === undefined ? "" : `:${String(warning.line)}`}: `;
+
+    deps.log(`[${warning.code}] ${loc}${warning.message}`);
+  }
+
+  for (const item of skipped) {
+    deps.log(
+      `Skipped statement in ${item.file}: ${item.stmt.split("\n")[0] ?? ""}`,
+    );
   }
 
   const data = {
@@ -427,11 +579,39 @@ export async function runDbDiff(
     cache: result.cache,
     changes: sql !== "",
     issues: result.issues,
+    warnings,
+    skipped,
+    schemaDml,
+    segmentProblems,
     blocking: result.blocking,
     custom: result.custom,
     platform: result.platform,
     ...(result.proof === undefined ? {} : { proof: result.proof }),
   };
+
+  if (schemaDml.length > 0) {
+    return {
+      code: 1,
+      errorCode: "check_failed",
+      error: `Declarative schema files contain DML statements, so nothing was written:\n${schemaDml
+        .map((item) => `  ${item.file}: ${item.stmt.split("\n")[0] ?? ""}`)
+        .join(
+          "\n",
+        )}\nMove data statements to a migration or block data file, not declarative schemas or _custom/.`,
+      data,
+    };
+  }
+
+  if (segmentProblems.length > 0) {
+    return {
+      code: 1,
+      errorCode: "check_failed",
+      error: `The rendered migration cannot be executed cleanly by the Supabase runner, so nothing was written:\n${segmentProblems
+        .map((problem) => `  ${problem}`)
+        .join("\n")}`,
+      data,
+    };
+  }
 
   if (result.blocking.length > 0) {
     return {
@@ -488,6 +668,19 @@ export async function runDbDiff(
   }
 
   if (result.gate.blocked) {
+    const ambiguous = result.gate.ambiguousHints;
+
+    if (ambiguous.length > 0 && result.gate.destructive.length === 0) {
+      return {
+        code: 1,
+        errorCode: "check_failed",
+        error: `Ambiguous rename hint(s), so nothing was written:\n${ambiguous
+          .map((hint) => `  ${hint.from} -> ${hint.to}`)
+          .join("\n")}\nQualify each rename hint with schema and table.`,
+        data,
+      };
+    }
+
     return {
       code: 1,
       errorCode: "check_failed",
@@ -508,20 +701,28 @@ export async function runDbDiff(
     return { code: 0, output: sql, data };
   }
 
-  const path = join(
+  const planned = reserveMigrationPaths(
     config.root,
     dir,
-    "migrations",
-    `${migrationVersion(new Date())}_${name}.sql`,
+    name,
+    renderedFiles,
+    migrations,
   );
 
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${MIGRATION_HEADER}\n${sql}\n`);
+  for (const entry of planned) {
+    await mkdir(dirname(entry.path), { recursive: true });
+    await writeFile(entry.path, entry.contents, { flag: "wx" });
+  }
+
+  const written = planned.map((entry) => display(config.root, entry.path));
 
   return {
     code: 0,
-    output: `Wrote ${display(config.root, path)}. Review it before you apply it.`,
-    data: { ...data, file: display(config.root, path) },
+    output:
+      written.length === 1
+        ? `Wrote ${written[0] ?? ""}. Review it before you apply it.`
+        : `Wrote ${String(written.length)} migration files:\n${written.map((item) => `  ${item}`).join("\n")}\nReview them before you apply them.`,
+    data: { ...data, file: written[0], files: written },
   };
 }
 

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"subscriptions">;
+export type Insert = InsertOf<"subscriptions">;
+export type Update = UpdateOf<"subscriptions">;
 
 export const subscriptionsTable = /*#__PURE__*/ defineTable({"key":"subscriptions","name":"subscriptions","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"planKey":{"db":"plan_key","type":"text"},"status":{"db":"status","type":"text","hasDefault":true,"enum":["active","trialing","past_due","canceled"]},"currentPeriodEnd":{"db":"current_period_end","type":"timestamptz","nullable":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["organizationId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"subscriptions_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"plan":{"table":"plans","kind":"one","nullable":false,"foreignKey":"subscriptions_plan_key_fkey","columns":["planKey"],"references":["key"],"direction":"forward"}},"flags":{}});

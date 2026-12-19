@@ -672,8 +672,10 @@ export interface AuthorizationFieldView {
   /**
    * The `jsonb` column of the view that holds the caller's decisions for the
    * row, as `{ "<column>": { "read": boolean, "write": boolean } }` keyed by
-   * database column name. Rows then carry it as `fields` (`RowFields`). Without
-   * it rows carry no `fields`. Default: none.
+   * database column name. Rows then carry it as `fields` (`RowFields`).
+   * Populate this only when the view actually defines that column; omit it when
+   * the view has no decisions column so reads do not select a nonexistent
+   * column. Default: none.
    */
   readonly fieldsColumn?: string;
 }

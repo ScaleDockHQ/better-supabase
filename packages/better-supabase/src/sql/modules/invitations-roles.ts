@@ -32,12 +32,14 @@ function roleIn(
   }
 
   const access = ctx.of("permissions");
+  const rolesTable = access.table("roles");
   const rid = access.col("roles", "id");
   const key = access.col("roles", "key");
   const text = `(${expr})::text`;
+  const typed = `better_supabase.try_column_type(${text}, (null::${rolesTable}).${rid})`;
   const own = tenantRoleScope(ctx, tenant);
 
-  return `(select r.${rid} from ${access.table("roles")} r where (r.${rid}::text = ${text} or r.${key} = ${text}) and ${scoped}${own.where} order by (r.${rid}::text = ${text}) desc${own.order} limit 1)`;
+  return `(select r.${rid} from ${rolesTable} r where (r.${rid} = ${typed} or r.${key} = ${text}) and ${scoped}${own.where} order by coalesce(r.${rid} = ${typed}, false) desc${own.order} limit 1)`;
 }
 
 /**
@@ -98,14 +100,20 @@ export function platformAssignment(ctx: BlockSqlContext): PlatformAssignment {
 
     const name = (stored: string) =>
       through
-        ? `(select r.${through.column}::text from ${through.table} r where r.${through.id}::text = (${stored})::text)`
+        ? `(select r.${through.column}::text from ${through.table} r where r.${through.id} = better_supabase.try_column_type((${stored})::text, (null::${through.table}).${through.id}))`
         : `(${stored})::text`;
 
     return {
-      value: (expr) =>
-        through
-          ? `(select r.${through.id} from ${through.table} r where (r.${through.id}::text = (${expr})::text or r.${through.column}::text = (${expr})::text)${platformOnly} order by (r.${through.id}::text = (${expr})::text) desc limit 1)`
-          : expr,
+      value: (expr) => {
+        if (!through) {
+          return expr;
+        }
+
+        const exprText = `(${expr})::text`;
+        const typedExpr = `better_supabase.try_column_type(${exprText}, (null::${through.table}).${through.id})`;
+
+        return `(select r.${through.id} from ${through.table} r where (r.${through.id} = ${typedExpr} or r.${through.column}::text = ${exprText})${platformOnly} order by coalesce(r.${through.id} = ${typedExpr}, false) desc limit 1)`;
+      },
       assign(stored) {
         return this.value(stored);
       },
@@ -187,7 +195,7 @@ as $$
 begin
   if new.${platform.role} is not null and not exists (
     select 1 from ${through.table} r
-    where r.${through.id}::text = new.${platform.role}::text and (${through.where.replaceAll("{row}", "r")})
+    where r.${through.id} = better_supabase.try_column_type(new.${platform.role}::text, (null::${through.table}).${through.id}) and (${through.where.replaceAll("{row}", "r")})
   ) then
     raise exception 'Role % is not a platform role', new.${platform.role}
       using errcode = '23514', hint = 'PLATFORM_ROLE_SCOPE';

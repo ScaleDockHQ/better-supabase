@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:05bb1ada7095f9915c09ba560a3851f8695c7457ccf1a043e267deb9e8e9552b
+-- @bsb-hash sha256:02becbcaacf017c8bcce6e2239d78e9270c6d086bca681f774cdda1c014f1ab9
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,26 +13,23 @@ create table "better_supabase"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz,
+  constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'))
 );
-alter table "better_supabase"."invitations" alter column "tenant_id" set not null;
-alter table "better_supabase"."invitations" alter column "role" drop default;
-alter table "better_supabase"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "better_supabase"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "better_supabase"."invitations" ("tenant_id", "created_at");
-alter table "better_supabase"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create index invitations_invited_by_idx on "better_supabase"."invitations" ("invited_by");
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
-alter table "better_supabase"."invitations"
-  add constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'));
 
 alter table "better_supabase"."invitations" enable row level security;
 revoke all on "better_supabase"."invitations" from public, anon, authenticated;
@@ -774,7 +771,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:df47096e148ad752b96ae39168f202ceb3ecaf2982683f444f913711d3e830ef
+-- @bsb-hash sha256:22b9801339f5351ab526a6f812209f543e349eb4be7b4fc047a2b2ff374e4aaf
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -786,26 +783,23 @@ create table "better_supabase"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz,
+  constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'))
 );
-alter table "better_supabase"."invitations" alter column "tenant_id" set not null;
-alter table "better_supabase"."invitations" alter column "role" drop default;
-alter table "better_supabase"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "better_supabase"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "better_supabase"."invitations" ("tenant_id", "created_at");
-alter table "better_supabase"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create index invitations_invited_by_idx on "better_supabase"."invitations" ("invited_by");
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
-alter table "better_supabase"."invitations"
-  add constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'));
 
 alter table "better_supabase"."invitations" enable row level security;
 revoke all on "better_supabase"."invitations" from public, anon, authenticated;
@@ -1640,7 +1634,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:b73349b2dd17ce7b22f2067933ad44bba02de185612cc064837433ceb830fa97
+-- @bsb-hash sha256:48cb504a88b4d5a06c20054e5fa1cd1468be0390a59f49b7dc6edb90867ceda5
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1658,26 +1652,23 @@ create table "app_private"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz,
+  constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'))
 );
-alter table "app_private"."invitations" alter column "tenant_id" set not null;
-alter table "app_private"."invitations" alter column "role" drop default;
-alter table "app_private"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "app_private"."invitations" add column "created_at" timestamptz not null default now();
-alter table "app_private"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "app_private"."invitations" add column "declined_at" timestamptz;
-alter table "app_private"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "app_private"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "app_private"."invitations" ("tenant_id", "created_at");
-alter table "app_private"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "app_private"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create index invitations_invited_by_idx on "app_private"."invitations" ("invited_by");
 create index invitations_accepted_by_idx on "app_private"."invitations" ("accepted_by");
-alter table "app_private"."invitations"
-  add constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'));
 
 alter table "app_private"."invitations" enable row level security;
 revoke all on "app_private"."invitations" from public, anon, authenticated;
@@ -2419,7 +2410,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:e478868a807ee72837ae9404be35ae4d2dfc09dfa1686f52ee0a6b16038256c2
+-- @bsb-hash sha256:30073e991df7a95a8522a885fa4d497f001e4af1b4288bf9dad7c4d2d81549a2
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2431,26 +2422,23 @@ create table "better_supabase"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz,
+  constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'))
 );
-alter table "better_supabase"."invitations" alter column "tenant_id" set not null;
-alter table "better_supabase"."invitations" alter column "role" drop default;
-alter table "better_supabase"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "better_supabase"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "better_supabase"."invitations" ("tenant_id", "created_at");
-alter table "better_supabase"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create index invitations_invited_by_idx on "better_supabase"."invitations" ("invited_by");
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
-alter table "better_supabase"."invitations"
-  add constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'));
 
 alter table "better_supabase"."invitations" enable row level security;
 revoke all on "better_supabase"."invitations" from public, anon, authenticated;
@@ -3328,7 +3316,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:69c93835438c37a24aa76e080c359fe8e7a29c11ce54281cb1b82f88729f6d58
+-- @bsb-hash sha256:36d003f6984e44a998dfa71d32b94bc290ceec5666caee80c1addb61209b480d
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3341,24 +3329,23 @@ alter table "better_supabase"."invitations" add column if not exists "role" text
 alter table "better_supabase"."invitations" add column if not exists "token_hash" text;
 alter table "better_supabase"."invitations" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."invitations" add column if not exists "accepted_at" timestamptz;
-create index if not exists "invitations_id_idx" on "better_supabase"."invitations" ("id");
-create index if not exists "invitations_token_hash_idx" on "better_supabase"."invitations" ("token_hash");
 alter table "better_supabase"."invitations" add column if not exists "invited_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."invitations" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."invitations" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."invitations" add column if not exists "accepted_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."invitations" add column if not exists "declined_at" timestamptz;
 alter table "better_supabase"."invitations" add column if not exists "revoked_at" timestamptz;
 alter table "better_supabase"."invitations" add column if not exists "prefill" jsonb not null default '{}';
+create index if not exists "invitations_id_idx" on "better_supabase"."invitations" ("id");
+create index if not exists "invitations_token_hash_idx" on "better_supabase"."invitations" ("token_hash");
 create unique index if not exists invitations_open_email_idx
   on "better_supabase"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index if not exists invitations_tenant_created_idx on "better_supabase"."invitations" ("tenant_id", "created_at");
-alter table "better_supabase"."invitations" add column if not exists "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create index if not exists invitations_invited_by_idx on "better_supabase"."invitations" ("invited_by");
 create index if not exists invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
-
 
 alter table "better_supabase"."invitations" enable row level security;
 grant select on "better_supabase"."invitations" to authenticated;
@@ -4103,7 +4090,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:4d8bb400be06a3975ec08c9ba5fc2f25653c3782ab33a95726fd1c52aafec274
+-- @bsb-hash sha256:5b995dd6f8b26502fdd49a03743d0700212a8162323064a04749d187dcc2f9f0
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4115,26 +4102,23 @@ create table "better_supabase"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz,
+  constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'))
 );
-alter table "better_supabase"."invitations" alter column "org_id" set not null;
-alter table "better_supabase"."invitations" alter column "role" drop default;
-alter table "better_supabase"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "better_supabase"."invitations" ("org_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "better_supabase"."invitations" ("org_id", "created_at");
-alter table "better_supabase"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create index invitations_invited_by_idx on "better_supabase"."invitations" ("invited_by");
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
-alter table "better_supabase"."invitations"
-  add constraint bsb_invitations_role_check check ("role" in ('owner', 'admin', 'member', 'viewer'));
 
 alter table "better_supabase"."invitations" enable row level security;
 revoke all on "better_supabase"."invitations" from public, anon, authenticated;

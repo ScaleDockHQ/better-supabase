@@ -150,7 +150,7 @@ export function harnessSandboxSave(
         ${s.stoppedAt} = null,
         ${s.lastUsedAt} = now(),
         ${s.updatedAt} = now()
-      where cur.${s.tenant} is not distinct from excluded.${s.tenant};`,
+      where ${notDistinct(`cur.${s.tenant}`, `excluded.${s.tenant}`)};`,
         raise(
           "sandbox % belongs to another tenant",
           "42501",
@@ -236,7 +236,7 @@ begin
     ${s.stoppedAt} = null,
     ${s.lastUsedAt} = now(),
     ${s.updatedAt} = now()
-  where cur.${s.tenant} is not distinct from excluded.${s.tenant}
+  where ${notDistinct(`cur.${s.tenant}`, `excluded.${s.tenant}`)}
   returning * into v_row;`,
     raise(
       "sandbox % belongs to another tenant",

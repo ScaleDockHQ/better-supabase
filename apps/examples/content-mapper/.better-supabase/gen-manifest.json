@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "src/lib/supabase/generated.meta.d.ts",
+      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.meta.js",
+      "hash": "sha256:d2eefe15684522a23a184a109f0eb3e2ef1e4c06abe718e7556ddb37ac491b80",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.ts",
+      "hash": "sha256:a0fe39d598bb852c6d88760c88fba10317b650490bfe2521b099c6a38fdbe4b2",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/schema.bsb",
+      "hash": "sha256:28a0fef98859a42dbb36f6a00be7ffe84f5cdb952d370fa56132cb54c5b44d4d",
+      "task": "types"
+    }
+  ]
+}

@@ -77,7 +77,7 @@ describe("organizations module", () => {
     const sql = body(modules, ownTablesOf(modules, ["permissions"]));
 
     expect(sql).toContain(
-      `(select r."id" from "public"."roles" r where (r."id"::text = (role)::text or r."key" = (role)::text) and (r."organization_id" = organization or r."organization_id" is null) order by (r."id"::text = (role)::text) desc, (r."organization_id" is not null) desc limit 1)`,
+      `(select r."id" from "public"."roles" r where (r."id" = better_supabase.try_column_type((role)::text, (null::"public"."roles")."id") or r."key" = (role)::text) and (r."organization_id" = organization or r."organization_id" is null) order by coalesce(r."id" = better_supabase.try_column_type((role)::text, (null::"public"."roles")."id"), false) desc, (r."organization_id" is not null) desc limit 1)`,
     );
     expect(body({ permissions: { model: "catalog" } })).not.toContain(
       "is not null) desc limit 1",
@@ -228,7 +228,7 @@ describe("organizations module", () => {
       "from unnest(array['website', 'default_currency']) c\n  where attrs ? c;",
     );
     expect(sql).toContain(
-      'select r."id" from "better_supabase"."roles" r where (r."id"::text = (\'owner\')::text',
+      'select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((\'owner\')::text, (null::"better_supabase"."roles")."id")',
     );
     expect(sql).toContain(
       `to_regprocedure('"public"."seed_organization"(uuid, uuid)')`,
@@ -429,7 +429,7 @@ describe("roles through a lookup table", () => {
       `can_assign(target_tenant, (select r."key"::text from "public"."team_roles" r where r."id"::text = (target_role)::text))`,
     );
     expect(sql).toContain(
-      `set "role_id" = (select r."id" from "public"."team_roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text)`,
+      `set "role_id" = (select r."id" from "public"."team_roles" r where (r."id" = better_supabase.try_column_type((role)::text, (null::"public"."team_roles")."id") or r."key"::text = (role)::text)`,
     );
     expect(sql).toContain("hint = 'ORGANIZATION_ROLE_UNKNOWN'");
 
@@ -450,7 +450,7 @@ describe("roles through a lookup table", () => {
     })!;
 
     expect(invitations).toContain(
-      `if (select r."id" from "public"."team_roles" r where (r."id"::text = (invitee_role)::text`,
+      `if (select r."id" from "public"."team_roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"public"."team_roles")."id")`,
     );
     expect(invitations).toContain(
       `can_assign(tenant, (select r."key"::text from "public"."team_roles" r where r."id"::text = (((select r."id" from "public"."team_roles" r where (`,

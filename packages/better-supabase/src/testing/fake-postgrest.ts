@@ -66,6 +66,13 @@ function json(
   });
 }
 
+function abortReason(signal: AbortSignal): unknown {
+  return (
+    signal.reason ??
+    new DOMException("This operation was aborted", "AbortError")
+  );
+}
+
 /**
  * A PostgREST stand-in at the `fetch` level, so the real supabase-js client
  * (and its URL building, headers and error handling) runs in a test with no
@@ -91,6 +98,11 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
     init?: RequestInit,
   ): Promise<Response> => {
     const request = new Request(input, init);
+
+    if (request.signal.aborted) {
+      throw abortReason(request.signal);
+    }
+
     const url = new URL(request.url);
     const asked = request.method.toUpperCase();
     const method = asked === "HEAD" ? "GET" : asked;
@@ -128,7 +140,32 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
 
     requests.push(seen);
 
-    const reply = await handler(seen);
+    const { signal } = request;
+    let onAbort: (() => void) | undefined;
+    let reply;
+
+    try {
+      reply = await Promise.race([
+        Promise.resolve(handler(seen)),
+        new Promise<never>((_, reject) => {
+          onAbort = (): void => {
+            const reason = abortReason(signal);
+
+            reject(
+              reason instanceof Error
+                ? reason
+                : new DOMException(String(reason), "AbortError"),
+            );
+          };
+
+          signal.addEventListener("abort", onAbort, { once: true });
+        }),
+      ]);
+    } finally {
+      if (onAbort !== undefined) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
 
     if (reply.error) {
       return json(reply.status ?? 400, {
@@ -147,10 +184,18 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
 
     const headers: Record<string, string> = {};
 
-    if (prefer.includes("count=exact") || prefer.includes("count=estimated")) {
+    if (
+      prefer.includes("count=exact") ||
+      prefer.includes("count=estimated") ||
+      prefer.includes("count=planned")
+    ) {
       const total = reply.count ?? rows?.length ?? 0;
       headers["content-range"] =
         `${rows && rows.length > 0 ? `0-${String(rows.length - 1)}` : "*"}/${String(total)}`;
+    }
+
+    if (asked === "HEAD") {
+      return new Response(null, { status: reply.status ?? 200, headers });
     }
 
     if (wantsObject) {

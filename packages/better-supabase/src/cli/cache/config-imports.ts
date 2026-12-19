@@ -47,15 +47,9 @@ async function resolveSpecifier(
   return undefined;
 }
 
-/**
- * A hash of the config file and the project files it imports, directly or
- * through each other (relative specifiers only: a package is covered by the
- * lockfile and the CLI version). A render or a generator may call a function
- * the config imports, and the cache holds the result of that call, so a change
- * in an imported helper has to change the key. Each file is read once; a file
- * that cannot be read is left out, which only makes the key coarser.
- */
-export async function configImportsHash(file: string): Promise<string> {
+async function collectConfigImports(
+  file: string,
+): Promise<Map<string, string>> {
   const seen = new Map<string, string>();
   const queue = [file];
 
@@ -87,6 +81,29 @@ export async function configImportsHash(file: string): Promise<string> {
     }
   }
 
+  return seen;
+}
+
+/**
+ * The config file and every local project file it imports (transitively,
+ * relative specifiers only), sorted in code point order.
+ */
+export async function configImportFiles(file: string): Promise<string[]> {
+  const seen = await collectConfigImports(file);
+
+  return [...seen.keys()].toSorted(byCodePoint);
+}
+
+/**
+ * A hash of the config file and the project files it imports, directly or
+ * through each other (relative specifiers only: a package is covered by the
+ * lockfile and the CLI version). A render or a generator may call a function
+ * the config imports, and the cache holds the result of that call, so a change
+ * in an imported helper has to change the key. Each file is read once; a file
+ * that cannot be read is left out, which only makes the key coarser.
+ */
+export async function configImportsHash(file: string): Promise<string> {
+  const seen = await collectConfigImports(file);
   const hash = createHash("sha256");
 
   for (const [path, text] of [...seen].toSorted(([a], [b]) =>

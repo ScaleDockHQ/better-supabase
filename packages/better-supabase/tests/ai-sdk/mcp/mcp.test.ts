@@ -1137,4 +1137,92 @@ describe("connectAll", () => {
     await all.close();
     expect(close).toHaveBeenCalledOnce();
   });
+
+  it("aligns user subject issuer with route and Eve Connect issuers when supabaseUrl or subjectIssuer is set", async () => {
+    fakeClient();
+    const { connectors } = fakeConnectors();
+
+    const connectAuthProvider = vi.fn(() => ({
+      redirectUrl: "https://app.test/cb",
+      clientMetadata: {},
+      clientInformation: () => undefined,
+      tokens: () => undefined,
+      saveTokens: () => undefined,
+      redirectToAuthorization: () => undefined,
+      saveCodeVerifier: () => undefined,
+      codeVerifier: () => "",
+    }));
+
+    const connectServer = server({
+      authType: "oauth",
+      grant: grant({
+        provider: "vercel-connect",
+        connector: "scl_linear",
+        installationId: "inst_1",
+      }),
+    });
+
+    await connectTools({
+      connectors,
+      server: connectServer,
+      userId: "u1",
+      supabaseUrl: "https://proj.supabase.co/",
+      loadConnectMcp: async () => ({ connectAuthProvider }),
+    }).orThrow();
+
+    expect(connectAuthProvider).toHaveBeenLastCalledWith(
+      "scl_linear",
+      {
+        subject: {
+          type: "user",
+          id: "u1",
+          issuer: "https://proj.supabase.co/auth/v1",
+        },
+        scopes: ["repo"],
+        installationId: "inst_1",
+      },
+      {},
+    );
+
+    const getToken = vi.fn(() =>
+      AsyncResult.ok({
+        token: "tok",
+        headers: { authorization: "Bearer tok" },
+      }),
+    );
+
+    const credentials: CredentialProvider = {
+      apiVersion: 1,
+      name: "custom",
+      capabilities: () => CAPABILITIES,
+      getToken,
+      revoke: () => AsyncResult.ok(true),
+    };
+
+    const customServer = server({
+      authType: "oauth",
+      grant: grant({ provider: "custom", connector: "linear" }),
+    });
+
+    await connectTools({
+      connectors,
+      server: customServer,
+      userId: "u1",
+      supabaseUrl: "https://proj.supabase.co",
+      subjectIssuer: "https://custom.issuer.test",
+      credentials,
+    }).orThrow();
+
+    expect(getToken).toHaveBeenLastCalledWith(
+      { provider: "custom", connector: "linear" },
+      {
+        subject: {
+          type: "user",
+          id: "u1",
+          issuer: "https://custom.issuer.test",
+        },
+        scopes: ["repo"],
+      },
+    );
+  });
 });

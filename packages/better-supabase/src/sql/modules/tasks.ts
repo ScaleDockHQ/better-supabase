@@ -771,7 +771,7 @@ ${lockModuleTable(ctx, "assignees", { read: true })}
 ${read("assignees")}
 ${checklistTable(ctx, n)}
 ${taskLinesSql(ctx, n)}
-${projectWorkSql(ctx)}`;
+${projectWorkSql(ctx, n.read)}`;
 }
 
 /**
@@ -785,7 +785,13 @@ function guard(ctx: BlockSqlContext, n: TaskNames): string {
   const guardName = ctx.naming.rename("bsb_task_guard");
 
   const payload = (extra: string): string =>
-    `jsonb_build_object('organizationId', new.${w("tenant")}, 'taskId', new.${w("id")}, 'subjectType', ${sqlString(n.type)}, 'subjectId', new.${w("id")}::text, 'title', new.${w("title")}${extra}${actorPayload(n)})`;
+    `jsonb_build_object(
+        'organizationId', new.${w("tenant")},
+        'taskId', new.${w("id")},
+        'subjectType', ${sqlString(n.type)},
+        'subjectId', new.${w("id")}::text,
+        'title', new.${w("title")}${extra}${actorPayload(n)}
+      )`;
 
   const closeNote = `coalesce(nullif(current_setting('bsb.close_note', true), ''), ${ctx.has("items", "closeNote") ? `new.${w("closeNote")}` : "null"})`;
 

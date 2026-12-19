@@ -17,7 +17,7 @@ import { valibot } from "../../../src/generators/valibot/index.ts";
 import { zod } from "../../../src/generators/zod/index.ts";
 import { testGeneratorPlugin } from "../../../src/testing/generator.ts";
 import { schema } from "../../fixtures/generated-camel.ts";
-import { delayed } from "./fixtures/delayed.ts";
+import { delayed, externalReport } from "./fixtures/delayed.ts";
 
 const fixtureUrl = pathToFileURL(
   join(import.meta.dirname, "fixtures/delayed.ts"),
@@ -268,6 +268,85 @@ describe("the built-in generators on worker threads", () => {
       expect(
         report.checks.some((check) => check.name.startsWith("builds again")),
       ).toBe(true);
+    },
+  );
+});
+
+describe("external API 3 generator across live, snapshot, and metadata inputs", () => {
+  const external = (id: string): Generator => ({
+    ...externalReport({ id }),
+    module: { specifier: fixtureUrl, export: "externalReport" },
+  });
+
+  const makeInput = (
+    source: "live" | "snapshot" | "metadata",
+  ): GeneratorInput => {
+    const base = input();
+
+    return {
+      ...base,
+      config: { ...base.config, schemas: ["public"] },
+      provenance: {
+        source,
+        unavailable: source === "metadata" ? ["domain constraints"] : [],
+      },
+      dependencyTypes: [
+        { schema: "extensions", name: "citext", kind: "other" },
+        {
+          schema: "public",
+          name: "note_kind",
+          kind: "enum",
+          enums: ["call", "meeting", "email"],
+        },
+      ],
+    };
+  };
+
+  it.each(["live", "snapshot", "metadata"] as const)(
+    "produces identical files on workers and main thread for %s input",
+    async (source) => {
+      const generators = [external("a"), external("b")];
+      const genInput = makeInput(source);
+      const mainRoot = await mkdtemp(join(tmpdir(), `bsb-ext-main-${source}-`));
+
+      const workerRoot = await mkdtemp(
+        join(tmpdir(), `bsb-ext-worker-${source}-`),
+      );
+
+      try {
+        const mainRun = await runGenerators(generators, genInput, {
+          root: mainRoot,
+          taken: new Set<string>(),
+          workers: 0,
+        });
+
+        const workerRun = await runGenerators(generators, genInput, {
+          root: workerRoot,
+          taken: new Set<string>(),
+          workers: 2,
+          workerMinTables: 0,
+          workerModule,
+          execArgv,
+        });
+
+        expect(workerRun.files).toStrictEqual(mainRun.files);
+
+        const parsed = JSON.parse(workerRun.files[0]!.file.contents) as {
+          schemas: string[];
+          provenance: { source: string; unavailable: string[] };
+          dependencyTypes: { schema: string; name: string }[];
+        };
+
+        expect(parsed.schemas).toEqual(["public"]);
+        expect(parsed.provenance.source).toBe(source);
+        expect(parsed.provenance.unavailable).toEqual(
+          source === "metadata" ? ["domain constraints"] : [],
+        );
+        expect(parsed.dependencyTypes).toHaveLength(2);
+      } finally {
+        await rm(mainRoot, { recursive: true, force: true });
+        await rm(workerRoot, { recursive: true, force: true });
+      }
     },
   );
 });

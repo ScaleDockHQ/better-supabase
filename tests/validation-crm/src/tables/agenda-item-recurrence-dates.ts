@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"agendaItemRecurrenceDates">;
+export type Insert = InsertOf<"agendaItemRecurrenceDates">;
+export type Update = UpdateOf<"agendaItemRecurrenceDates">;
 
 export const agendaItemRecurrenceDatesTable = /*#__PURE__*/ defineTable({"key":"agendaItemRecurrenceDates","name":"agenda_item_recurrence_dates","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"agendaItemId":{"db":"agenda_item_id","type":"uuid"},"kind":{"db":"kind","type":"text","enum":["rdate","exdate"]},"occursAt":{"db":"occurs_at","type":"timestamptz"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"agenda_item_recurrence_dates_organization_id_agenda_item_id_key":["organizationId","agendaItemId","kind","occursAt"]},"relations":{"agendaItem":{"table":"agendaItems","kind":"one","nullable":false,"foreignKey":"agenda_item_recurrence_dates_agenda_item_id_organization_i_fkey","columns":["agendaItemId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"agenda_item_recurrence_dates_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

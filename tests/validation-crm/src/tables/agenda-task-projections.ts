@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"agendaTaskProjections">;
+export type Insert = InsertOf<"agendaTaskProjections">;
+export type Update = UpdateOf<"agendaTaskProjections">;
 
 export const agendaTaskProjectionsTable = /*#__PURE__*/ defineTable({"key":"agendaTaskProjections","name":"agenda_task_projections","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"taskId":{"db":"task_id","type":"uuid"},"agendaItemId":{"db":"agenda_item_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["taskId"],"uniqueKeys":{"agenda_task_projections_agenda_item_id_key":["agendaItemId"]},"relations":{"agendaItem":{"table":"agendaItems","kind":"one","nullable":false,"foreignKey":"agenda_task_projections_agenda_item_id_organization_id_fkey","columns":["agendaItemId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"agenda_task_projections_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"task":{"table":"tasks","kind":"one","nullable":false,"foreignKey":"agenda_task_projections_task_id_organization_id_fkey","columns":["taskId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

@@ -1,6 +1,6 @@
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:34fc09366a70db05e911a371502d3c295bdf05e3f3189b6f21296a4522102a48
+-- @bsb-hash sha256:358c2e62ca6f8d40d6ade96dc3a92214a059cb73313bd29beedc02e079a8fe30
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -358,7 +358,7 @@ begin
   if v_code."tenant_id" is not null then
     v_role := coalesce(v_code."role", 'member');
     insert into "public"."memberships" ("organization_id", "user_id", "role")
-    values (v_code."tenant_id", redeem_for.member, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_role)::text or r."key" = (v_role)::text) order by (r."id"::text = (v_role)::text) desc limit 1))
+    values (v_code."tenant_id", redeem_for.member, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (v_role)::text) order by coalesce(r."id" = better_supabase.try_column_type((v_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))
     on conflict do nothing;
     v_added := found;
     if v_added then

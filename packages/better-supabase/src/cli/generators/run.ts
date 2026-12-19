@@ -10,6 +10,7 @@ import type {
   GeneratorInput,
 } from "../../config/index.ts";
 
+import { generatorProblem } from "../../config/resolve.ts";
 import { configImportsKey } from "../cache/config-imports.ts";
 import { cacheEnabled } from "../cache/store.ts";
 import { CliError, errorText } from "../core/errors.ts";
@@ -231,6 +232,15 @@ export async function runGenerators(
   input: GeneratorInput,
   options: RunGeneratorsOptions,
 ): Promise<GeneratorRun> {
+  // Validate every generator declaration before cache lookup or execution.
+  for (const generator of generators) {
+    const problem = generatorProblem(generator);
+
+    if (problem !== undefined) {
+      throw new CliError("generator_failed", problem);
+    }
+  }
+
   const owners = new Map<string, string>(
     [...options.taken].map((path) => [resolve(options.root, path), "gen"]),
   );

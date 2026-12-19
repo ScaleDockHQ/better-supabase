@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"webhookEndpointSecrets">;
+export type Insert = InsertOf<"webhookEndpointSecrets">;
+export type Update = UpdateOf<"webhookEndpointSecrets">;
 
 export const webhookEndpointSecretsTable = /*#__PURE__*/ defineTable({"key":"webhookEndpointSecrets","name":"webhook_endpoint_secrets","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"endpointId":{"db":"endpoint_id","type":"uuid"},"secret":{"db":"secret","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"webhook_endpoint_secrets_endpoint_id_key":["endpointId"]},"relations":{"endpoint":{"table":"webhookEndpoints","kind":"one","nullable":false,"foreignKey":"webhook_endpoint_secrets_endpoint_id_fkey","columns":["endpointId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"webhook_endpoint_secrets_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"platformSettings">;
+export type Insert = InsertOf<"platformSettings">;
+export type Update = UpdateOf<"platformSettings">;
 
 export const platformSettingsTable = /*#__PURE__*/ defineTable({"key":"platformSettings","name":"platform_settings","schema":"public","kind":"table","columns":{"key":{"db":"key","type":"text"},"value":{"db":"value","type":"jsonb","hasDefault":true,"json":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"updatedBy":{"db":"updated_by","type":"uuid","nullable":true}},"primaryKey":["key"],"uniqueKeys":{},"relations":{},"flags":{"timestamps":{"updatedAt":"updatedAt"}}});

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationAiActionPolicies">;
+export type Insert = InsertOf<"organizationAiActionPolicies">;
+export type Update = UpdateOf<"organizationAiActionPolicies">;
 
 export const organizationAiActionPoliciesTable = /*#__PURE__*/ defineTable({"key":"organizationAiActionPolicies","name":"organization_ai_action_policies","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"actionId":{"db":"action_id","type":"text"},"enabled":{"db":"enabled","type":"bool","hasDefault":true},"executionCeiling":{"db":"execution_ceiling","type":"text","nullable":true},"forceApproval":{"db":"force_approval","type":"bool","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"createdBy":{"db":"created_by","type":"uuid","nullable":true,"hasDefault":true},"updatedBy":{"db":"updated_by","type":"uuid","nullable":true,"hasDefault":true}},"primaryKey":["organizationId","actionId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"organization_ai_action_policies_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

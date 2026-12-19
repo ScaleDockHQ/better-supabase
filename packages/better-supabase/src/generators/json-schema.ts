@@ -327,7 +327,7 @@ export function jsonSchema(
   options: JsonSchemaGeneratorOptions = {},
 ): Generator {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,

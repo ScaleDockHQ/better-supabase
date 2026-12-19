@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"contactMethods">;
+export type Insert = InsertOf<"contactMethods">;
+export type Update = UpdateOf<"contactMethods">;
 
 export const contactMethodsTable = /*#__PURE__*/ defineTable({"key":"contactMethods","name":"contact_methods","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"contactProfileId":{"db":"contact_profile_id","type":"uuid"},"type":{"db":"type","type":"contact_method_type","enum":["email","phone","whatsapp"]},"label":{"db":"label","type":"text","nullable":true},"value":{"db":"value","type":"text"},"isPrimary":{"db":"is_primary","type":"bool","hasDefault":true},"position":{"db":"position","type":"int4","hasDefault":true},"verifiedAt":{"db":"verified_at","type":"timestamptz","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"contactProfile":{"table":"contactProfiles","kind":"one","nullable":false,"foreignKey":"contact_methods_contact_profile_id_fkey","columns":["contactProfileId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

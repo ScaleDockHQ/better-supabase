@@ -249,7 +249,15 @@ export function threshold(
 ): string {
   const record = ctx.record({
     type: "stock.reorder_point_reached",
-    payload: `jsonb_build_object('organizationId', ${values.tenant}, 'subjectType', 'product_variant', 'subjectId', ${values.variant}::text, 'variantId', ${values.variant}, 'locationId', ${values.location}, 'available', ${values.after}::text, 'reorderPoint', ${values.point}::text)`,
+    payload: `jsonb_build_object(
+      'organizationId', ${values.tenant},
+      'subjectType', 'product_variant',
+      'subjectId', ${values.variant}::text,
+      'variantId', ${values.variant},
+      'locationId', ${values.location},
+      'available', ${values.after}::text,
+      'reorderPoint', ${values.point}::text
+    )`,
     subject: `'stock-levels/' || ${values.variant}::text || '/' || ${values.location}::text`,
     tenant: values.tenant,
     audit: false,

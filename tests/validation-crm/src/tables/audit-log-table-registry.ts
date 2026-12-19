@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"auditLogTableRegistry">;
+export type Insert = InsertOf<"auditLogTableRegistry">;
+export type Update = UpdateOf<"auditLogTableRegistry">;
 
 export const auditLogTableRegistryTable = /*#__PURE__*/ defineTable({"key":"auditLogTableRegistry","name":"audit_log_table_registry","schema":"public","kind":"table","columns":{"tableName":{"db":"table_name","type":"text"},"organizationColumn":{"db":"organization_column","type":"text","hasDefault":true},"targetIdColumn":{"db":"target_id_column","type":"text","hasDefault":true},"targetType":{"db":"target_type","type":"text"},"category":{"db":"category","type":"text","hasDefault":true,"enum":["authentication","users","permissions","billing","data","settings","integrations","security","system"]},"eventPrefix":{"db":"event_prefix","type":"text"},"captureEnabled":{"db":"capture_enabled","type":"bool","hasDefault":true},"registeredAt":{"db":"registered_at","type":"timestamptz","hasDefault":true}},"primaryKey":["tableName"],"uniqueKeys":{},"relations":{},"flags":{}});

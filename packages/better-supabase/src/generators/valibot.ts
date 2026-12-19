@@ -59,6 +59,12 @@ export interface ValibotGeneratorOptions {
    * for each writable field, for building forms.
    */
   readonly fieldMeta?: boolean;
+  /**
+   * Emit one module per table (`valibot/<table>.ts`) and per block
+   * (`valibot/blocks/<block>.ts`) alongside the aggregate entry that re-exports
+   * every schema and `validators`. Defaults to `false`.
+   */
+  readonly split?: boolean;
 }
 
 function scalar(kind: ScalarKind): string {
@@ -276,16 +282,15 @@ function extraLines(input: GeneratorInput, extras: ExtraSchemas): string[] {
   const lines: string[] = [];
 
   for (const schema of extras.inputs) {
-    lines.push(
-      "",
-      `export const ${schema.name}: v.GenericSchema<${objectType(schema)}> = v.pipe(v.object({`,
-    );
+    lines.push("", `export const ${schema.name} = v.pipe(v.object({`);
 
     for (const [name, spec] of Object.entries(schema.fields)) {
       lines.push(`  ${propertyKey(name)}: ${specExpr(spec)},`);
     }
 
-    lines.push(`}), v.title(${JSON.stringify(schema.title)}));`);
+    lines.push(
+      `}), v.title(${JSON.stringify(schema.title)})) satisfies v.GenericSchema<${objectType(schema)}>;`,
+    );
   }
 
   const rows = new Set(Object.keys(input.meta.tables));
@@ -307,7 +312,7 @@ function extraLines(input: GeneratorInput, extras: ExtraSchemas): string[] {
 /** Valibot schemas for every table's Row, Insert and Update shape. */
 export function valibot(options: ValibotGeneratorOptions = {}): Generator {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,
@@ -360,23 +365,41 @@ export function valibot(options: ValibotGeneratorOptions = {}): Generator {
         );
       }
 
-      lines.push(
+      const dirOf = (filePath: string): string => {
+        const slash = filePath.lastIndexOf("/");
+
+        return slash === -1 ? "" : filePath.slice(0, slash);
+      };
+
+      const joinPath = (dir: string, tail: string): string =>
+        dir === "" ? tail : `${dir}/${tail}`;
+
+      const kebabSlug = (value: string): string =>
+        value
+          .replaceAll(/([a-z0-9])([A-Z])/g, "$1-$2")
+          .replaceAll(/[^A-Za-z0-9]+/g, "-")
+          .replaceAll(/^-|-$/g, "")
+          .toLowerCase();
+
+      const jsonHelper = [
         "",
         "const json: v.GenericSchema<Json> = v.lazy(() =>",
         "  v.union([v.string(), v.number(), v.boolean(), v.null(), v.array(json), v.record(v.string(), v.optional(json))]),",
         ");",
-      );
+      ];
 
-      const validators: string[] = [];
-      const validatorTypes: string[] = [];
-
-      for (const [key, table] of tableEntries(input)) {
-        lines.push("");
+      const emitTableBody = (
+        key: string,
+        table: (typeof input.meta.tables)[string],
+      ): { lines: string[]; exports: string[]; writable: boolean } => {
+        const tableLines: string[] = [];
         const variants = variantsFor(table);
         const docs = tableDocs(input, table);
+        const exported: string[] = [];
 
         for (const variant of variants) {
           const name = schemaName(key, variant);
+          exported.push(name);
 
           const objectActions = docs
             ? [
@@ -387,22 +410,207 @@ export function valibot(options: ValibotGeneratorOptions = {}): Generator {
               ]
             : [];
 
-          lines.push(
-            `export const ${name}: v.GenericSchema<${variant}Of<'${key}'>> = ${objectActions.length > 0 ? "v.pipe(" : ""}v.object({`,
+          tableLines.push(
+            `export const ${name} = ${objectActions.length > 0 ? "v.pipe(" : ""}v.object({`,
           );
 
           for (const plan of fieldsFor(table, variant, input)) {
-            lines.push(field(key, plan, jsonImports, fieldDocs(docs, plan)));
+            tableLines.push(
+              field(key, plan, jsonImports, fieldDocs(docs, plan)),
+            );
           }
 
-          lines.push(
+          tableLines.push(
             objectActions.length > 0
-              ? `}), ${objectActions.join(", ")});`
-              : "});",
+              ? `}), ${objectActions.join(", ")}) satisfies v.GenericSchema<${variant}Of<'${key}'>>;`
+              : `}) satisfies v.GenericSchema<${variant}Of<'${key}'>>;`,
           );
         }
 
-        if (variants.includes("Insert")) {
+        return {
+          lines: tableLines,
+          exports: exported,
+          writable: variants.includes("Insert"),
+        };
+      };
+
+      if (options.split === true) {
+        const baseDir = dirOf(path);
+        const splitDir = joinPath(baseDir, "valibot");
+        const splitFiles: GeneratedFile[] = [];
+
+        const nonBlockInputs = extras.inputs.filter(
+          (schema) => schema.block === undefined,
+        );
+
+        const needsAggregateValibot =
+          nonBlockInputs.length > 0 || extras.results.length > 0;
+
+        const aggregateLines: string[] = [
+          HEADER,
+          ...(needsAggregateValibot ? ['import * as v from "valibot";'] : []),
+          ...optionalLine(temporalGuardImport(input, extraKinds(extras))),
+          ...(needsAggregateValibot
+            ? [
+                "",
+                `import type { Json } from ${JSON.stringify(relativeImport(path, input.config.output))};`,
+                ...jsonHelper,
+              ]
+            : []),
+        ];
+
+        const tableValidators: string[] = [];
+        const validatorTypes: string[] = [];
+        const tableCounts = new Map<string, number>();
+
+        for (const [, table] of tableEntries(input)) {
+          tableCounts.set(table.name, (tableCounts.get(table.name) ?? 0) + 1);
+        }
+
+        for (const [key, table] of tableEntries(input)) {
+          const slug = kebabSlug(
+            (tableCounts.get(table.name) ?? 0) > 1
+              ? `${table.schema}_${table.name}`
+              : table.name,
+          );
+
+          const tablePath = joinPath(splitDir, `${slug}.ts`);
+          const built = emitTableBody(key, table);
+          const tableImports: string[] = [];
+
+          for (const [from, names] of imports) {
+            const used = names.filter((name) =>
+              built.lines.some((line) => line.includes(name)),
+            );
+
+            if (used.length > 0) {
+              const target =
+                from.startsWith(".") && options.json
+                  ? relativeImport(
+                      tablePath,
+                      parseImport(
+                        Object.values(options.json).find((spec) =>
+                          spec.endsWith(`#${used[0]}`),
+                        ) ?? from,
+                      ).from,
+                    )
+                  : from;
+
+              tableImports.push(
+                `import { ${[...new Set(used)].toSorted().join(", ")} } from ${JSON.stringify(target)};`,
+              );
+            }
+          }
+
+          splitFiles.push({
+            path: tablePath,
+            contents: [
+              HEADER,
+              'import * as v from "valibot";',
+              "",
+              `import type { InsertOf, Json, RowOf, UpdateOf } from ${JSON.stringify(relativeImport(tablePath, input.config.output))};`,
+              ...tableImports,
+              ...jsonHelper,
+              "",
+              ...built.lines,
+              "",
+            ].join("\n"),
+          });
+
+          const rel = relativeImport(path, tablePath);
+          aggregateLines.push(
+            `import { ${built.exports.join(", ")} } from ${JSON.stringify(rel)};`,
+            `export { ${built.exports.join(", ")} } from ${JSON.stringify(rel)};`,
+          );
+
+          if (built.writable) {
+            const insert = schemaName(key, "Insert");
+            const update = schemaName(key, "Update");
+            tableValidators.push(
+              `  ${propertyKey(key)}: { insert: ${insert}, update: ${update} },`,
+            );
+            validatorTypes.push(
+              `  readonly ${propertyKey(key)}: { readonly insert: typeof ${insert}; readonly update: typeof ${update} };`,
+            );
+          }
+        }
+
+        const blocksByName = new Map<
+          string,
+          ExtraSchemas["inputs"][number][]
+        >();
+
+        for (const schema of extras.inputs) {
+          if (schema.block !== undefined) {
+            const list = blocksByName.get(schema.block) ?? [];
+            list.push(schema);
+            blocksByName.set(schema.block, list);
+          }
+        }
+
+        for (const [blockName, blockSchemas] of blocksByName) {
+          const blockPath = joinPath(
+            splitDir,
+            `blocks/${kebabSlug(blockName)}.ts`,
+          );
+
+          const blockExtras: ExtraSchemas = {
+            inputs: blockSchemas,
+            results: [],
+          };
+
+          splitFiles.push({
+            path: blockPath,
+            contents: [
+              HEADER,
+              'import * as v from "valibot";',
+              ...optionalLine(
+                temporalGuardImport(input, extraKinds(blockExtras)),
+              ),
+              "",
+              `import type { Json } from ${JSON.stringify(relativeImport(blockPath, input.config.output))};`,
+              ...jsonHelper,
+              ...extraLines(input, blockExtras),
+              "",
+            ].join("\n"),
+          });
+
+          const rel = relativeImport(path, blockPath);
+          aggregateLines.push(
+            `export { ${blockSchemas.map((s) => s.name).join(", ")} } from ${JSON.stringify(rel)};`,
+          );
+        }
+
+        aggregateLines.push(
+          "",
+          "/** Write validators; the generated schema installs them through `validation`. */",
+          "export const validators: {",
+          ...validatorTypes,
+          "} = {",
+          ...tableValidators,
+          "};",
+          ...extraLines(input, {
+            inputs: nonBlockInputs,
+            results: extras.results,
+          }),
+          ...(options.fieldMeta ? fieldMetaLines(input, extras) : []),
+          "",
+        );
+
+        return [{ path, contents: aggregateLines.join("\n") }, ...splitFiles];
+      }
+
+      lines.push(...jsonHelper);
+
+      const validators: string[] = [];
+      const validatorTypes: string[] = [];
+
+      for (const [key, table] of tableEntries(input)) {
+        lines.push("");
+        const built = emitTableBody(key, table);
+        lines.push(...built.lines);
+
+        if (built.writable) {
           const insert = schemaName(key, "Insert");
           const update = schemaName(key, "Update");
           validators.push(

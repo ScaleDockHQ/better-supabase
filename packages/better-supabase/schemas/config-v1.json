@@ -3404,6 +3404,9 @@
               },
               "additionalProperties": false
             },
+            "defaultSchema": {
+              "type": "string"
+            },
             "also": {
               "type": "array",
               "items": {

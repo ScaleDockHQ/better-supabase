@@ -171,24 +171,55 @@ function onKeys(ctx: BlockSqlContext): readonly string[] {
 }
 
 /**
- * Numbers count per legal entity (`number_scope`), so two entities may both
- * hold number 1 of their own series. A unique key over the tenant and a number
- * column, as a constraint or a plain index, is replaced by a unique index that
- * adds the entity (null stands for the default entity). It runs on every
- * generate and finds nothing once replaced, so the option off keeps the
- * per-tenant key.
+ * Known per-tenant unique keys declared by block-managed numbered tables.
+ * Emitted directly as declarative DDL instead of dynamic catalog loops.
  */
-function entityNumberKeys(
+function knownNumberKeys(
+  key: string,
   own: BlockSqlContext,
   table: string,
-  numbers: readonly string[],
-): string {
-  const columns = numbers.filter((logical) => own.has(table, logical));
-
-  if (columns.length === 0) {
-    return "";
+): readonly (readonly string[])[] | undefined {
+  if (!own.owns(table)) {
+    return undefined;
   }
 
+  if (key === "invoices" && table === "invoices") {
+    return [
+      [
+        "tenant",
+        ...(own.has("invoices", "direction") ? ["direction"] : []),
+        "kind",
+        own.has("invoices", "identifier") ? "identifier" : "number",
+      ],
+    ];
+  }
+
+  if (key === "quotes" && table === "quotes") {
+    return [["tenant", "number", "revision"]];
+  }
+
+  if (key === "orders" && table === "orders") {
+    return [
+      ...(own.has("orders", "number") ? [["tenant", "number"] as const] : []),
+      ...(own.has("orders", "invoiceNumber")
+        ? [["tenant", "invoiceNumber"] as const]
+        : []),
+    ];
+  }
+
+  return undefined;
+}
+
+/**
+ * Fallback for app-owned tables whose unique constraint or index names are not
+ * owned by the block: inspects `pg_index` to replace tenant+number keys with
+ * per-entity keys.
+ */
+function appOwnedEntityNumberKeys(
+  own: BlockSqlContext,
+  table: string,
+  columns: readonly string[],
+): string {
   const physical = (logical: string): string =>
     sqlString(own.colName(table, logical));
 
@@ -226,6 +257,53 @@ begin
       v_key.index_name, v_key.cols);
   end loop;
 end $$;`;
+}
+
+/**
+ * Numbers count per legal entity (`number_scope`), so two entities may both
+ * hold number 1 of their own series. Known managed numbering keys are emitted
+ * directly as declarative DDL; app-owned tables fall back to catalog
+ * inspection.
+ */
+function entityNumberKeys(
+  key: string,
+  own: BlockSqlContext,
+  table: string,
+  numbers: readonly string[],
+): string {
+  const columns = numbers.filter((logical) => own.has(table, logical));
+
+  if (columns.length === 0) {
+    return "";
+  }
+
+  const known = knownNumberKeys(key, own, table);
+
+  if (known === undefined) {
+    return appOwnedEntityNumberKeys(own, table, columns);
+  }
+
+  const target = own.table(table);
+  const tableName = own.tableName(table).name;
+
+  return known
+    .filter((keyCols) => keyCols.every((logical) => own.has(table, logical)))
+    .map((keyCols) => {
+      const physicalCols = keyCols.map((logical) =>
+        own.colName(table, logical),
+      );
+
+      const keyIdent = sqlIdent(`${tableName}_${physicalCols.join("_")}_key`);
+
+      const quotedCols = keyCols
+        .map((logical) => own.col(table, logical))
+        .join(", ");
+
+      return `
+alter table ${target} drop constraint if exists ${keyIdent};
+create unique index if not exists ${keyIdent} on ${target} (${quotedCols}, coalesce(${LEGAL_ENTITY_COLUMN}, '00000000-0000-0000-0000-000000000000'::uuid));`;
+    })
+    .join("");
 }
 
 /** The tables of `kind` that hold documents with numbers: those `own` has. */
@@ -342,7 +420,7 @@ function onColumns(ctx: BlockSqlContext): string {
       lines.push(`alter table ${own.table(table)} add column if not exists ${LEGAL_ENTITY_COLUMN} uuid;
 alter table ${own.table(table)} drop constraint if exists ${constraint};
 alter table ${own.table(table)} add constraint ${constraint} foreign key (${tenant}, ${LEGAL_ENTITY_COLUMN}) references ${entities} (${e("tenant")}, ${e("id")}) on delete restrict;
-create index if not exists ${index} on ${own.table(table)} (${tenant}, ${LEGAL_ENTITY_COLUMN}) where ${LEGAL_ENTITY_COLUMN} is not null;${entityNumberKeys(own, table, target.numbers ?? [])}`);
+create index if not exists ${index} on ${own.table(table)} (${tenant}, ${LEGAL_ENTITY_COLUMN}) where ${LEGAL_ENTITY_COLUMN} is not null;${entityNumberKeys(key, own, table, target.numbers ?? [])}`);
 
       const numbered = numberedOf(ctx, key).find(
         (each) => each.table === table,

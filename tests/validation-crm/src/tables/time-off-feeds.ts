@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"timeOffFeeds">;
+export type Insert = InsertOf<"timeOffFeeds">;
+export type Update = UpdateOf<"timeOffFeeds">;
 
 export const timeOffFeedsTable = /*#__PURE__*/ defineTable({"key":"timeOffFeeds","name":"time_off_feeds","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"userId":{"db":"user_id","type":"uuid"},"token":{"db":"token","type":"text","hasDefault":true},"teamId":{"db":"team_id","type":"int8","nullable":true,"codec":"string"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"rotatedAt":{"db":"rotated_at","type":"timestamptz","nullable":true}},"primaryKey":["id"],"uniqueKeys":{"time_off_feeds_token_key":["token"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"time_off_feeds_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"team":{"table":"teams","kind":"one","nullable":true,"foreignKey":"time_off_feeds_team_id_organization_id_fkey","columns":["teamId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

@@ -7,6 +7,8 @@ import type {
   GeneratorModule,
 } from "../../config/index.ts";
 
+import { generatorProblem } from "../../config/resolve.ts";
+
 /** What `gen` hands a worker once, when it starts. */
 export interface WorkerStart {
   readonly input: GeneratorInput;
@@ -63,6 +65,12 @@ async function load(job: WorkerJob): Promise<Generator> {
     throw new TypeError(
       `${job.module.specifier} export "${job.module.export}" did not return a generator`,
     );
+  }
+
+  const problem = generatorProblem(built);
+
+  if (problem !== undefined) {
+    throw new TypeError(problem);
   }
 
   if (built.name !== job.name || built.version !== job.version) {

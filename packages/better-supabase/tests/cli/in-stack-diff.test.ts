@@ -10,6 +10,8 @@ import { createPlanStore } from "../../src/cli/cache/plan-store.ts";
 import {
   CloneRefusedError,
   cloneStackDatabase,
+  extractDiffWarnings,
+  findSchemaDml,
   inStackDiff,
   isShadowFailure,
   getPgDelta,
@@ -17,6 +19,7 @@ import {
   migrationFiles,
   migrationVersion,
   pendingMigrations,
+  validateRunnerSegments,
 } from "../../src/cli/in-stack-diff.ts";
 import { fakeConnect } from "./fixtures/fake-connect.ts";
 
@@ -1158,5 +1161,98 @@ describe("cloneStackDatabase", () => {
     expect((refused as Error).message).toBe(
       "the stack could not be cloned: `create database ... template` needs the stack's database to have no other session, and pg_cron scheduler as supabase_admin (a superuser) and pg_net 0.20.4 as postgres stayed connected. A stack that runs pg_cron cannot be cloned by the postgres role, which cannot end a superuser's session",
     );
+  });
+});
+
+describe("migration segment, DML and warning checks", () => {
+  it("flags DML statements in declarative schemas and _custom/ while allowing block data files", () => {
+    const findings = findSchemaDml([
+      {
+        file: "supabase/schemas/app/seed.sql",
+        stmt: "-- comment\nINSERT INTO public.roles (key) VALUES ('admin');",
+      },
+      {
+        file: "supabase/schemas/_custom/backfill.sql",
+        stmt: "UPDATE public.items SET active = true;",
+      },
+      {
+        file: "supabase/schemas/blocks/roles_data.sql",
+        stmt: "INSERT INTO public.roles (key) VALUES ('member');",
+      },
+      {
+        file: "supabase/schemas/app/tables.sql",
+        stmt: "CREATE TABLE public.a (id int);",
+      },
+    ]);
+
+    expect(findings).toHaveLength(2);
+    expect(findings.map((f) => f.file)).toEqual([
+      "supabase/schemas/app/seed.sql",
+      "supabase/schemas/_custom/backfill.sql",
+    ]);
+  });
+
+  it("rejects non-transactional multi-statement segments and empty segments", () => {
+    const problems = validateRunnerSegments([
+      {
+        suffix: "_1",
+        contents:
+          "set check_function_bodies = off;\nCREATE INDEX CONCURRENTLY idx_a ON public.a (id);\nreset all;\n",
+        transactional: false,
+        actionCount: 1,
+      },
+      {
+        suffix: "_2",
+        contents: "-- only comments\n",
+        transactional: true,
+        actionCount: 0,
+      },
+      {
+        suffix: "_3",
+        contents: "CREATE INDEX CONCURRENTLY idx_b ON public.b (id);\n",
+        transactional: false,
+        actionCount: 1,
+      },
+    ]);
+
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain("non-transactional");
+    expect(problems[1]).toContain("empty");
+  });
+
+  it("distinguishes invalid from unvalidated routine bodies and preserves locations", () => {
+    const warnings = extractDiffWarnings([
+      {
+        code: "routine_body_invalid",
+        severity: "error",
+        message: "syntax error in function body",
+        context: { file: "supabase/schemas/app/fn.sql", line: 14 },
+      },
+      {
+        code: "routine_body_unvalidated",
+        severity: "warning",
+        message: "function body skipped because check_function_bodies = off",
+        context: { file: "supabase/schemas/app/fn.sql", line: 32 },
+      },
+    ] as Parameters<typeof extractDiffWarnings>[0]);
+
+    expect(warnings).toEqual([
+      {
+        code: "routine_body_invalid",
+        severity: "error",
+        message: "syntax error in function body",
+        file: "supabase/schemas/app/fn.sql",
+        line: 14,
+        routineState: "invalid",
+      },
+      {
+        code: "routine_body_unvalidated",
+        severity: "warning",
+        message: "function body skipped because check_function_bodies = off",
+        file: "supabase/schemas/app/fn.sql",
+        line: 32,
+        routineState: "unvalidated",
+      },
+    ]);
   });
 });

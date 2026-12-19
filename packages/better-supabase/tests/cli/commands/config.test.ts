@@ -30,7 +30,7 @@ describe("config", () => {
   gen: {
     casing: "camel",
     generators: [
-      { apiVersion: 2, name: "tables", version: "1.0.0", generate: () => [] },
+      { apiVersion: 3, name: "tables", version: "1.0.0", generate: () => [] },
     ],
   },
 };\n`,
@@ -49,7 +49,7 @@ describe("config", () => {
       source: {
         dbUrl: "postgresql://postgres:redacted@db.example.com:5432/postgres",
       },
-      generators: [{ name: "tables", version: "1.0.0", apiVersion: 2 }],
+      generators: [{ name: "tables", version: "1.0.0", apiVersion: 3 }],
     });
     expect(result.stdout).not.toContain("secret");
   });
@@ -129,6 +129,6 @@ describe("config", () => {
 
     expect(() =>
       resolveConfig({ gen: { generators: [old] } }, "/project"),
-    ).toThrow(/targets generator API 1; this better-supabase runs 2/);
+    ).toThrow(/targets generator API 1; this better-supabase runs 3/);
   });
 });

@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:7267fd48201350577aa73f0d0e08c92bcf5c04f60b2568d722e30d77e1feaf58
+-- @bsb-hash sha256:ea1e322544a7521670bb1e00ed0cc8cbc58f3ab1e7337c5488f5ae863edcc9bb
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -99,7 +99,7 @@ begin
     extra_values
   ) into organization using attrs, owner;
   insert into "large_app"."organization_users" ("organization_id", "user_id", "role_id")
-  values (organization, owner, (select r."id" from "large_app"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1));
+  values (organization, owner, (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id") or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id"), false) desc limit 1));
   perform "better_supabase"."seed_tenant_defaults"(organization);
   declare
     v_hook regprocedure := to_regprocedure('"large_app"."seed_organization"(uuid, uuid)');
@@ -320,7 +320,7 @@ begin
   if not (exists (select 1 from "large_app"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
     raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
   end if;
-  if not ((select r."id" from "large_app"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((role)::text, (null::"large_app"."roles")."id") or r."key"::text = (role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((role)::text, (null::"large_app"."roles")."id"), false) desc limit 1) is not null) then
     raise exception 'Unknown role %', role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
   select (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text), (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) into previous, previous_assignable
@@ -334,10 +334,10 @@ begin
     raise exception 'You cannot change your own role' using errcode = '42501', hint = 'ORGANIZATION_SELF_ROLE';
   end if;
   if not better_supabase.can_assign(organization, previous_assignable)
-    or not better_supabase.can_assign(organization, (select r."key"::text from "large_app"."roles" r where r."id"::text = (((select r."id" from "large_app"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1)))::text)) then
+    or not better_supabase.can_assign(organization, (select r."key"::text from "large_app"."roles" r where r."id"::text = (((select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((role)::text, (null::"large_app"."roles")."id") or r."key"::text = (role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((role)::text, (null::"large_app"."roles")."id"), false) desc limit 1)))::text)) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';
   end if;
-  update "large_app"."organization_users" set "role_id" = (select r."id" from "large_app"."roles" r where (r."id"::text = (role)::text or r."key"::text = (role)::text) and (r.scope = 'organization') order by (r."id"::text = (role)::text) desc limit 1)
+  update "large_app"."organization_users" set "role_id" = (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((role)::text, (null::"large_app"."roles")."id") or r."key"::text = (role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((role)::text, (null::"large_app"."roles")."id"), false) desc limit 1)
   where "organization_id" = organization and "user_id" = member;
   declare
     v_hook regprocedure := to_regprocedure('"large_app"."after_member_change"(uuid, uuid, text)');
@@ -526,7 +526,7 @@ begin
   if not (exists (select 1 from "large_app"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
     raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
   end if;
-  if not ((select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1) is not null) then
     raise exception 'Unknown role %', former_role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
   if not exists (select 1 from "large_app"."organization_users" m where m."organization_id" = organization and m."user_id" = new_owner) then
@@ -546,8 +546,8 @@ begin
   -- One statement for both rows, so a statement-level guard on the number of
   -- owners sees the transfer as a whole.
   update "large_app"."organization_users" m set "role_id" = case
-      when m."user_id" = new_owner then (select r."id" from "large_app"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1)
-      else (select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1)
+      when m."user_id" = new_owner then (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id") or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id"), false) desc limit 1)
+      else (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1)
     end
   where m."organization_id" = organization
     and (m."user_id" = new_owner
@@ -596,10 +596,10 @@ begin
   if not (exists (select 1 from "large_app"."organizations" o where o."id" = organization and o."disabled_at" is null) and not better_supabase.tenant_disabled(organization)) then
     raise exception 'The organization is unavailable' using errcode = '42501', hint = 'ORGANIZATION_DISABLED';
   end if;
-  if not ((select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1) is not null) then
     raise exception 'Unknown role %', former_role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
-  if former_role = 'owner' or coalesce((select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1) = (select r."id" from "large_app"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1), false) then
+  if former_role = 'owner' or coalesce((select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1) = (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id") or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id"), false) desc limit 1), false) then
     raise exception 'The former owners can''t keep the owner role %', former_role using errcode = '22023', hint = 'ORGANIZATION_FORMER_ROLE_OWNER';
   end if;
   perform 1 from "large_app"."organization_users" m where m."organization_id" = organization order by m."user_id" for update;
@@ -620,8 +620,8 @@ begin
   select coalesce(array_agg(m."user_id"), '{}') into v_previous from "large_app"."organization_users" m
   where m."organization_id" = organization and m."user_id" <> new_owner and (select r."key"::text from "large_app"."roles" r where r."id"::text = (m."role_id")::text) = 'owner';
   update "large_app"."organization_users" m set "role_id" = case
-      when m."user_id" = new_owner then (select r."id" from "large_app"."roles" r where (r."id"::text = ('owner')::text or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by (r."id"::text = ('owner')::text) desc limit 1)
-      else (select r."id" from "large_app"."roles" r where (r."id"::text = (former_role)::text or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by (r."id"::text = (former_role)::text) desc limit 1)
+      when m."user_id" = new_owner then (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id") or r."key"::text = ('owner')::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type(('owner')::text, (null::"large_app"."roles")."id"), false) desc limit 1)
+      else (select r."id" from "large_app"."roles" r where (r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id") or r."key"::text = (former_role)::text) and (r.scope = 'organization') order by coalesce(r."id" = better_supabase.try_column_type((former_role)::text, (null::"large_app"."roles")."id"), false) desc limit 1)
     end
   where m."organization_id" = organization
     and (m."user_id" = new_owner or m."user_id" = any (v_previous));

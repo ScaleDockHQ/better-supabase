@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"webhookDestinations">;
+export type Insert = InsertOf<"webhookDestinations">;
+export type Update = UpdateOf<"webhookDestinations">;
 
 export const webhookDestinationsTable = /*#__PURE__*/ defineTable({"key":"webhookDestinations","name":"webhook_destinations","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"name":{"db":"name","type":"text"},"url":{"db":"url","type":"text"},"enabled":{"db":"enabled","type":"bool","hasDefault":true},"eventKinds":{"db":"event_kinds","type":"text","hasDefault":true,"array":true},"createdBy":{"db":"created_by","type":"uuid","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"webhookDeliveries":{"table":"webhookDeliveries","kind":"many","nullable":true,"foreignKey":"webhook_deliveries_destination_id_fkey","columns":["id"],"references":["destinationId"],"direction":"reverse","onDelete":"cascade"},"webhookDestinationSecret":{"table":"webhookDestinationSecrets","kind":"one","nullable":true,"foreignKey":"webhook_destination_secrets_destination_id_fkey","columns":["id"],"references":["destinationId"],"direction":"reverse","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"webhook_destinations_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

@@ -240,6 +240,8 @@ const config = resolveConfig(
 );
 
 const input: GeneratorInput = {
+  provenance: { source: "live", unavailable: [] },
+  dependencyTypes: [],
   meta: {
     version: 1,
     casing: "camel",
@@ -340,7 +342,7 @@ describe("zod()", () => {
     );
     expect(text).toEqual(
       expect.arrayContaining([
-        "export const eventsRow: z.ZodType<RowOf<'events'>> = z.object({",
+        "export const eventsRow = z.object({",
         "  id: z.int(),",
         "  amount: z.number().nullable(),",
         "  big: z.bigint(),",
@@ -361,7 +363,7 @@ describe("zod()", () => {
         "  amount: z.number().nullable().exactOptional(),",
         "  flag: z.boolean().exactOptional(),",
         "  paths: z.array((z.string() as unknown as z.ZodType<NonNullable<RowOf<'files'>['paths']>[number]>)),",
-        "export const eventViewRow: z.ZodType<RowOf<'eventView'>> = z.object({",
+        "export const eventViewRow = z.object({",
       ]),
     );
 
@@ -381,9 +383,7 @@ describe("zod()", () => {
       "  events: { insert: eventsInsert, update: eventsUpdate },",
     );
     expect(file!.contents).not.toContain("eventView: { insert");
-    expect(text).toContain(
-      "export const noteViewInsert: z.ZodType<InsertOf<'noteView'>> = z.object({",
-    );
+    expect(text).toContain("export const noteViewInsert = z.object({");
   });
 
   it("honours a custom output path", async () => {
@@ -398,7 +398,7 @@ describe("zod()", () => {
     expect(text).toContain('import { z } from "zod/mini";');
     expect(text).toEqual(
       expect.arrayContaining([
-        "export const eventsRow: z.ZodMiniType<RowOf<'events'>> = z.object({",
+        "export const eventsRow = z.object({",
         "  amount: z.nullable(z.number()),",
         "  amount: z.exactOptional(z.nullable(z.number())),",
         "  labels: z.array(z.string()),",
@@ -545,5 +545,105 @@ describe("standardSchema()", () => {
     const [file] = await standardSchema({ output: "lib/s.ts" }).generate(input);
     expect(file!.path).toBe("lib/s.ts");
     expect(file!.contents).toContain('from "../src/generated.ts";');
+  });
+});
+
+describe("split validator modules and concrete object APIs", () => {
+  it("preserves concrete Zod and Valibot object APIs via satisfies", async () => {
+    const [zodFile] = await zod().generate(input);
+    expect(zodFile!.contents).toContain("export const eventsRow = z.object({");
+    expect(zodFile!.contents).toContain(
+      "satisfies z.ZodType<RowOf<'events'>>;",
+    );
+    expect(zodFile!.contents).not.toContain(
+      "export const eventsRow: z.ZodType<",
+    );
+
+    const [valibotFile] = await valibot().generate(input);
+    expect(valibotFile!.contents).toContain(
+      "export const eventsRow = v.pipe(v.object({",
+    );
+    expect(valibotFile!.contents).toContain(
+      "satisfies v.GenericSchema<RowOf<'events'>>;",
+    );
+    expect(valibotFile!.contents).not.toContain(
+      "export const eventsRow: v.GenericSchema<",
+    );
+  });
+
+  it("splits zod and valibot by table and block while retaining aggregate exports", async () => {
+    const withBlock: GeneratorInput = {
+      ...input,
+      model: {
+        ...input.model,
+        blocks: [
+          {
+            name: "tasks",
+            schema: "public",
+            client: {
+              export: "tasksBlock",
+              subpath: "better-supabase/blocks/tasks",
+            },
+            entities: [
+              {
+                key: "task",
+                from: { singular: "task", plural: "tasks" },
+                to: { singular: "task", plural: "tasks" },
+                primary: true,
+                table: "tasks",
+                url: undefined,
+                schemas: {
+                  input: {
+                    title: "TaskInput",
+                    fields: { title: { kind: "string" } },
+                    jsonSchema: { type: "object" },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const zodFiles = await zod({ split: true }).generate(withBlock);
+    expect(zodFiles.map((f) => f.path)).toEqual(
+      expect.arrayContaining([
+        "src/generated.zod.ts",
+        "src/zod/events.ts",
+        "src/zod/blocks/tasks.ts",
+      ]),
+    );
+    expect(zodFiles[0]!.contents).toContain('from "./zod/events.ts"');
+    expect(zodFiles[0]!.contents).toContain('from "./zod/blocks/tasks.ts"');
+    expect(zodFiles[0]!.contents).toContain("export const validators:");
+
+    const zodBlock = zodFiles.find(
+      (f) => f.path === "src/zod/blocks/tasks.ts",
+    )!;
+
+    expect(zodBlock.contents).toContain("export const taskInput = z.object({");
+
+    const valibotFiles = await valibot({ split: true }).generate(withBlock);
+    expect(valibotFiles.map((f) => f.path)).toEqual(
+      expect.arrayContaining([
+        "src/generated.valibot.ts",
+        "src/valibot/events.ts",
+        "src/valibot/blocks/tasks.ts",
+      ]),
+    );
+    expect(valibotFiles[0]!.contents).toContain('from "./valibot/events.ts"');
+    expect(valibotFiles[0]!.contents).toContain(
+      'from "./valibot/blocks/tasks.ts"',
+    );
+    expect(valibotFiles[0]!.contents).toContain("export const validators:");
+
+    const valibotBlock = valibotFiles.find(
+      (f) => f.path === "src/valibot/blocks/tasks.ts",
+    )!;
+
+    expect(valibotBlock.contents).toContain(
+      "export const taskInput = v.pipe(v.object({",
+    );
   });
 });

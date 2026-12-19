@@ -84,6 +84,70 @@ export function moduleDataDir(layout: BlockSqlLayout): string {
   return `${parent === -1 ? "" : base.slice(0, parent + 1)}better-supabase-data`;
 }
 
+/** The schema file layout style. */
+export type SqlFileLayout = "flat" | "structured";
+
+/** A structured object target within a block's declarative schema folder. */
+export interface SqlObjectTarget {
+  readonly kind: "table" | "view" | "routine" | "schema";
+  readonly schema: string;
+  readonly name: string;
+}
+
+/**
+ * The stable block folder under `layout.dir` for structured pg-delta layouts
+ * (no fragile numeric prefix).
+ */
+export function moduleDir(
+  module: Pick<BlockSql, "name">,
+  layout: BlockSqlLayout,
+  instance: string = module.name,
+): string {
+  const dir = (layout.dir ?? CONFIG_DEFAULTS.sql.dir).replace(/\/$/, "");
+  const slug = instancePrefix(instance);
+
+  return `${dir}/${slug}`;
+}
+
+/**
+ * The path of a table, view, routine family, or schema-level file inside a
+ * block's stable structured folder for pg-delta projects.
+ */
+export function structuredObjectPath(
+  module: Pick<BlockSql, "name">,
+  layout: BlockSqlLayout,
+  target: SqlObjectTarget,
+  instance: string = module.name,
+): string {
+  const base = moduleDir(module, layout, instance);
+  const schema = target.schema.replaceAll(/[^a-zA-Z0-9_$-]/g, "_");
+  const name = target.name.replaceAll(/[^a-zA-Z0-9_$-]/g, "_");
+
+  switch (target.kind) {
+    case "table": {
+      return `${base}/${schema}/tables/${name}.sql`;
+    }
+
+    case "view": {
+      return `${base}/${schema}/views/${name}.sql`;
+    }
+
+    case "routine": {
+      return `${base}/${schema}/routines/${name}.sql`;
+    }
+
+    case "schema": {
+      return `${base}/${schema}/schema.sql`;
+    }
+
+    default: {
+      const unreachable: never = target.kind;
+
+      return unreachable;
+    }
+  }
+}
+
 /** The data file of `module`, in `moduleDataDir`. */
 export function moduleDataPath(
   module: BlockSql,

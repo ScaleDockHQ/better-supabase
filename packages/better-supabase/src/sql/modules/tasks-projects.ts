@@ -2,8 +2,11 @@ import type { BlockSqlContext } from "../context.ts";
 import type { TaskNames } from "./tasks-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { entityType } from "../resolved-names.ts";
 import { fail, userGrant } from "../shared.ts";
+import { lockModuleTable } from "./over-app.ts";
+import { moduleOperations } from "./permissions-model.ts";
 import {
   actorPayload,
   hiddenTaskGuard,
@@ -17,8 +20,26 @@ const PROJECT_MISSING = fail(
 );
 
 /** Tables and columns a project page adds on top of the task row. */
-export function projectWorkSql(ctx: BlockSqlContext): string {
+export function projectWorkSql(
+  ctx: BlockSqlContext,
+  readPermission: string = ctx.permission(
+    "read",
+    moduleOperations("tasks").read,
+  ),
+): string {
   const parts: string[] = [];
+
+  const readPolicy = (logical: string): string =>
+    renderPolicy(
+      makePolicy({
+        table: ctx.table(logical),
+        name: `${ctx.tableName(logical).name}_read`,
+        command: "select",
+        roles: ["authenticated"],
+        using: ctx.scope.check(ctx.col(logical, "tenant"), readPermission),
+      }),
+      { target: ctx.table(logical) },
+    );
 
   const alter = (table: string, logical: string, definition: string): void => {
     if (ctx.has(table, logical)) {
@@ -52,7 +73,9 @@ create table if not exists ${ctx.table("milestones")} (
   ${m("updatedAt")} timestamptz not null default now()
 );
 create index if not exists ${ctx.naming.rename("milestones_project_idx")} on ${ctx.table("milestones")} (${m("project")}, ${m("rank")});
-alter table ${ctx.table("milestones")} enable row level security;`);
+create index if not exists ${ctx.naming.rename("milestones_tenant_idx")} on ${ctx.table("milestones")} (${m("tenant")}, ${m("project")}, ${m("rank")});
+${lockModuleTable(ctx, "milestones", { read: true })}
+${readPolicy("milestones")}`);
   }
 
   if (ctx.hasTable("iterations") && ctx.hasTable("cadences")) {
@@ -71,7 +94,7 @@ create table if not exists ${ctx.table("cadences")} (
   ${d("createdAt")} timestamptz not null default now()
 );
 create unique index if not exists ${ctx.tableName("cadences").name}_team_idx on ${ctx.table("cadences")} (${d("tenant")}, ${d("team")});
-alter table ${ctx.table("cadences")} enable row level security;`);
+${lockModuleTable(ctx, "cadences", { read: false })}`);
   }
 
   if (ctx.hasTable("iterations") && ctx.hasTable("snapshots")) {
@@ -88,7 +111,9 @@ create table if not exists ${ctx.table("snapshots")} (
   ${s("completed")} integer not null
 );
 create unique index if not exists ${ctx.tableName("snapshots").name}_day_idx on ${ctx.table("snapshots")} (${s("iteration")}, ${s("day")});
-alter table ${ctx.table("snapshots")} enable row level security;`);
+create index if not exists ${ctx.tableName("snapshots").name}_tenant_idx on ${ctx.table("snapshots")} (${s("tenant")}, ${s("iteration")}, ${s("day")});
+${lockModuleTable(ctx, "snapshots", { read: true })}
+${readPolicy("snapshots")}`);
   }
 
   if (
@@ -98,7 +123,8 @@ alter table ${ctx.table("snapshots")} enable row level security;`);
     const k = (column: string): string => ctx.col("identifiers", column);
     const items = ctx.tableName("items");
 
-    parts.push(`
+    parts.push(
+      `
 create table if not exists ${ctx.table("identifiers")} (
   ${k("tenant")} ${ctx.idType} not null,
   ${k("identifier")} text not null,
@@ -106,8 +132,9 @@ create table if not exists ${ctx.table("identifiers")} (
   ${k("createdAt")} timestamptz not null default now(),
   primary key (${k("tenant")}, ${k("identifier")})
 );
-alter table ${ctx.table("identifiers")} enable row level security;
-alter table ${ctx.table("items")} drop constraint if exists ${ctx.naming.rename(`${items.name}_tenant_id_number_key`)};
+${lockModuleTable(ctx, "identifiers", { read: true })}
+${readPolicy("identifiers")}`,
+      `alter table ${ctx.table("items")} drop constraint if exists ${ctx.naming.rename(`${items.name}_tenant_id_number_key`)};
 
 create or replace function ${ctx.fn("remember_task_identifier")}()
 returns trigger
@@ -130,7 +157,8 @@ $$;
 drop trigger if exists ${ctx.naming.rename("remember_task_identifier")} on ${ctx.table("items")};
 create trigger ${ctx.naming.rename("remember_task_identifier")}
   after insert or update of ${ctx.col("items", "identifier")} on ${ctx.table("items")}
-  for each row execute function ${ctx.fn("remember_task_identifier")}();`);
+  for each row execute function ${ctx.fn("remember_task_identifier")}();`,
+    );
   }
 
   return parts.join("\n");
@@ -196,7 +224,15 @@ export function projectWorkFunctions(
     const recorded = (event: string): string =>
       ctx.record({
         type: event,
-        payload: `jsonb_build_object('organizationId', v_row.${m("tenant")}, 'projectId', v_row.${m("project")}, 'milestoneId', v_row.${m("id")}, 'subjectType', ${type}, 'subjectId', v_row.${m("id")}::text, 'key', v_project.${c("projects", "key")}, 'name', v_row.${m("name")}${actorPayload(n)})`,
+        payload: `jsonb_build_object(
+      'organizationId', v_row.${m("tenant")},
+      'projectId', v_row.${m("project")},
+      'milestoneId', v_row.${m("id")},
+      'subjectType', ${type},
+      'subjectId', v_row.${m("id")}::text,
+      'key', v_project.${c("projects", "key")},
+      'name', v_row.${m("name")}${actorPayload(n)}
+    )`,
         subject: `'milestones/' || v_row.${m("id")}::text`,
         tenant: `v_row.${m("tenant")}::text`,
         row: "v_row",
@@ -594,7 +630,13 @@ begin
   for v_iteration in select * from ${t("iterations")} i where i.${c("iterations", "startsOn")} = current_date loop
     ${ctx.record({
       type: "iteration.started",
-      payload: `jsonb_build_object('organizationId', v_iteration.${c("iterations", "tenant")}, 'iterationId', v_iteration.${c("iterations", "id")}, 'subjectType', ${sqlString(entityType(ctx.resolved, "iteration"))}, 'subjectId', v_iteration.${c("iterations", "id")}::text, 'name', v_iteration.${c("iterations", "name")}${actorPayload(n)})`,
+      payload: `jsonb_build_object(
+        'organizationId', v_iteration.${c("iterations", "tenant")},
+        'iterationId', v_iteration.${c("iterations", "id")},
+        'subjectType', ${sqlString(entityType(ctx.resolved, "iteration"))},
+        'subjectId', v_iteration.${c("iterations", "id")}::text,
+        'name', v_iteration.${c("iterations", "name")}${actorPayload(n)}
+      )`,
       subject: `'iterations/' || v_iteration.${c("iterations", "id")}::text`,
       tenant: `v_iteration.${c("iterations", "tenant")}::text`,
       row: "v_iteration",
@@ -604,7 +646,13 @@ begin
   for v_iteration in select * from ${t("iterations")} i where i.${c("iterations", "endsOn")} = current_date - 1 loop
     ${ctx.record({
       type: "iteration.completed",
-      payload: `jsonb_build_object('organizationId', v_iteration.${c("iterations", "tenant")}, 'iterationId', v_iteration.${c("iterations", "id")}, 'subjectType', ${sqlString(entityType(ctx.resolved, "iteration"))}, 'subjectId', v_iteration.${c("iterations", "id")}::text, 'name', v_iteration.${c("iterations", "name")}${actorPayload(n)})`,
+      payload: `jsonb_build_object(
+        'organizationId', v_iteration.${c("iterations", "tenant")},
+        'iterationId', v_iteration.${c("iterations", "id")},
+        'subjectType', ${sqlString(entityType(ctx.resolved, "iteration"))},
+        'subjectId', v_iteration.${c("iterations", "id")}::text,
+        'name', v_iteration.${c("iterations", "name")}${actorPayload(n)}
+      )`,
       subject: `'iterations/' || v_iteration.${c("iterations", "id")}::text`,
       tenant: `v_iteration.${c("iterations", "tenant")}::text`,
       row: "v_iteration",

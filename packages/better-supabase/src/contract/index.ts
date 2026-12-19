@@ -6,19 +6,30 @@
 export type ContractApiVersion = 1;
 
 export type {
+  AuthorizationActionKeys,
+  AuthorizationApproval,
+  AuthorizationFieldView,
+  AuthorizationFieldWrite,
   AuthorizationFixtureRole,
+  AuthorizationFunctionShare,
   AuthorizationFunctions,
   AuthorizationMembership,
   AuthorizationOperation,
   AuthorizationPermission,
+  AuthorizationPermissionFilter,
   AuthorizationPersona,
   AuthorizationPlatformRoles,
   AuthorizationProvider,
+  AuthorizationReadLogged,
   AuthorizationRequirement,
   AuthorizationRoleSource,
   AuthorizationScope,
+  AuthorizationTableShare,
+  AuthorizationTenantIdSet,
   AuthorizationTokenHook,
   AuthorizationVersions,
+  OperationEffect,
+  RowFields,
 } from "../config/authorization.ts";
 
 export type { AuthzVersionSource } from "../core/authz-topic.ts";

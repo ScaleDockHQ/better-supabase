@@ -58,6 +58,12 @@ export interface ZodGeneratorOptions {
    */
   readonly flavor?: ZodFlavor;
   /**
+   * Emit one module per table (`zod/<table>.ts`) and per block
+   * (`zod/blocks/<block>.ts`) alongside the aggregate entry that re-exports
+   * every schema and `validators`. Defaults to `false`.
+   */
+  readonly split?: boolean;
+  /**
    * Also export `fieldMeta`: a label, a required flag, enum options and bounds
    * for each writable field, for building forms.
    */
@@ -314,16 +320,15 @@ function extraLines(
   const lines: string[] = [];
 
   for (const schema of extras.inputs) {
-    lines.push(
-      "",
-      `export const ${schema.name}: ${typeName(flavor)}<${objectType(schema)}> = z.object({`,
-    );
+    lines.push("", `export const ${schema.name} = z.object({`);
 
     for (const [name, spec] of Object.entries(schema.fields)) {
       lines.push(`  ${propertyKey(name)}: ${specExpr(spec, flavor)},`);
     }
 
-    lines.push(`})${meta({ title: schema.title }, flavor)};`);
+    lines.push(
+      `})${meta({ title: schema.title }, flavor)} satisfies ${typeName(flavor)}<${objectType(schema)}>;`,
+    );
   }
 
   const rows = new Set(Object.keys(input.meta.tables));
@@ -354,7 +359,7 @@ export function zod(options: ZodGeneratorOptions = {}): Generator {
   const flavor = options.flavor ?? "classic";
 
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,
@@ -389,11 +394,230 @@ export function zod(options: ZodGeneratorOptions = {}): Generator {
       const extras = extraSchemas(input);
       const kinds = extraKinds(extras);
 
-      const lines = [
-        HEADER,
+      const dirOf = (filePath: string): string => {
+        const slash = filePath.lastIndexOf("/");
+
+        return slash === -1 ? "" : filePath.slice(0, slash);
+      };
+
+      const joinPath = (dir: string, tail: string): string =>
+        dir === "" ? tail : `${dir}/${tail}`;
+
+      const kebabSlug = (value: string): string =>
+        value
+          .replaceAll(/([a-z0-9])([A-Z])/g, "$1-$2")
+          .replaceAll(/[^A-Za-z0-9]+/g, "-")
+          .replaceAll(/^-|-$/g, "")
+          .toLowerCase();
+
+      const zodImport =
         flavor === "mini"
           ? 'import { z } from "zod/mini";'
-          : 'import { z } from "zod";',
+          : 'import { z } from "zod";';
+
+      const emitTableBody = (
+        key: string,
+        table: (typeof input.meta.tables)[string],
+      ): { lines: string[]; exports: string[]; writable: boolean } => {
+        const tableLines: string[] = [];
+        const variants = variantsFor(table);
+        const docs = tableDocs(input, table);
+        const exported: string[] = [];
+
+        for (const variant of variants) {
+          const name = schemaName(key, variant);
+          exported.push(name);
+          tableLines.push(`export const ${name} = z.object({`);
+
+          for (const plan of fieldsFor(table, variant, input)) {
+            tableLines.push(
+              field(key, plan, jsonImports, fieldDocs(docs, plan), flavor),
+            );
+          }
+
+          tableLines.push(
+            `})${docs ? meta({ title: variantTitle(docs, variant), description: docs.description }, flavor) : ""} satisfies ${typeName(flavor)}<${variant}Of<'${key}'>>;`,
+          );
+        }
+
+        return {
+          lines: tableLines,
+          exports: exported,
+          writable: variants.includes("Insert"),
+        };
+      };
+
+      if (options.split === true) {
+        const baseDir = dirOf(path);
+        const splitDir = joinPath(baseDir, "zod");
+        const splitFiles: GeneratedFile[] = [];
+
+        const aggregateLines: string[] = [
+          HEADER,
+          ...(extras.inputs.some((s) => s.block === undefined) ||
+          extras.results.length > 0
+            ? [zodImport]
+            : []),
+          ...optionalLine(temporalGuardImport(input, kinds)),
+          ...(kinds.includes("json")
+            ? [
+                "",
+                `import type { Json } from ${JSON.stringify(relativeImport(path, input.config.output))};`,
+              ]
+            : []),
+        ];
+
+        const tableValidators: string[] = [];
+        const validatorTypes: string[] = [];
+        const tableCounts = new Map<string, number>();
+
+        for (const [, table] of tableEntries(input)) {
+          tableCounts.set(table.name, (tableCounts.get(table.name) ?? 0) + 1);
+        }
+
+        for (const [key, table] of tableEntries(input)) {
+          const slug = kebabSlug(
+            (tableCounts.get(table.name) ?? 0) > 1
+              ? `${table.schema}_${table.name}`
+              : table.name,
+          );
+
+          const tablePath = joinPath(splitDir, `${slug}.ts`);
+          const built = emitTableBody(key, table);
+          const tableImports: string[] = [];
+
+          for (const [from, names] of imports) {
+            const used = names.filter((name) =>
+              built.lines.some((line) => line.includes(name)),
+            );
+
+            if (used.length > 0) {
+              const target =
+                from.startsWith(".") && options.json
+                  ? relativeImport(
+                      tablePath,
+                      parseImport(
+                        Object.values(options.json).find((spec) =>
+                          spec.endsWith(`#${used[0]}`),
+                        ) ?? from,
+                      ).from,
+                    )
+                  : from;
+
+              tableImports.push(
+                `import { ${[...new Set(used)].toSorted().join(", ")} } from ${JSON.stringify(target)};`,
+              );
+            }
+          }
+
+          splitFiles.push({
+            path: tablePath,
+            contents: [
+              HEADER,
+              zodImport,
+              "",
+              `import type { InsertOf, RowOf, UpdateOf } from ${JSON.stringify(relativeImport(tablePath, input.config.output))};`,
+              ...tableImports,
+              "",
+              ...built.lines,
+              "",
+            ].join("\n"),
+          });
+
+          const rel = relativeImport(path, tablePath);
+          aggregateLines.push(
+            `import { ${built.exports.join(", ")} } from ${JSON.stringify(rel)};`,
+            `export { ${built.exports.join(", ")} } from ${JSON.stringify(rel)};`,
+          );
+
+          if (built.writable) {
+            const insert = schemaName(key, "Insert");
+            const update = schemaName(key, "Update");
+            tableValidators.push(
+              `  ${propertyKey(key)}: { insert: ${insert}, update: ${update} },`,
+            );
+            validatorTypes.push(
+              `  readonly ${propertyKey(key)}: { readonly insert: typeof ${insert}; readonly update: typeof ${update} };`,
+            );
+          }
+        }
+
+        const blocksByName = new Map<
+          string,
+          ExtraSchemas["inputs"][number][]
+        >();
+
+        const nonBlockInputs: ExtraSchemas["inputs"][number][] = [];
+
+        for (const schema of extras.inputs) {
+          if (schema.block === undefined) {
+            nonBlockInputs.push(schema);
+          } else {
+            const list = blocksByName.get(schema.block) ?? [];
+            list.push(schema);
+            blocksByName.set(schema.block, list);
+          }
+        }
+
+        for (const [blockName, blockSchemas] of blocksByName) {
+          const blockPath = joinPath(
+            splitDir,
+            `blocks/${kebabSlug(blockName)}.ts`,
+          );
+
+          const blockExtras: ExtraSchemas = {
+            inputs: blockSchemas,
+            results: [],
+          };
+
+          const blockKinds = extraKinds(blockExtras);
+
+          splitFiles.push({
+            path: blockPath,
+            contents: [
+              HEADER,
+              zodImport,
+              ...optionalLine(temporalGuardImport(input, blockKinds)),
+              ...(blockKinds.includes("json")
+                ? [
+                    "",
+                    `import type { Json } from ${JSON.stringify(relativeImport(blockPath, input.config.output))};`,
+                  ]
+                : []),
+              ...extraLines(input, blockExtras, flavor),
+              "",
+            ].join("\n"),
+          });
+
+          const rel = relativeImport(path, blockPath);
+          aggregateLines.push(
+            `export { ${blockSchemas.map((s) => s.name).join(", ")} } from ${JSON.stringify(rel)};`,
+          );
+        }
+
+        aggregateLines.push(
+          "",
+          "/** Write validators; the generated schema installs them through `validation`. */",
+          "export const validators: {",
+          ...validatorTypes,
+          "} = {",
+          ...tableValidators,
+          "};",
+          ...extraLines(
+            input,
+            { inputs: nonBlockInputs, results: extras.results },
+            flavor,
+          ),
+          ...(options.fieldMeta ? fieldMetaLines(input, extras) : []),
+          "",
+        );
+
+        return [{ path, contents: aggregateLines.join("\n") }, ...splitFiles];
+      }
+
+      const lines = [
+        HEADER,
+        zodImport,
         ...optionalLine(temporalGuardImport(input, kinds)),
         "",
         `import type { InsertOf, ${kinds.includes("json") ? "Json, " : ""}RowOf, UpdateOf } from ${JSON.stringify(relativeImport(path, input.config.output))};`,
@@ -409,27 +633,10 @@ export function zod(options: ZodGeneratorOptions = {}): Generator {
 
       for (const [key, table] of tableEntries(input)) {
         lines.push("");
-        const variants = variantsFor(table);
-        const docs = tableDocs(input, table);
+        const built = emitTableBody(key, table);
+        lines.push(...built.lines);
 
-        for (const variant of variants) {
-          const name = schemaName(key, variant);
-          lines.push(
-            `export const ${name}: ${typeName(flavor)}<${variant}Of<'${key}'>> = z.object({`,
-          );
-
-          for (const plan of fieldsFor(table, variant, input)) {
-            lines.push(
-              field(key, plan, jsonImports, fieldDocs(docs, plan), flavor),
-            );
-          }
-
-          lines.push(
-            `})${docs ? meta({ title: variantTitle(docs, variant), description: docs.description }, flavor) : ""};`,
-          );
-        }
-
-        if (variants.includes("Insert")) {
+        if (built.writable) {
           validators.push(
             `  ${propertyKey(key)}: { insert: ${schemaName(key, "Insert")}, update: ${schemaName(key, "Update")} },`,
           );

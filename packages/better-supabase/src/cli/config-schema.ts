@@ -1279,6 +1279,7 @@ const ENTRIES = {
           tables: v.optional(
             v.strictObject({ only: v.optional(v.array(v.string())) }),
           ),
+          defaultSchema: v.optional(v.string()),
           also: v.optional(v.array(v.string())),
         }),
       ),

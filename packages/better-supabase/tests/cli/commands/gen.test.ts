@@ -1,5 +1,12 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,6 +20,7 @@ import type {
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { schemaStampPath } from "../../../src/cli/content-mapper.ts";
 import { GENERATED_HEADER } from "../../../src/cli/gen/emit.ts";
+import { MANIFEST_FILE, readManifest } from "../../../src/cli/gen/manifest.ts";
 import {
   MAPPER_FILE_CONTENTS,
   renderFiles,
@@ -304,7 +312,7 @@ describe("gen", () => {
         json: { "customers.metadata": { type: "{ tier: string }" } },
         generators: [
           {
-            apiVersion: 2,
+            apiVersion: 3,
             version: "1.0.0",
             name: "spy",
             generate: (input) => {
@@ -336,14 +344,14 @@ describe("gen", () => {
 
   it("refuses a generator that targets an unknown API version", () => {
     const future = {
-      apiVersion: 3,
+      apiVersion: 4,
       name: "future",
       version: "1.0.0",
       generate: () => [],
     } as unknown as Generator;
 
     expect(() => configure({ gen: { generators: [future] } })).toThrow(
-      'generator "future" targets generator API 3',
+      'generator "future" targets generator API 4',
     );
   });
 
@@ -553,5 +561,148 @@ describe("gen", () => {
     expect(result.error).toBe(
       "Generated files are out of date:\n  src/db/database.types.ts\n  src/db/generated.ts\n  src/db/generated.meta.js\n  src/db/generated.meta.d.ts\nRun `better-supabase gen`.",
     );
+  });
+
+  it("exposes staged generated modules to read-set imports in dry-run, check and write modes", async () => {
+    await mkdir(join(root, "src"), { recursive: true });
+    await mkdir(join(root, "node_modules"), { recursive: true });
+    await symlink(
+      resolve(import.meta.dirname, "../../.."),
+      join(root, "node_modules/better-supabase"),
+      "dir",
+    );
+    await writeFile(
+      join(root, "src/read-sets.ts"),
+      `import { createSupabase } from ${JSON.stringify(join(src, "core/define.ts"))};
+import { defineReadSet } from ${JSON.stringify(join(src, "core/read-set.ts"))};
+import { schema } from "./db/generated.ts";
+
+export const chrome = defineReadSet(createSupabase(schema), "chrome", { params: { organizationId: "uuid" } }, (s, p) => ({
+  customers: s.customers.count({ where: { organizationId: p.organizationId } }),
+}));
+`,
+    );
+
+    const config = configure({ gen: { readSets: ["src/read-sets.ts"] } });
+
+    const dryStaged = new Map<string, string>();
+
+    const dry = await runGen({
+      config,
+      env: {},
+      check: false,
+      dryRun: true,
+      snapshot,
+      staged: dryStaged,
+    });
+
+    expect(dry.code).toBe(0);
+    expect(dry.output).toContain(`Would create ${READ_SET_FILE}`);
+    expect(existsSync(join(root, "src/db/generated.ts"))).toBe(false);
+    expect(existsSync(join(root, READ_SET_FILE))).toBe(false);
+    expect(dryStaged.has(join(root, "src/db/generated.ts"))).toBe(true);
+    expect(dryStaged.has(join(root, READ_SET_FILE))).toBe(true);
+
+    const checkStaged = new Map<string, string>();
+
+    const checked = await runGen({
+      config,
+      env: {},
+      check: true,
+      snapshot,
+      staged: checkStaged,
+    });
+
+    expect(checked.code).toBe(1);
+    expect(checked.error).toContain(READ_SET_FILE);
+    expect(existsSync(join(root, "src/db/generated.ts"))).toBe(false);
+    expect(checkStaged.has(join(root, "src/db/generated.ts"))).toBe(true);
+    expect(checkStaged.has(join(root, READ_SET_FILE))).toBe(true);
+
+    const writeStaged = new Map<string, string>();
+
+    const written = await runGen({
+      config,
+      env: {},
+      check: false,
+      snapshot,
+      staged: writeStaged,
+    });
+
+    expect(written.code).toBe(0);
+    expect(existsSync(join(root, READ_SET_FILE))).toBe(true);
+    expect(writeStaged.has(join(root, READ_SET_FILE))).toBe(true);
+  });
+
+  it("refuses writes, obsolete removals and manifest advance atomically on conflict", async () => {
+    const extra: Generator = defineGenerator({
+      name: "extra",
+      version: "1.0.0",
+      generate: () => [
+        {
+          path: "src/db/extra.ts",
+          contents: `${GENERATED_HEADER}\nexport const e = 1;\n`,
+        },
+      ],
+    });
+
+    await runGen({
+      config: configure({ gen: { generators: [extra] } }),
+      env: {},
+      check: false,
+      snapshot,
+    });
+
+    const manifestBefore = await readFile(join(root, MANIFEST_FILE), "utf-8");
+
+    // Overwrite a generated file with hand-written code (no header) while removing `extra`.
+    await writeFile(
+      join(root, "src/db/generated.ts"),
+      "export const hand = true;\n",
+    );
+
+    const conflicted = await runGen({
+      config: configure({}),
+      env: {},
+      check: false,
+      snapshot,
+    });
+
+    expect(conflicted.code).toBe(1);
+    expect(conflicted.errorCode).toBe("file_conflict");
+    // Obsolete file was NOT deleted prematurely.
+    expect(existsSync(join(root, "src/db/extra.ts"))).toBe(true);
+    // Hand-written file was NOT overwritten.
+    expect(await readFile(join(root, "src/db/generated.ts"), "utf-8")).toBe(
+      "export const hand = true;\n",
+    );
+    // Manifest was NOT advanced.
+    expect(await readFile(join(root, MANIFEST_FILE), "utf-8")).toBe(
+      manifestBefore,
+    );
+    expect((await readManifest(root)).entries.map((e) => e.path)).toContain(
+      "src/db/extra.ts",
+    );
+  });
+
+  it("leaves disk and manifest untouched when a late generator or read-set step fails", async () => {
+    await mkdir(join(root, "src"), { recursive: true });
+    await writeFile(
+      join(root, "src/broken-read-sets.ts"),
+      "export const notAReadSet = 123;\n",
+    );
+
+    await expect(
+      runGen({
+        config: configure({ gen: { readSets: ["src/broken-read-sets.ts"] } }),
+        env: {},
+        check: false,
+        snapshot,
+      }),
+    ).rejects.toThrow(/exports no read set/);
+
+    expect(existsSync(join(root, "src/db/generated.ts"))).toBe(false);
+    expect(existsSync(join(root, "src/db/database.types.ts"))).toBe(false);
+    expect(existsSync(join(root, MANIFEST_FILE))).toBe(false);
   });
 });

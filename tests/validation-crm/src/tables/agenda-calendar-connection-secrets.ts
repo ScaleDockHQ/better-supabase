@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"agendaCalendarConnectionSecrets">;
+export type Insert = InsertOf<"agendaCalendarConnectionSecrets">;
+export type Update = UpdateOf<"agendaCalendarConnectionSecrets">;
 
 export const agendaCalendarConnectionSecretsTable = /*#__PURE__*/ defineTable({"key":"agendaCalendarConnectionSecrets","name":"agenda_calendar_connection_secrets","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"connectionId":{"db":"connection_id","type":"uuid"},"provider":{"db":"provider","type":"text"},"credentials":{"db":"credentials","type":"jsonb","json":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"agenda_calendar_connection_secrets_connection_id_key":["connectionId"]},"relations":{"connection":{"table":"agendaCalendarConnections","kind":"one","nullable":false,"foreignKey":"agenda_calendar_connection_secrets_connection_id_fkey","columns":["connectionId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"agenda_calendar_connection_secrets_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"billingPlanFeatures">;
+export type Insert = InsertOf<"billingPlanFeatures">;
+export type Update = UpdateOf<"billingPlanFeatures">;
 
 export const billingPlanFeaturesTable = /*#__PURE__*/ defineTable({"key":"billingPlanFeatures","name":"billing_plan_features","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"planKey":{"db":"plan_key","type":"billing_plan_key","enum":["starter","pro","business","enterprise"]},"featureKey":{"db":"feature_key","type":"text"},"label":{"db":"label","type":"text"},"description":{"db":"description","type":"text","nullable":true},"category":{"db":"category","type":"text","hasDefault":true,"enum":["ai","billing","collaboration","core","data","support","workflows"]},"included":{"db":"included","type":"bool","hasDefault":true},"displayOrder":{"db":"display_order","type":"int4","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"billing_plan_features_plan_feature_unique":["planKey","featureKey"]},"relations":{"billingPlan":{"table":"billingPlans","kind":"one","nullable":false,"foreignKey":"billing_plan_features_plan_key_fkey","columns":["planKey"],"references":["planKey"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

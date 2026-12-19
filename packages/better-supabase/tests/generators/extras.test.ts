@@ -41,6 +41,8 @@ const taskBlock: GeneratorBlock = {
 const config = resolveConfig({ gen: { file: "src/generated.ts" } }, "/project");
 
 const input: GeneratorInput = {
+  provenance: { source: "live", unavailable: [] },
+  dependencyTypes: [],
   meta: {
     version: 1,
     casing: "camel",
@@ -169,11 +171,11 @@ describe("function and block schemas", () => {
 
     expect(text).toEqual(
       expect.arrayContaining([
-        'export const listNotesArgs: z.ZodType<{ since: string; tags?: string[]; level: "low" | "high" }> = z.object({',
+        "export const listNotesArgs = z.object({",
         "  since: z.iso.datetime({ offset: true }),",
         "  tags: z.array(z.string()).exactOptional(),",
         '  level: z.enum(["low", "high"]),',
-        "export const noteCountArgs: z.ZodType<{ owner: string }> = z.object({",
+        "export const noteCountArgs = z.object({",
         "  owner: z.guid(),",
         "export const listNotesResult: z.ZodType<RowOf<'notes'>[]> = z.array(notesRow);",
         "export const noteCountResult: z.ZodType<number | null> = z.int().nullable();",
@@ -182,16 +184,19 @@ describe("function and block schemas", () => {
     expect(file!.contents).not.toContain("rebuildArgs");
     expect(file!.contents).not.toContain("rebuildResult");
 
-    const taskInput = text.find((line) =>
-      line.startsWith("export const taskInput:"),
+    const taskInputSatisfies = text.find(
+      (line) =>
+        line.includes("satisfies z.ZodType<") && line.includes("title: string"),
     );
 
-    expect(taskInput).toContain("title: string");
-    expect(taskInput).toContain("Temporal.Instant");
+    expect(taskInputSatisfies).toContain("title: string");
+    expect(taskInputSatisfies).toContain("Temporal.Instant");
     expect(file!.contents).toContain('.meta({ title: "TaskInput" })');
-    expect(file!.contents).toContain("export const taskChange:");
+    expect(file!.contents).toContain("export const taskChange = z.object({");
     expect(file!.contents).toContain("  taskId: z.guid(),");
-    expect(file!.contents).toContain("export const taskListFilter:");
+    expect(file!.contents).toContain(
+      "export const taskListFilter = z.object({",
+    );
     expect(file!.contents).not.toMatch(/workItem|WorkItem/);
     // TaskInput.dueOn is a Temporal.PlainDate, so the guard is imported too.
     expect(file!.contents).toContain(
@@ -227,14 +232,16 @@ describe("function and block schemas", () => {
 
     expect(text).toEqual(
       expect.arrayContaining([
-        "export const noteCountArgs: v.GenericSchema<{ owner: string }> = v.pipe(v.object({",
+        "export const noteCountArgs = v.pipe(v.object({",
         "  owner: v.pipe(v.string(), v.uuid()),",
-        '}), v.title("note_count arguments"));',
+        '}), v.title("note_count arguments")) satisfies v.GenericSchema<{ owner: string }>;',
         "export const listNotesResult: v.GenericSchema<RowOf<'notes'>[]> = v.array(notesRow);",
         "export const noteCountResult: v.GenericSchema<number | null> = v.nullable(v.pipe(v.number(), v.integer()));",
       ]),
     );
-    expect(file!.contents).toContain("export const taskInput:");
+    expect(file!.contents).toContain(
+      "export const taskInput = v.pipe(v.object({",
+    );
     expect(file!.contents).toContain("export const fieldMeta = {");
   });
 

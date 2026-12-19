@@ -167,6 +167,7 @@ export interface PresetCatalogEntitySchemas {
   readonly input?: PresetCatalogInputSchema;
   readonly change?: PresetCatalogInputSchema;
   readonly listFilter?: PresetCatalogInputSchema;
+  readonly output?: PresetCatalogInputSchema;
 }
 
 /** One input schema: its fields as `entitySchema` takes them, and JSON Schema. */

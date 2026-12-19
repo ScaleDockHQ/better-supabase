@@ -347,33 +347,80 @@ function extensionsOf(
 }
 
 /** The generator contract this release runs. */
-const GENERATOR_API = 2;
+const GENERATOR_API = 3;
 
 /**
- * What is wrong with a generator's declaration, or `undefined`. A v1 generator
- * gets the change that broke it: version 2 hands `generate` plain data and
- * wants `version`, so `gen` can cache the files.
+ * What is wrong with a generator's declaration, or `undefined`. Validates
+ * `apiVersion`, `name`, `version`, callable `generate`, `module`, and
+ * `workerSafe` before cache lookup or execution.
  */
 export function generatorProblem(generator: Generator): string | undefined {
   const declared: unknown = generator;
 
   if (typeof declared !== "object" || declared === null) {
-    return "a generator is an object: { apiVersion: 2, name, version, generate }";
+    return `a generator is an object: { apiVersion: ${GENERATOR_API}, name, version, generate }`;
   }
 
-  const name =
-    "name" in declared && typeof declared.name === "string"
-      ? declared.name
-      : "(unnamed)";
+  const rawName = "name" in declared ? declared.name : undefined;
 
+  if (typeof rawName !== "string" || rawName.trim() === "") {
+    return "generator needs a non-empty `name` string";
+  }
+
+  const name = rawName;
   const api = "apiVersion" in declared ? declared.apiVersion : undefined;
 
   if (api !== GENERATOR_API) {
-    return `generator "${name}" targets generator API ${api === undefined ? "1" : String(api)}; this better-supabase runs ${GENERATOR_API}. API 2 passes \`generate\` plain data (\`config\` is a view, \`imports.runtime\` replaces \`runtimeImport\`, \`importPath\` is \`relativeImport\` in better-supabase/generators) and replaces the \`validators\` flag with \`provides: ["validators"]\`. Build it with defineGenerator, or use a release of the generator for API ${GENERATOR_API}.`;
+    return `generator "${name}" targets generator API ${api === undefined ? "1" : String(api)}; this better-supabase runs ${GENERATOR_API}. API ${GENERATOR_API} adds schema-scoped \`extras\`, \`config.schemas\`, \`provenance\` and \`dependencyTypes\` on \`GeneratorInput\`. Build it with defineGenerator, or use a release of the generator for API ${GENERATOR_API}.`;
   }
 
-  if (!("version" in declared) || typeof declared.version !== "string") {
-    return `generator "${name}" needs a \`version\` string; it is part of the cache key`;
+  if (
+    !("version" in declared) ||
+    typeof declared.version !== "string" ||
+    declared.version.trim() === ""
+  ) {
+    return `generator "${name}" needs a non-empty \`version\` string; it is part of the cache key`;
+  }
+
+  if (!("generate" in declared) || typeof declared.generate !== "function") {
+    return `generator "${name}" needs a callable \`generate\` function`;
+  }
+
+  if (
+    "pure" in declared &&
+    declared.pure !== undefined &&
+    typeof declared.pure !== "boolean"
+  ) {
+    return `generator "${name}" \`pure\` must be a boolean`;
+  }
+
+  if (
+    "workerSafe" in declared &&
+    declared.workerSafe !== undefined &&
+    typeof declared.workerSafe !== "boolean"
+  ) {
+    return `generator "${name}" \`workerSafe\` must be a boolean`;
+  }
+
+  if ("module" in declared && declared.module !== undefined) {
+    const mod = declared.module;
+
+    if (
+      typeof mod !== "object" ||
+      mod === null ||
+      !("specifier" in mod) ||
+      typeof mod.specifier !== "string" ||
+      mod.specifier.trim() === "" ||
+      !("export" in mod) ||
+      typeof mod.export !== "string" ||
+      mod.export.trim() === ""
+    ) {
+      return `generator "${name}" \`module\` needs non-empty \`specifier\` and \`export\` strings`;
+    }
+
+    if ("workerSafe" in declared && declared.workerSafe === false) {
+      return `generator "${name}" declares \`module\` for worker loading with \`workerSafe: false\``;
+    }
   }
 
   return undefined;

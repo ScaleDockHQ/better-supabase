@@ -347,14 +347,16 @@ export function supabaseSubscriptions(
       const data = isRecord(event.data) ? event.data : {};
 
       const message =
-        options.format?.({
-          type: event.name,
-          id: event.id,
-          data,
-          ...(typeof subject === "string" ? { subject } : {}),
-        }) ?? defaultMessage(event.name, event.id, subject);
+        options.format === undefined
+          ? defaultMessage(event.name, event.id, subject)
+          : options.format({
+              type: event.name,
+              id: event.id,
+              data,
+              ...(typeof subject === "string" ? { subject } : {}),
+            });
 
-      return message.length > 0 ? message : null;
+      return message !== null && message.length > 0 ? message : null;
     },
   };
 

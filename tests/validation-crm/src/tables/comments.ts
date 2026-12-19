@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"comments">;
+export type Insert = InsertOf<"comments">;
+export type Update = UpdateOf<"comments">;
 
 export const commentsTable = /*#__PURE__*/ defineTable({"key":"comments","name":"comments","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"threadId":{"db":"thread_id","type":"uuid"},"parentId":{"db":"parent_id","type":"uuid","nullable":true},"authorId":{"db":"author_id","type":"uuid","nullable":true},"contentText":{"db":"content_text","type":"text"},"contentDoc":{"db":"content_doc","type":"jsonb","json":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"comments_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"parent":{"table":"comments","kind":"one","nullable":true,"foreignKey":"comments_parent_id_fkey","columns":["parentId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"comments":{"table":"comments","kind":"many","nullable":true,"foreignKey":"comments_parent_id_fkey","columns":["id"],"references":["parentId"],"direction":"reverse","onDelete":"cascade"},"thread":{"table":"commentThreads","kind":"one","nullable":false,"foreignKey":"comments_thread_id_fkey","columns":["threadId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

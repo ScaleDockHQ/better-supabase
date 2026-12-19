@@ -63,6 +63,11 @@ export interface VercelRuntimeCacheTags {
     value: unknown,
     options?: { name?: string; tags?: string[]; ttl?: number },
   ): Promise<void>;
+  /**
+   * Best-effort tag expiry: `@vercel/functions` catches and swallows backend
+   * failures instead of rejecting, so a resolved promise does not guarantee the
+   * cache entry was purged. Always pair with a bounded entry `ttl`.
+   */
   expireTag(tag: string | string[]): Promise<void>;
   /** Removes one entry; `@vercel/functions` has it, a hand-written stub may not. */
   delete?(key: string): Promise<void>;
@@ -101,7 +106,12 @@ export interface VercelRuntimeCacheAdapter extends CacheAdapter {
   ): Promise<void>;
   /** Removes the entry under `key`; a cache without `delete` keeps it. */
   delete(key: string): Promise<void>;
-  /** Expires `bsb:` tags, encoded, in calls of 16 tags. */
+  /**
+   * Expires `bsb:` tags, encoded, in calls of 16 tags. Best-effort: the
+   * `@vercel/functions` Runtime Cache SDK hides `expireTag` failures and
+   * resolves anyway, so callers must not assume a purge succeeded and should
+   * always set a bounded `ttl` on cached entries.
+   */
   expireTags(tags: readonly string[]): Promise<void>;
   /**
    * The `lease` option's lease, or a lock entry under `lease:<key>`. The
@@ -119,6 +129,11 @@ export interface VercelRuntimeCacheAdapter extends CacheAdapter {
  * and the same tags go stale on the next read. Pass `getCache` from
  * `@vercel/functions`; it is called on first use, so the adapter can be created
  * at module scope.
+ *
+ * Expiry is best-effort: `@vercel/functions` hides `expireTag` failures rather
+ * than rejecting, so `invalidate()` and `expireTags()` resolve even when the
+ * cache backend could not be reached. Set a bounded `ttl` on stored entries so
+ * stale data still ages out.
  *
  * ```ts
  * betterSupabase.cache(vercelRuntimeCacheAdapter(getCache));

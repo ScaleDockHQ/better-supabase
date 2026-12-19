@@ -361,7 +361,7 @@ function tableLines(table: GeneratorTable, plan: readonly FactoryColumn[]) {
  */
 export function factories(options: FactoriesGeneratorOptions = {}): Generator {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,

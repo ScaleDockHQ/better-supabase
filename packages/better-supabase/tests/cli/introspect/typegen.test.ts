@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GeneratorMetadata } from "../../../src/cli/introspect/typegen.ts";
 
 import {
+  generateDatabaseTypes,
   generatorJsonSchema,
   getGeneratorMetadata,
   restrictSchemas,
@@ -12,6 +13,7 @@ import {
   tsTypeOf,
   validateGeneratorMetadata,
 } from "../../../src/cli/introspect/typegen.ts";
+import { apiExtraSearchPath } from "../../../src/cli/supabase-config.ts";
 import { fakeSql } from "../fixtures/fake-sql.ts";
 import { moduleSnapshotFixture as fixture } from "../fixtures/library.ts";
 
@@ -400,5 +402,71 @@ describe("tsTypeOf", () => {
     expect(tsTypeOf(generator, "public", "int4")).toBe("number");
     expect(tsTypeOf(generator, "nowhere", "text")).toBe("string");
     expect(tsTypeOf(generator, "public", "_text")).toBe("(string)[]");
+  });
+});
+
+describe("extraSearchPath and defaultSchema", () => {
+  it("reads api.extra_search_path and passes it without exposing helper schemas", async () => {
+    expect(
+      apiExtraSearchPath({
+        api: { extra_search_path: ["public", "extensions", " extensions "] },
+      }),
+    ).toEqual(["public", "extensions"]);
+    expect(apiExtraSearchPath({})).toEqual([]);
+
+    const db = fakeSql([
+      [
+        "Adapted from information_schema.columns",
+        [column("int4", "pg_catalog")],
+      ],
+      ["t_enums", [type(23, "pg_catalog", "int4")]],
+    ]);
+
+    const metadata = await getGeneratorMetadata(db.pg, ["public"], {
+      extraSearchPath: ["extensions"],
+    });
+
+    expect(metadata.schemas.map((entry) => entry.name)).not.toContain(
+      "extensions",
+    );
+    expect(db.calls.some((call) => call.text.includes("extensions"))).toBe(
+      true,
+    );
+  });
+
+  it("supports explicit defaultSchema while keeping omitted defaultSchema byte-compatible", async () => {
+    const base = await generateDatabaseTypes(generator, {
+      schemas: ["public"],
+      postgrestVersion: "14",
+    });
+
+    const explicitPublic = await generateDatabaseTypes(generator, {
+      schemas: ["public"],
+      postgrestVersion: "14",
+      defaultSchema: "public",
+    });
+
+    expect(explicitPublic).toBe(base);
+
+    const customMetadata: GeneratorMetadata = {
+      ...generator,
+      schemas: [
+        ...generator.schemas,
+        { id: 99_999, name: "app", owner: "postgres" },
+      ],
+    };
+
+    const custom = await generateDatabaseTypes(customMetadata, {
+      schemas: ["public", "app"],
+      postgrestVersion: "14",
+      defaultSchema: "app",
+    });
+
+    expect(custom).toContain(
+      'type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "app">]',
+    );
+    expect(base).toContain(
+      'type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]',
+    );
   });
 });

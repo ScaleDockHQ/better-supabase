@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"billingPlanUsageLimits">;
+export type Insert = InsertOf<"billingPlanUsageLimits">;
+export type Update = UpdateOf<"billingPlanUsageLimits">;
 
 export const billingPlanUsageLimitsTable = /*#__PURE__*/ defineTable({"key":"billingPlanUsageLimits","name":"billing_plan_usage_limits","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"planKey":{"db":"plan_key","type":"billing_plan_key","enum":["starter","pro","business","enterprise"]},"meterKey":{"db":"meter_key","type":"text"},"includedQuantity":{"db":"included_quantity","type":"numeric","hasDefault":true,"codec":"string"},"isUnlimited":{"db":"is_unlimited","type":"bool","hasDefault":true},"creditWeight":{"db":"credit_weight","type":"numeric","hasDefault":true,"codec":"string"},"pricingModel":{"db":"pricing_model","type":"text","hasDefault":true,"enum":["fixed","cost_plus"]},"overageUnitPriceMicros":{"db":"overage_unit_price_micros","type":"int8","hasDefault":true,"codec":"string"},"baseCostUnitPriceMicros":{"db":"base_cost_unit_price_micros","type":"int8","nullable":true,"codec":"string"},"markupBps":{"db":"markup_bps","type":"int4","hasDefault":true},"resetInterval":{"db":"reset_interval","type":"text","hasDefault":true},"enforcementMode":{"db":"enforcement_mode","type":"text","hasDefault":true,"enum":["included_plus_overage","soft_limit","hard_limit"]},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"billing_plan_usage_limits_plan_meter_unique":["planKey","meterKey"]},"relations":{"billingUsageMeter":{"table":"billingUsageMeters","kind":"one","nullable":false,"foreignKey":"billing_plan_usage_limits_meter_key_fkey","columns":["meterKey"],"references":["key"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

@@ -50,11 +50,13 @@ export async function runTasks(
   tasks: readonly GenTask[],
   options: GenOptions,
 ): Promise<CommandResult> {
+  const staged = options.staged ?? new Map<string, string>();
+
   const types = tasks.includes("types")
     ? [
         {
           task: "types" as const,
-          result: await runGen(options).catch(failedResult),
+          result: await runGen({ ...options, staged }).catch(failedResult),
         },
       ]
     : [];
@@ -67,7 +69,9 @@ export async function runTasks(
         env: options.env,
         check: options.check,
         dryRun: options.dryRun === true,
+        force: options.force === true,
         paint: options.paint ?? plain,
+        staged,
       },
       types,
     ),

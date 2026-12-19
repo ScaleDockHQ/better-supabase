@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"taskHoldReasons">;
+export type Insert = InsertOf<"taskHoldReasons">;
+export type Update = UpdateOf<"taskHoldReasons">;
 
 export const taskHoldReasonsTable = /*#__PURE__*/ defineTable({"key":"taskHoldReasons","name":"task_hold_reasons","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"label":{"db":"label","type":"text"},"position":{"db":"position","type":"int4","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"systemKey":{"db":"system_key","type":"text","nullable":true}},"primaryKey":["id"],"uniqueKeys":{"task_hold_reasons_id_organization_id_key":["id","organizationId"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"task_hold_reasons_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"tasks":{"table":"tasks","kind":"many","nullable":true,"foreignKey":"tasks_hold_reason_id_fkey","columns":["id","organizationId"],"references":["holdReasonId","organizationId"],"direction":"reverse","onDelete":"set null"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

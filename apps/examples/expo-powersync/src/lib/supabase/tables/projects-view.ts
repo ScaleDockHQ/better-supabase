@@ -2,6 +2,9 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { RowOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"projects_view">;
 
 export const projects_viewTable = /*#__PURE__*/ defineTable({"key":"projects_view","name":"projects_view","schema":"public","kind":"view","columns":{"id":{"db":"id","type":"uuid","insertable":false,"updatable":false},"organization_id":{"db":"organization_id","type":"uuid","insertable":false,"updatable":false},"created_at":{"db":"created_at","type":"timestamptz","insertable":false,"updatable":false},"updated_at":{"db":"updated_at","type":"timestamptz","insertable":false,"updatable":false},"name":{"db":"name","type":"text","insertable":false,"updatable":false},"budget_minor":{"db":"budget_minor","type":"int8","insertable":false,"updatable":false,"codec":"string"},"currency":{"db":"currency","type":"text","insertable":false,"updatable":false},"lead_id":{"db":"lead_id","type":"uuid","nullable":true,"insertable":false,"updatable":false},"label_id":{"db":"label_id","type":"uuid","nullable":true,"insertable":false,"updatable":false},"deleted_at":{"db":"deleted_at","type":"timestamptz","nullable":true,"insertable":false,"updatable":false},"open_tasks":{"db":"open_tasks","type":"int8","nullable":true,"insertable":false,"updatable":false,"codec":"string"},"done_tasks":{"db":"done_tasks","type":"int8","nullable":true,"insertable":false,"updatable":false,"codec":"string"},"next_due_on":{"db":"next_due_on","type":"date","nullable":true,"insertable":false,"updatable":false}},"primaryKey":[],"uniqueKeys":{},"relations":{},"flags":{"tenant":"organization_id"},"description":"The rollups and lookups of public.projects, read with the caller's row level security."});

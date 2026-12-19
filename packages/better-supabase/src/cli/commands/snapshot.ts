@@ -22,7 +22,11 @@ import {
   TypegenMissingError,
   validateGeneratorMetadata,
 } from "../introspect/typegen.ts";
-import { pgFunctionHooks, readSupabaseConfig } from "../supabase-config.ts";
+import {
+  apiExtraSearchPath,
+  pgFunctionHooks,
+  readSupabaseConfig,
+} from "../supabase-config.ts";
 
 const SNAPSHOT_SCHEMA_URL =
   "https://unpkg.com/better-supabase/schemas/snapshot-v3.json";
@@ -204,6 +208,7 @@ export async function getSnapshot(
   const toml = tomlRead.value;
   const db = opened.value;
   const hooks = toml ? pgFunctionHooks(toml.document) : [];
+  const extraSearchPath = toml ? apiExtraSearchPath(toml.document) : [];
   const functions = bootstrapFunctionNames(config);
   const shareable = config.authorization !== undefined;
 
@@ -218,13 +223,18 @@ export async function getSnapshot(
 
   try {
     const read = (): Promise<Snapshot> =>
-      introspect(db.queryable, schemas, { hooks, functions, shareable });
+      introspect(db.queryable, schemas, {
+        hooks,
+        functions,
+        shareable,
+        extraSearchPath,
+      });
 
     return await (source.cache
       ? cachedIntrospect(
           config.root,
           db,
-          [schemas, hooks, functions, shareable],
+          [schemas, extraSearchPath, hooks, functions, shareable],
           read,
         )
       : read());

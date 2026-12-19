@@ -128,6 +128,16 @@ export function fakeSchedules(): FakeSchedules {
 
       return found;
     },
+    getPayload: async (params) => {
+      calls.push(`getPayload ${params.namespace ?? "default"}/${params.name}`);
+      const found = space(params.namespace).get(params.name);
+
+      if (found === undefined) {
+        throw new FakeSchedulesApiError(404, "not_found");
+      }
+
+      return found.payload;
+    },
     enable: async (params) => {
       calls.push(`enable ${params.namespace ?? "default"}/${params.name}`);
       const found = space(params.namespace).get(params.name);

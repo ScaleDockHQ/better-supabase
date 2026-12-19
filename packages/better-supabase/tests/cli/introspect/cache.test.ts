@@ -16,6 +16,10 @@ import type { Snapshot } from "../../../src/cli/introspect/types.ts";
 import type { GeneratedFile } from "../../../src/config/types/codegen.ts";
 
 import {
+  configImportsKey,
+  rememberConfigImports,
+} from "../../../src/cli/cache/config-imports.ts";
+import {
   CACHE_DIR,
   cachedDatabaseTypes,
   cachedIntrospect,
@@ -31,6 +35,7 @@ import { resolveConfig } from "../../../src/config/index.ts";
 
 /** The installed release, which an app can raise without a new better-supabase. */
 let installed: string | undefined = TYPEGEN_VERSION;
+let implHash = "impl-v1";
 
 vi.mock(
   import("../../../src/cli/introspect/typegen-version.ts"),
@@ -39,6 +44,11 @@ vi.mock(
     typegenVersion: () => Promise.resolve(installed),
   }),
 );
+
+vi.mock(import("../../../src/cli/sql/generator-hash.ts"), async (original) => ({
+  ...(await original()),
+  generatorHash: () => Promise.resolve(implHash),
+}));
 
 const snapshot = (name: string) =>
   ({ version: 2, schemas: [name] }) as unknown as Snapshot;
@@ -81,6 +91,7 @@ let root: string;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "bsb-cache-"));
   installed = TYPEGEN_VERSION;
+  implHash = "impl-v1";
 });
 
 afterEach(async () => {
@@ -158,13 +169,24 @@ describe("cachedIntrospect", () => {
       await readFile(join(root, CACHE_DIR, files[0]!), "utf-8"),
     ) as { key: string };
 
-    const key = (typegen: string) =>
+    const key = (typegen: string, impl: string = implHash) =>
       createHash("sha256")
-        .update(JSON.stringify([VERSION, typegen, db.describe, [], "a"]))
+        .update(
+          JSON.stringify([
+            VERSION,
+            impl,
+            typegen,
+            configImportsKey(root),
+            db.describe,
+            [],
+            "a",
+          ]),
+        )
         .digest("hex");
 
     expect(entry.key).toBe(key(TYPEGEN_VERSION));
     expect(entry.key).not.toBe(key("0.0.0"));
+    expect(entry.key).not.toBe(key(TYPEGEN_VERSION, "impl-v2"));
   });
 
   it("reads again when another typegen release is installed", async () => {
@@ -174,6 +196,21 @@ describe("cachedIntrospect", () => {
     installed = "0.12.0";
     expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("new"));
     expect(calls()).toBe(2);
+  });
+
+  it("invalidates snapshot cache on implementation fingerprint or config imports change", async () => {
+    const db = source(() => "a");
+    const { read, calls } = reader("v1", "v2", "v3");
+    rememberConfigImports(root, "cfg-a");
+    expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v1"));
+    expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v1"));
+
+    implHash = "impl-v2";
+    expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v2"));
+
+    rememberConfigImports(root, "cfg-b");
+    expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v3"));
+    expect(calls()).toBe(3);
   });
 });
 
@@ -196,6 +233,12 @@ describe("cachedDatabaseTypes", () => {
 
     installed = "0.12.0";
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 4");
+
+    implHash = "impl-v2";
+    expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 5");
+
+    rememberConfigImports(root, "cfg-types-change");
+    expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 6");
   });
 });
 
@@ -205,7 +248,7 @@ describe("cachedTypesModule", () => {
       {
         gen: {
           generators: [
-            { name: "g", apiVersion: 2, version: "1.0.0", generate },
+            { name: "g", apiVersion: 3, version: "1.0.0", generate },
           ],
         },
       },
@@ -256,6 +299,27 @@ describe("cachedTypesModule", () => {
         snapshot("public"),
       ),
     ).not.toBe(base);
+
+    installed = TYPEGEN_VERSION;
+    implHash = "impl-v2";
+    expect(
+      await typesModuleKey(
+        config(() => [{ path: "a", contents: "" }]),
+        "x",
+        snapshot("public"),
+      ),
+    ).not.toBe(base);
+
+    implHash = "impl-v1";
+    rememberConfigImports("/app", "imported-helper-changed");
+    expect(
+      await typesModuleKey(
+        config(() => [{ path: "a", contents: "" }]),
+        "x",
+        snapshot("public"),
+      ),
+    ).not.toBe(base);
+    rememberConfigImports("/app", "");
   });
 
   it("reuses the module for a key and keeps the last one per output", async () => {

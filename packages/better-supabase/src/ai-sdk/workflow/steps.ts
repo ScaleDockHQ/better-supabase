@@ -1,10 +1,7 @@
 import type { ModelCallStreamPart } from "@ai-sdk/workflow";
 import type { UIMessageChunk } from "ai";
 
-import {
-  createModelCallToUIChunkTransform,
-  normalizeUIMessageStreamParts,
-} from "@ai-sdk/workflow";
+import { normalizeUIMessageStreamParts } from "@ai-sdk/workflow";
 import { FatalError, RetryableError } from "workflow";
 import { getRun } from "workflow/api";
 
@@ -28,6 +25,7 @@ import { isRecord } from "../../core/block-helpers.ts";
 import { DbException } from "../../core/db-exception.ts";
 import { runRelease } from "../gateway.ts";
 import { AI_SDK_UI_FORMAT, toUIMessage } from "../messages.ts";
+import { createWorkflowToUIChunkTransform } from "./ui-stream.ts";
 
 export interface DurableStepOptions {
   /**
@@ -103,11 +101,10 @@ function recordUiExtra(
 
 /**
  * What only the UI stream carries: the persistent `data-*` parts and the
- * message metadata of every segment. Extracts `data-*` and `message-metadata`
- * before `createModelCallToUIChunkTransform`, because `@ai-sdk/workflow`
- * 2.0.123+ rejects `data-*` parts (vercel/ai#24978, vercel/ai#25873). Read
- * failures propagate so the workflow step can retry instead of silently saving
- * a model-only message.
+ * message metadata of every segment, read through the same
+ * `createWorkflowToUIChunkTransform` path that live delivery and resume use.
+ * Read failures propagate so the workflow step can retry instead of silently
+ * saving a model-only message.
  */
 async function uiExtras(
   workflowRunId: string,
@@ -121,42 +118,7 @@ async function uiExtras(
       namespace,
     });
 
-    const passthrough: ModelCallStreamPart[] = [];
-    const reader = raw.getReader();
-
-    try {
-      for (;;) {
-        const next = await reader.read();
-
-        if (next.done) {
-          break;
-        }
-
-        const part = next.value;
-
-        if (isRecord(part) && recordUiExtra(part, data, metadata)) {
-          continue;
-        }
-
-        passthrough.push(part);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    if (passthrough.length === 0) {
-      continue;
-    }
-
-    const chunks = new ReadableStream<ModelCallStreamPart>({
-      start(controller) {
-        for (const part of passthrough) {
-          controller.enqueue(part);
-        }
-
-        controller.close();
-      },
-    }).pipeThrough(createModelCallToUIChunkTransform());
+    const chunks = raw.pipeThrough(createWorkflowToUIChunkTransform());
 
     for await (const chunk of normalizeUIMessageStreamParts(chunksOf(chunks))) {
       if (isRecord(chunk)) {

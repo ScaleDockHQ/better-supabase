@@ -8,8 +8,116 @@ import {
 import { createUIMessageStreamResponse } from "ai";
 import { getRun } from "workflow/api";
 
+import { isRecord } from "../../core/block-helpers.ts";
 import { STREAM_TAIL_INDEX_HEADER } from "../../workflow-sdk/runs.ts";
 import { sse } from "../http.ts";
+
+/**
+ * Whether `part` is already a UI chunk that `@ai-sdk/workflow`'s
+ * `createModelCallToUIChunkTransform` rejects (`data-*` and `message-metadata`,
+ * vercel/ai#24978, vercel/ai#25873).
+ */
+export function isDirectUIChunk(part: unknown): part is UIMessageChunk {
+  if (!isRecord(part) || typeof part["type"] !== "string") {
+    return false;
+  }
+
+  return (
+    (part["type"] === "message-metadata" && "messageMetadata" in part) ||
+    (part["type"].startsWith("data-") && "data" in part)
+  );
+}
+
+/**
+ * Shared model-call-to-UI-chunk transform that lets `data-*` and
+ * `message-metadata` chunks pass through in exact stream order without hitting
+ * `createModelCallToUIChunkTransform`, which rejects them.
+ */
+export function createWorkflowToUIChunkTransform(
+  options?: Parameters<typeof createModelCallToUIChunkTransform>[0],
+): TransformStream<ModelCallStreamPart, UIMessageChunk> {
+  let inner: TransformStream<ModelCallStreamPart, UIMessageChunk> | undefined;
+  let innerWriter: WritableStreamDefaultWriter<ModelCallStreamPart> | undefined;
+  let pumpPromise: Promise<void> | undefined;
+  let pumpError: Error | undefined;
+
+  let outerController:
+    | TransformStreamDefaultController<UIMessageChunk>
+    | undefined;
+
+  const ensureInner = (): WritableStreamDefaultWriter<ModelCallStreamPart> => {
+    if (innerWriter !== undefined) {
+      return innerWriter;
+    }
+
+    inner = createModelCallToUIChunkTransform(options);
+    innerWriter = inner.writable.getWriter();
+
+    const innerReader = inner.readable.getReader();
+
+    pumpPromise = (async () => {
+      try {
+        for (;;) {
+          const next = await innerReader.read();
+
+          if (next.done) {
+            return;
+          }
+
+          outerController?.enqueue(next.value);
+        }
+      } catch (error) {
+        pumpError = error instanceof Error ? error : new Error(String(error));
+      } finally {
+        innerReader.releaseLock();
+      }
+    })();
+
+    return innerWriter;
+  };
+
+  return new TransformStream<ModelCallStreamPart, UIMessageChunk>({
+    start(controller) {
+      outerController = controller;
+    },
+    async transform(part, controller) {
+      if (isDirectUIChunk(part)) {
+        if (inner !== undefined) {
+          // Let microtasks draining `inner.readable` enqueue before this direct chunk.
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+
+          if (pumpError !== undefined) {
+            throw pumpError;
+          }
+        }
+
+        controller.enqueue(part);
+
+        return;
+      }
+
+      const writer = ensureInner();
+
+      await writer.write(part);
+
+      if (pumpError !== undefined) {
+        throw pumpError;
+      }
+    },
+    async flush() {
+      if (innerWriter !== undefined) {
+        await innerWriter.close();
+        await pumpPromise;
+
+        if (pumpError !== undefined) {
+          throw pumpError;
+        }
+      }
+    },
+  });
+}
 
 /** The response header that names the workflow run. */
 export const WORKFLOW_RUN_ID_HEADER = "x-workflow-run-id";
@@ -179,7 +287,7 @@ async function collectPreFlushUIChunks(
     return [];
   }
 
-  const transform = createModelCallToUIChunkTransform(transformOptions);
+  const transform = createWorkflowToUIChunkTransform(transformOptions);
 
   const reader = transform.readable.getReader();
   const writer = transform.writable.getWriter();
@@ -274,7 +382,7 @@ export function segmentChunks(
   const chunks = parts
     .pipeThrough(errorsAsText(onError ?? (() => DEFAULT_ERROR_TEXT)))
     .pipeThrough(
-      createModelCallToUIChunkTransform(transformOptionsOf(sendSources)),
+      createWorkflowToUIChunkTransform(transformOptionsOf(sendSources)),
     )
     .pipeThrough(
       new TransformStream<UIMessageChunk, UIMessageChunk>({
