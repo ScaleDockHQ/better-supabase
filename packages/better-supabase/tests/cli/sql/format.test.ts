@@ -129,4 +129,67 @@ describe("checked SQL layout conversion", () => {
       ),
     ).toBe(true);
   });
+
+  it("derives default existing and previouslyOwned maps and formats schema files by default", async () => {
+    const result = await convertSqlLayout({
+      names: ["invitations"],
+      targetLayout: "structured",
+    });
+
+    expect(result.files.length).toBeGreaterThan(0);
+    expect(result.classification.created.length).toBeGreaterThan(0);
+  });
+});
+
+describe("CLI SQL formatter edge cases", () => {
+  it("handles empty, comment-only, and non-schema inputs", async () => {
+    expect(restoreTerminator("   ")).toBe("");
+    expect(restoreTerminator("-- comment only")).toBe("-- comment only");
+    expect(await formatRenderedSql("-- comment only\n")).toBe(
+      "-- comment only\n",
+    );
+
+    const migration = {
+      path: "supabase/migrations/0001_data.sql",
+      contents: "insert into public.items values (1);\n",
+      kind: "data" as const,
+      module: "invitations",
+      hash: "sha256:abc",
+    };
+
+    expect(await formatRenderedSqlFile(migration)).toBe(migration);
+  });
+
+  it("rejects unparseable original SQL, unparseable formatted SQL, and AST drift", async () => {
+    await expect(formatRenderedSql("select from where ???;")).rejects.toThrow(
+      /original SQL did not parse/,
+    );
+
+    await expect(
+      formatRenderedSql("select 1;\n", {
+        formatter: () => ["select from where ???;"],
+      }),
+    ).rejects.toThrow(/formatted SQL did not parse/);
+
+    await expect(
+      formatRenderedSql("select 1;\n", { formatter: () => ["select 2;"] }),
+    ).rejects.toThrow(/different statement AST/);
+  });
+
+  it("handles escaped single quotes, double-quoted identifiers, and block comments", async () => {
+    const sql = [
+      "/* leading block */",
+      'create view "public"."v""1" as',
+      "select 'it''s /* not a comment */' as label,",
+      "  $tag$body;still body$tag$ as raw; -- trailing comment",
+      "",
+    ].join("\n");
+
+    const formatted = await formatRenderedSql(sql, {
+      formatter: (stmts) => stmts,
+    });
+
+    expect(formatted).toContain("$tag$body;still body$tag$");
+    expect(extractOpaqueBodies(sql)).toEqual(["$tag$body;still body$tag$"]);
+  });
 });

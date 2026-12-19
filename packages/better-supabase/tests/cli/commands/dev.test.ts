@@ -9,6 +9,7 @@ import {
   resolveWatchPlan,
 } from "../../../src/cli/commands/dev.ts";
 import { MANIFEST_FILE } from "../../../src/cli/gen/manifest.ts";
+import { run } from "../../../src/cli/index.ts";
 import { fileWaker, sleep, watchLoop } from "../../../src/cli/watch.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 
@@ -179,5 +180,19 @@ describe("dev watch plan", () => {
     });
 
     expect(reloads).toBe(1);
+  });
+
+  it("rejects unknown or empty --only task lists and invalid intervals", async () => {
+    const unknown = await run(["dev", "--only", "nope", "--cwd", root]);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toMatch(/Unknown gen task/);
+
+    const empty = await run(["dev", "--only", "", "--cwd", root]);
+    expect(empty.code).toBe(2);
+    expect(empty.stderr).toMatch(/--only/);
+
+    const badInterval = await run(["dev", "--interval", "0", "--cwd", root]);
+    expect(badInterval.code).toBe(2);
+    expect(badInterval.stderr).toMatch(/interval/i);
   });
 });

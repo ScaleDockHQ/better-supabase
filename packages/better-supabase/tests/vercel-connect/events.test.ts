@@ -871,4 +871,319 @@ describe("connectEvents", () => {
       "list",
     ]);
   });
+
+  it("handles missing peer, unsupported discovery, upstream errors, rollback failure, and store errors", async () => {
+    const store = memoryEventStore([
+      {
+        id: "sub_local",
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        userId: "user_1",
+        name: "issue.created",
+        status: "active",
+      },
+    ]);
+
+    const missingPeer = connectEvents({
+      subscriptions: store,
+      path: "/api/connect/events",
+      discovery: true,
+      loadMcp: async () => null,
+    });
+
+    for (const result of [
+      await missingPeer.discover({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+      }),
+      await missingPeer.subscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        name: "issue.created",
+        idempotencyKey: "k_missing",
+        ttlMs: 60_000,
+      }),
+      await missingPeer.reconcile({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+      }),
+      await missingPeer.unsubscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        id: "sub_local",
+      }),
+    ]) {
+      expect(result).toMatchObject({
+        ok: false,
+        error: { hint: "CONNECT_EVENTS_MISSING_PEER" },
+      });
+    }
+
+    // Discovery: missing experimental_discoverEvents, unsupported probe, listEventTypes: false, cursor + nextCursor, upstream throw
+    const noDiscover = connectEvents({
+      subscriptions: store,
+      path: "/api/connect/events",
+      discovery: true,
+      loadMcp: async () => ({
+        experimental_subscribe: async () => remoteSub(),
+        experimental_listSubscriptions: async () => ({
+          subscriptions: [],
+          pagination: { next: null },
+        }),
+        experimental_unsubscribe: async () => remoteSub({ status: "stopped" }),
+      }),
+    });
+
+    expect(
+      await noDiscover.discover({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { hint: "CONNECT_EVENTS_UNSUPPORTED" },
+    });
+
+    const partialMcp: ConnectEventMcpModule = {
+      experimental_discoverEvents: async (_c, source) => {
+        if (source.mcpUrl === "https://fail.test") {
+          throw new Error("probe boom");
+        }
+
+        return {
+          status:
+            source.mcpUrl === "https://unsupported.test"
+              ? "unsupported"
+              : "supported",
+        };
+      },
+      experimental_listEventTypes: async (_c, opts) => ({
+        events: [
+          {
+            name: "issue.created",
+            description: "Issue created",
+            delivery: ["webhook"],
+            inputSchema: {},
+            payloadSchema: {},
+          },
+        ],
+        ...(opts.cursor === "c1" ? { nextCursor: "c2" } : {}),
+      }),
+      experimental_subscribe: async () => {
+        throw new Error("sub boom");
+      },
+      experimental_listSubscriptions: async (_c, opts) => {
+        if (opts.limit === 99) {
+          throw new Error("list boom");
+        }
+
+        return {
+          subscriptions: [
+            remoteSub(
+              opts.cursor === "p2"
+                ? { id: "sub_p2", subject: { type: "app" } }
+                : {
+                    id: "sub_local",
+                    subject: { type: "user", id: "user_1" },
+                    expiresAt: null,
+                  },
+            ),
+          ],
+          pagination: { next: opts.cursor === undefined ? "p2" : null },
+        };
+      },
+      experimental_unsubscribe: async (_c, opts) => {
+        if (opts.id === "sub_err") {
+          throw new Error("unsub boom");
+        }
+
+        return remoteSub({
+          id: opts.id,
+          status: "stopped",
+          stopReason: "done",
+        });
+      },
+    };
+
+    const partialDiscover = connectEvents({
+      subscriptions: store,
+      path: "/api/connect/events",
+      discovery: true,
+      supabaseUrl: "https://proj.supabase.co",
+      loadMcp: async () => partialMcp,
+    });
+
+    expect(
+      await partialDiscover
+        .discover({
+          tenantId: "org_1",
+          connectorId: "scl_linear",
+          mcpUrl: "https://unsupported.test",
+          scopes: ["read"],
+          installationId: "inst_1",
+        })
+        .orThrow(),
+    ).toEqual({ status: "unsupported", events: [] });
+
+    expect(
+      await partialDiscover
+        .discover({
+          tenantId: "org_1",
+          connectorId: "scl_linear",
+          listEventTypes: false,
+        })
+        .orThrow(),
+    ).toEqual({ status: "supported", events: [] });
+
+    expect(
+      await partialDiscover
+        .discover({
+          tenantId: "org_1",
+          connectorId: "scl_linear",
+          cursor: "c1",
+          userId: "user_1",
+        })
+        .orThrow(),
+    ).toEqual({
+      status: "supported",
+      events: [
+        {
+          name: "issue.created",
+          description: "Issue created",
+          delivery: ["webhook"],
+          inputSchema: {},
+          payloadSchema: {},
+        },
+      ],
+      nextCursor: "c2",
+    });
+
+    expect(
+      await partialDiscover.discover({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        mcpUrl: "https://fail.test",
+      }),
+    ).toMatchObject({ ok: false, error: { kind: "network" } });
+
+    expect(
+      await partialDiscover.subscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        name: "issue.created",
+        mcpUrl: "https://mcp.test",
+        idempotencyKey: "k_fail",
+        ttlMs: 60_000,
+      }),
+    ).toMatchObject({ ok: false, error: { kind: "network" } });
+
+    expect(
+      await partialDiscover.reconcile({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        limit: 99,
+      }),
+    ).toMatchObject({ ok: false, error: { kind: "network" } });
+
+    const paged = await partialDiscover
+      .reconcile({ tenantId: "org_1", connectorId: "scl_linear", limit: 10 })
+      .orThrow();
+
+    expect(paged.unchanged).toEqual(["sub_local"]);
+    expect(paged.adopted.map((item) => item.id)).toEqual(["sub_p2"]);
+
+    // List filters by connectorId, userId, and status
+    const filtered = await partialDiscover
+      .list({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        userId: "user_1",
+        status: "active",
+      })
+      .orThrow();
+
+    expect(filtered.map((item) => item.id)).toEqual(["sub_local"]);
+
+    // Unsubscribe non-404 error, remote success with remove: true and remove: false
+    expect(
+      await partialDiscover.unsubscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        id: "sub_err",
+      }),
+    ).toMatchObject({ ok: false, error: { kind: "network" } });
+
+    const stopped = await partialDiscover
+      .unsubscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        id: "sub_local",
+      })
+      .orThrow();
+
+    expect(stopped?.status).toBe("stopped");
+
+    const removed = await partialDiscover
+      .unsubscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        id: "sub_p2",
+        remove: true,
+      })
+      .orThrow();
+
+    expect(removed?.id).toBe("sub_p2");
+    expect(store.rows.has("sub_p2")).toBe(false);
+
+    // Subscribe rollback failure when both save and experimental_unsubscribe fail
+    const failingStore: ConnectEventSubscriptions = {
+      get: () => AsyncResult.err(dbError("network", "get failed")),
+      listByTenant: () => AsyncResult.err(dbError("network", "list failed")),
+      save: () => AsyncResult.err(dbError("network", "save failed")),
+      setStatus: () => AsyncResult.err(dbError("network", "status failed")),
+      remove: () => AsyncResult.err(dbError("network", "remove failed")),
+    };
+
+    const broken = connectEvents({
+      subscriptions: failingStore,
+      path: "/api/connect/events",
+      loadMcp: async () => ({
+        experimental_subscribe: async () => remoteSub({ id: "sub_broken" }),
+        experimental_listSubscriptions: async () => ({
+          subscriptions: [],
+          pagination: { next: null },
+        }),
+        experimental_unsubscribe: async () => {
+          throw new Error("rollback failed");
+        },
+      }),
+    });
+
+    expect(
+      await broken.subscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        name: "issue.created",
+        idempotencyKey: "k_broken",
+        ttlMs: 60_000,
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { hint: "CONNECT_EVENTS_STORE_FAILED_ROLLBACK_INCOMPLETE" },
+    });
+    expect(await broken.list({ tenantId: "org_1" })).toMatchObject({
+      ok: false,
+      error: { message: "list failed" },
+    });
+    expect(
+      await broken.reconcile({ tenantId: "org_1", connectorId: "scl_linear" }),
+    ).toMatchObject({ ok: false, error: { message: "list failed" } });
+    expect(
+      await broken.unsubscribe({
+        tenantId: "org_1",
+        connectorId: "scl_linear",
+        id: "sub_1",
+      }),
+    ).toMatchObject({ ok: false, error: { message: "get failed" } });
+  });
 });

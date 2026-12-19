@@ -1255,4 +1255,76 @@ describe("migration segment, DML and warning checks", () => {
       },
     ]);
   });
+
+  it("handles comments, quotes, dollar quotes, and trailing tokens when counting statements", () => {
+    const problems = validateRunnerSegments([
+      {
+        suffix: null,
+        contents:
+          "-- line comment;\n/* block ; comment */\nCREATE INDEX CONCURRENTLY \"a\"\"b\" ON public.t (('x''y' || $q$a;b$q$))",
+        transactional: false,
+        actionCount: 1,
+      },
+      {
+        suffix: "_empty",
+        contents: "/* only comment */ -- trailing\n",
+        transactional: true,
+        actionCount: 0,
+      },
+    ]);
+
+    expect(problems).toEqual([
+      "segment _empty is empty and cannot be written.",
+    ]);
+  });
+
+  it("sorts diff warnings deterministically by code, severity, file, line, and message and skips non-routine info/errors", () => {
+    const warnings = extractDiffWarnings([
+      {
+        code: "b_code",
+        severity: "warning",
+        message: "z",
+        context: { file: "b.sql", line: 10 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "second",
+        context: { file: "a.sql", line: 2 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "first",
+        context: { file: "a.sql", line: 2 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "earlier line",
+        context: { file: "a.sql", line: 1 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "other file",
+        context: { file: "b.sql", line: 1 },
+      },
+      { code: "routine_x", severity: "warning", message: "warn" },
+      { code: "routine_x", severity: "error", message: "err" },
+      { code: "other_error", severity: "error", message: "ignored" },
+    ] as Parameters<typeof extractDiffWarnings>[0]);
+
+    expect(
+      warnings.map((w) => [w.code, w.severity, w.file, w.line, w.message]),
+    ).toEqual([
+      ["a_code", "warning", "a.sql", 1, "earlier line"],
+      ["a_code", "warning", "a.sql", 2, "first"],
+      ["a_code", "warning", "a.sql", 2, "second"],
+      ["a_code", "warning", "b.sql", 1, "other file"],
+      ["b_code", "warning", "b.sql", 10, "z"],
+      ["routine_x", "error", undefined, undefined, "err"],
+      ["routine_x", "warning", undefined, undefined, "warn"],
+    ]);
+  });
 });

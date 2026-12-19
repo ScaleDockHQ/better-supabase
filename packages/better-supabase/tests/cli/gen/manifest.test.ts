@@ -273,4 +273,43 @@ describe("portable gen manifest", () => {
     ).toBe(true);
     expect(existsSync(join(root, "src/db/unmanaged.ts"))).toBe(true);
   });
+
+  it("reads legacy v1 manifests, tolerates corrupt JSON, and honors excludeDirs and JSON markers", async () => {
+    await put(
+      "node_modules/.cache/better-supabase/gen-manifest.json",
+      JSON.stringify({ version: 1, files: ["src/db/legacy.ts"] }),
+    );
+    await put("src/db/legacy.ts", `${GENERATED_HEADER}\nexport const a = 1;\n`);
+    await put(
+      "src/db/excluded/ignored.ts",
+      `${GENERATED_HEADER}\nexport const b = 1;\n`,
+    );
+    await put("src/db/bad.json", "{not-json");
+    await put("src/db/arr.json", "[1, 2, 3]");
+    await put(
+      "src/db/comment.json",
+      JSON.stringify({ $comment: GENERATED_HEADER }),
+    );
+    await put(
+      "src/db/xgen.json",
+      JSON.stringify({ "x-generated-by": "better-supabase" }),
+    );
+
+    const found = await leftoverFiles(root, [], {
+      scanRoots: [join(root, "src/db")],
+      excludeDirs: [join(root, "src/db/excluded")],
+    });
+
+    expect(found).toContain("src/db/legacy.ts");
+    expect(found).toContain("src/db/comment.json");
+    expect(found).toContain("src/db/xgen.json");
+    expect(found).not.toContain("src/db/excluded/ignored.ts");
+    expect(found).not.toContain("src/db/bad.json");
+    expect(found).not.toContain("src/db/arr.json");
+
+    // String-array writeManifest and corrupt v2 manifest fallback
+    await writeManifest(root, ["src/db/a.ts"], new Set(["types"]));
+    await put(MANIFEST_FILE, "{corrupt");
+    expect(await leftoverFiles(root, [])).toContain("src/db/legacy.ts");
+  });
 });
