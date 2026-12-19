@@ -197,11 +197,20 @@ function tenantTableSql(ctx: BlockSqlContext): string {
       })}\n`
     : "";
 
+  const add = (logical: string, type: string): string =>
+    ctx.rerunnable && t.has(logical)
+      ? `alter table ${t.table} add column if not exists ${c(logical)} ${type};\n`
+      : "";
+
+  const rerunnableUpgrade = ctx.rerunnable
+    ? `${add("invitedBy", "uuid references auth.users (id) on delete set null")}${add("createdAt", "timestamptz not null default now()")}${add("updatedAt", "timestamptz not null default now()")}${add("acceptedBy", "uuid references auth.users (id) on delete set null")}${add("declinedAt", "timestamptz")}${add("revokedAt", "timestamptz")}${add("prefill", "jsonb not null default '{}'")}`
+    : "";
+
   return `
 create table if not exists ${t.table} (
 ${columns.join(",\n")}
 );
-${onAcceptColumns(ctx, t)}create unique index if not exists invitations_open_email_idx
+${rerunnableUpgrade}${onAcceptColumns(ctx, t)}create unique index if not exists invitations_open_email_idx
   on ${t.table} (${c("tenant")}, lower(${c("email")})) where ${where};
 ${t.has("createdAt") ? `create index if not exists invitations_tenant_created_idx on ${t.table} (${c("tenant")}, ${c("createdAt")});\n` : `create index if not exists invitations_tenant_idx on ${t.table} (${c("tenant")});\n`}${updatedAtTrigger}${t.has("invitedBy") ? `create index if not exists invitations_invited_by_idx on ${t.table} (${c("invitedBy")});\n` : ""}${t.has("acceptedBy") ? `create index if not exists invitations_accepted_by_idx on ${t.table} (${c("acceptedBy")});\n` : ""}
 alter table ${t.table} enable row level security;
@@ -274,12 +283,21 @@ function platformTableSql(ctx: BlockSqlContext): string {
       })}\n`
     : "";
 
+  const add = (logical: string, type: string): string =>
+    ctx.rerunnable && p.has(logical)
+      ? `alter table ${p.table} add column if not exists ${c(logical)} ${type};\n`
+      : "";
+
+  const rerunnableUpgrade = ctx.rerunnable
+    ? `${add("invitedBy", "uuid references auth.users (id) on delete set null")}${add("createdAt", "timestamptz not null default now()")}${add("updatedAt", "timestamptz not null default now()")}${add("acceptedBy", "uuid references auth.users (id) on delete set null")}${add("declinedAt", "timestamptz")}${add("revokedAt", "timestamptz")}`
+    : "";
+
   return `
 -- Invitations to a platform role (the catalog model's platform assignments).
 create table if not exists ${p.table} (
 ${columns.join(",\n")}
 );
-${openEmailIndex}
+${rerunnableUpgrade}${openEmailIndex}
   on ${p.table} (lower(${c("email")})) where ${where};
 ${updatedAtTrigger}${p.has("invitedBy") ? `create index if not exists platform_invitations_invited_by_idx on ${p.table} (${c("invitedBy")});\n` : ""}${p.has("acceptedBy") ? `create index if not exists platform_invitations_accepted_by_idx on ${p.table} (${c("acceptedBy")});\n` : ""}
 alter table ${p.table} enable row level security;

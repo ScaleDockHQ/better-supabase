@@ -236,11 +236,6 @@ export function withStagedFiles<T>(
   return stagedStorage.run({ epoch: epochs, files: merged }, fn);
 }
 
-/** The active staged overlay, if inside `withStagedFiles`. */
-export function activeStagedFiles(): ReadonlyMap<string, string> | undefined {
-  return stagedStorage.getStore()?.files;
-}
-
 /** Reads `path` from the active staged overlay, or `undefined` if not staged. */
 export function readStagedFile(path: string): string | undefined {
   const files = stagedStorage.getStore()?.files;

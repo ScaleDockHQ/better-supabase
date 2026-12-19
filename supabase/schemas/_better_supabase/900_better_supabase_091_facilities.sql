@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:086657ef0e7f46b4fd2d2d76d77017ee0aac97c4899f71cd5c7a199808364384
+-- @bsb-hash sha256:4c2d6db1badd09bd098332c98117747602063006dc6ef52143ce783c1c4b1951
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -203,15 +203,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'id', y."id",
-      'taskId', y."maintenance_request_id",
-      'description', y."description",
-      'quantity', y."quantity",
-      'unit', y."unit",
-      'estimate', y."estimate",
-      'rank', y."rank"
-    ) order by y."rank", y."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."maintenance_request_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'estimate', y."estimate", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."maintenance_requests" x
   join "better_supabase"."maintenance_request_specification_lines" y on y."maintenance_request_id" = x."id"
   where x."id" = list_maintenance_request_specification.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false))
@@ -281,21 +273,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'id', y."id",
-      'taskId', y."maintenance_request_id",
-      'variantId', y."variant_id",
-      'description', y."description",
-      'quantity', y."quantity",
-      'unit', y."unit",
-      'unitAmount', y."unit_amount",
-      'unitCost', y."unit_cost",
-      'taxRateBps', y."tax_rate_bps",
-      'billable', y."billable",
-      'invoicedAt', y."invoiced_at",
-      'invoiceRef', y."invoice_ref",
-      'rank', y."rank"
-    ) order by y."rank", y."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."maintenance_request_id", 'variantId', y."variant_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'unitAmount', y."unit_amount", 'unitCost', y."unit_cost", 'taxRateBps', y."tax_rate_bps", 'billable', y."billable", 'invoicedAt', y."invoiced_at", 'invoiceRef', y."invoice_ref", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."maintenance_requests" x
   join "better_supabase"."maintenance_request_material_lines" y on y."maintenance_request_id" = x."id"
   where x."id" = list_maintenance_request_materials.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false))

@@ -230,36 +230,14 @@ ${userGrant(`${fn(functionName)}(uuid)`)}
   };
 
   const specObject = spec
-    ? `jsonb_build_object(
-      'id', y.${c("specification", "id")},
-      'taskId', y.${c("specification", "item")},
-      'description', y.${c("specification", "description")},
-      'quantity', y.${c("specification", "quantity")},
-      'unit', y.${c("specification", "unit")},
-      'estimate', y.${c("specification", "estimate")},
-      'rank', y.${c("specification", "rank")}
-    )`
+    ? `jsonb_build_object('id', y.${c("specification", "id")}, 'taskId', y.${c("specification", "item")}, 'description', y.${c("specification", "description")}, 'quantity', y.${c("specification", "quantity")}, 'unit', y.${c("specification", "unit")}, 'estimate', y.${c("specification", "estimate")}, 'rank', y.${c("specification", "rank")})`
     : "";
 
   const or = (logical: string): string =>
     has(logical) ? `y.${m(logical)}` : "null";
 
   const materialObject = materials
-    ? `jsonb_build_object(
-      'id', y.${m("id")},
-      'taskId', y.${m("item")},
-      'variantId', y.${m("variant")},
-      'description', ${or("description")},
-      'quantity', y.${m("quantity")},
-      'unit', y.${m("unit")},
-      'unitAmount', ${or("unitAmount")},
-      'unitCost', ${or("unitCost")},
-      'taxRateBps', ${or("taxRateBps")},
-      'billable', ${has("billable") ? `y.${m("billable")}` : "true"},
-      'invoicedAt', ${or("invoicedAt")},
-      'invoiceRef', ${or("invoiceRef")},
-      'rank', y.${m("rank")}
-    )`
+    ? `jsonb_build_object('id', y.${m("id")}, 'taskId', y.${m("item")}, 'variantId', y.${m("variant")}, 'description', ${or("description")}, 'quantity', y.${m("quantity")}, 'unit', y.${m("unit")}, 'unitAmount', ${or("unitAmount")}, 'unitCost', ${or("unitCost")}, 'taxRateBps', ${or("taxRateBps")}, 'billable', ${has("billable") ? `y.${m("billable")}` : "true"}, 'invoicedAt', ${or("invoicedAt")}, 'invoiceRef', ${or("invoiceRef")}, 'rank', y.${m("rank")})`
     : "";
 
   // [logical column, attrs key, value]. billable keeps its default when attrs

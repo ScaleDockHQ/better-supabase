@@ -10,7 +10,7 @@ import type {
   GeneratorInput,
 } from "../../config/index.ts";
 
-import { generatorProblem } from "../../config/resolve.ts";
+import { generatorProblem } from "../../config/index.ts";
 import { configImportsKey } from "../cache/config-imports.ts";
 import { cacheEnabled } from "../cache/store.ts";
 import { CliError, errorText } from "../core/errors.ts";

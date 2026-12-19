@@ -7,7 +7,7 @@ import type {
   GeneratorModule,
 } from "../../config/index.ts";
 
-import { generatorProblem } from "../../config/resolve.ts";
+import { generatorProblem } from "../../config/index.ts";
 
 /** What `gen` hands a worker once, when it starts. */
 export interface WorkerStart {

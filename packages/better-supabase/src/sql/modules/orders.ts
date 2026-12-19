@@ -536,6 +536,10 @@ function tables(ctx: BlockSqlContext, names: OrdersNames): string {
       ? ` references ${catalog.table("priceLists")} (${catalog.col("priceLists", "id")}) on delete set null`
       : "";
 
+  const legalEntityScoped =
+    ctx.installed("legal-entities") &&
+    ctx.of("legal-entities").list("on", []).includes("orders");
+
   return `
 create table if not exists ${t("shippingRates")} (
   ${sr("id")} uuid primary key default gen_random_uuid(),
@@ -617,9 +621,7 @@ create table if not exists ${t("orders")} (
   ${o("fulfilledAt")} timestamptz,
   ${o("completedAt")} timestamptz,
   ${o("cancelledAt")} timestamptz,${optionalColumn("orders", "cancelReason", (name) => `${name} text`)}${optionalColumn("orders", "heldAt", (name) => `${name} timestamptz`)}${optionalColumn("orders", "heldFrom", (name) => `${name} text`)}${optionalColumn("orders", "holdReason", (name) => `${name} text check (length(${name}) <= 2000)`)}${optionalColumn("orders", "originType", (name) => `${name} text check (${name} ~ '^[a-z][a-z0-9_]{0,62}$')`)}${optionalColumn("orders", "originId", (name) => `${name} text check (length(${name}) between 1 and 200)`)}${optionalColumn("orders", "buyer", (name) => `${name} jsonb`)}${optionalColumn("orders", "variantOf", (name) => `${name} uuid references ${t("orders")} (${o("id")}) on delete set null`)}${optionalColumn("orders", "variantLabel", (name) => `${name} text check (length(${name}) <= 200)`)}${optionalColumn("orders", "isSelected", (name) => `${name} boolean not null default true`)}${staffOrderColumns(ctx)}
-  ${o("updatedAt")} timestamptz not null default now(),
-  unique (${o("tenant")}, ${o("number")}),
-  unique (${o("tenant")}, ${o("invoiceNumber")})
+  ${o("updatedAt")} timestamptz not null default now()${legalEntityScoped ? "" : `,\n  unique (${o("tenant")}, ${o("number")}),\n  unique (${o("tenant")}, ${o("invoiceNumber")})`}
 );
 create index if not exists ${ctx.naming.rename("orders_status_idx")} on ${t("orders")} (${o("tenant")}, ${o("status")}, ${o("placedAt")});
 create index if not exists ${ctx.naming.rename("orders_customer_idx")} on ${t("orders")} (${o("customer")});

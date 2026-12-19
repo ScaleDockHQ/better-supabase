@@ -14,17 +14,13 @@ import type { CommandResult } from "./io.ts";
 
 import { blockFileState } from "../../sql/index.ts";
 import { fileDiff } from "../diff.ts";
-import {
-  activeStagedFiles,
-  readStagedFile,
-  withStagedFiles,
-} from "../fresh-import.ts";
+import { readStagedFile, withStagedFiles } from "../fresh-import.ts";
 import { plain } from "../style.ts";
 import { CliError } from "./errors.ts";
 import { display, getIfExists, sameText } from "./io.ts";
 import { sourceFileState } from "./source-hash.ts";
 
-export { activeStagedFiles, readStagedFile, withStagedFiles };
+export { readStagedFile, withStagedFiles };
 
 /**
  * `path` resolved under `root`, or an error when it leaves the root (an
@@ -350,21 +346,6 @@ const fileModeOf = (path: string): Promise<number | undefined> =>
     (info) => info.mode % 0o1000,
     () => undefined,
   );
-
-/**
- * Resolves `plan.files` (merged on top of `plan.staged`) into an absolute-path
- * map for downstream readers and imports before any disk write happens.
- */
-export function stagedFilesOf(plan: FilePlan): Map<string, string> {
-  const staged = new Map<string, string>(plan.staged);
-
-  for (const file of plan.files) {
-    const path = insideRoot(plan.root, file.path, "path");
-    staged.set(path, file.contents);
-  }
-
-  return staged;
-}
 
 /**
  * Checks every path and owner in `plan` before any disk write or removal:

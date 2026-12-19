@@ -17,7 +17,7 @@ import { sse } from "../http.ts";
  * `createModelCallToUIChunkTransform` rejects (`data-*` and `message-metadata`,
  * vercel/ai#24978, vercel/ai#25873).
  */
-export function isDirectUIChunk(part: unknown): part is UIMessageChunk {
+function isDirectUIChunk(part: unknown): part is UIMessageChunk {
   if (!isRecord(part) || typeof part["type"] !== "string") {
     return false;
   }

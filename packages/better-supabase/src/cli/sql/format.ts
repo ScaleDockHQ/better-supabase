@@ -3,11 +3,31 @@ import type { SupportedVersion } from "@supabase/pg-parser";
 
 import { formatSqlStatements } from "@supabase/pg-delta/sql-format";
 import { PgParser, isSupportedVersion } from "@supabase/pg-parser";
+import { createHash } from "node:crypto";
 
 import type { BlockSqlFile } from "../../sql/index.ts";
 
 import { extractSqlObjects, splitSqlWithComments } from "../../sql/index.ts";
-import { withBlockHash } from "../../sql/markers.ts";
+
+const BSB_HASH_LINE = /^-- @bsb-hash sha256:([0-9a-f]{64})$/m;
+
+const BSB_MARKER_LINE =
+  /^(-- @bsb-(?:block|block-data|block-test|tables)[^\n]*)\n/m;
+
+function withBlockHash(contents: string): string {
+  if (BSB_HASH_LINE.test(contents)) {
+    return contents;
+  }
+
+  const split = contents.indexOf("\n\n");
+  const body = split === -1 ? "" : contents.slice(split + 2);
+  const hash = createHash("sha256").update(body).digest("hex");
+  const line = `-- @bsb-hash sha256:${hash}`;
+
+  return BSB_MARKER_LINE.test(contents)
+    ? contents.replace(BSB_MARKER_LINE, `$1\n${line}\n`)
+    : `${line}\n${contents}`;
+}
 
 /** Thrown when SQL formatting alters parsed statements or opaque bodies. */
 export class SqlFormatVerificationError extends Error {

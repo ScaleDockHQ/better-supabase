@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:c8ea20937b6364cf0fa14153f715cb19f7976a040266250fe7b4caab47dc1ce8
+-- @bsb-hash sha256:847b69b95f030d3f1df3a5d3355f46e404638343f28b113344bb0c18cdda774b
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -57,7 +57,6 @@ create table "better_supabase"."quotes" (
   "subtotal" bigint not null default 0,
   "tax_total" bigint not null default 0,
   "total" bigint not null default 0,
-  unique ("tenant_id", "number", "revision"),
   constraint bsb_quotes_check check (("company_type" is null) = ("company_id" is null)),
   constraint bsb_quotes_check1 check (("origin_type" is null) = ("origin_id" is null))
 );

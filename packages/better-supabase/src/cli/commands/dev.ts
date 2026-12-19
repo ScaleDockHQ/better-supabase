@@ -83,7 +83,7 @@ function nearestExistingDir(target: string): string | undefined {
  * `sql.dir` and `supabase/schemas`, excluding better-supabase's own generated
  * module files.
  */
-export async function resolveSchemaWatch(
+async function resolveSchemaWatch(
   config: ResolvedConfig,
 ): Promise<{
   readonly files: readonly string[];
@@ -136,7 +136,7 @@ export async function resolveSchemaWatch(
  * All task dependency files beyond `stepInputs` (read sets, realtime policy
  * modules, saved snapshots, tenant seed entries).
  */
-export function taskDependencies(
+function taskDependencies(
   config: ResolvedConfig,
   tasks: readonly GenTask[],
 ): string[] {
@@ -179,7 +179,7 @@ export function taskDependencies(
  * trigger regeneration when a generated file is removed while `dev` is
  * running.
  */
-export function expectedOutputs(
+function expectedOutputs(
   config: ResolvedConfig,
   tasks: readonly GenTask[],
   tracked: ReadonlySet<string> = new Set(),

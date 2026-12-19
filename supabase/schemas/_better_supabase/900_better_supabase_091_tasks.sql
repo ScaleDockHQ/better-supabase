@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:cf6ce45ecfd59dd97f4ef6c3356c61a0c6b24d9b21698f532c1732c5ab45f701
+-- @bsb-hash sha256:0c07a861ec25c444962ef4c5fa8da56b15d87c84d9bbfe6ca935e1f606950fe0
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -260,15 +260,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'id', y."id",
-      'taskId', y."work_item_id",
-      'description', y."description",
-      'quantity', y."quantity",
-      'unit', y."unit",
-      'estimate', y."estimate",
-      'rank', y."rank"
-    ) order by y."rank", y."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'estimate', y."estimate", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."work_item_specification_lines" y on y."work_item_id" = x."id"
   where x."id" = list_work_item_specification.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
@@ -338,21 +330,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'id', y."id",
-      'taskId', y."work_item_id",
-      'variantId', y."variant_id",
-      'description', y."description",
-      'quantity', y."quantity",
-      'unit', y."unit",
-      'unitAmount', y."unit_amount",
-      'unitCost', y."unit_cost",
-      'taxRateBps', y."tax_rate_bps",
-      'billable', y."billable",
-      'invoicedAt', y."invoiced_at",
-      'invoiceRef', y."invoice_ref",
-      'rank', y."rank"
-    ) order by y."rank", y."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'variantId', y."variant_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'unitAmount', y."unit_amount", 'unitCost', y."unit_cost", 'taxRateBps', y."tax_rate_bps", 'billable', y."billable", 'invoicedAt', y."invoiced_at", 'invoiceRef', y."invoice_ref", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."work_item_material_lines" y on y."work_item_id" = x."id"
   where x."id" = list_work_item_materials.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))

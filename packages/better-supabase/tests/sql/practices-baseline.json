@@ -838,8 +838,7 @@
     "security-definer-functions": 309,
     "row-triggers": 50,
     "fractional-number-column": 5,
-    "table-without-created-at": 1,
-    "tenant-table-without-tenant-index": 2
+    "table-without-created-at": 1
   },
   "tax": {
     "security-definer-functions": 73,

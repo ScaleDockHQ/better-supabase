@@ -1,6 +1,8 @@
 import type { Diagnostic } from "@supabase/pg-delta";
 import type { RenderedPlanFile } from "@supabase/pg-delta/frontends";
 
+import { byCodePoint } from "./compare.ts";
+
 /** A DML statement found in declarative schema files outside migrations. */
 export interface SchemaDmlFinding {
   readonly file: string;
@@ -180,36 +182,64 @@ export function validateRunnerSegments(
 export function extractDiffWarnings(
   diagnostics: readonly Diagnostic[],
 ): readonly DiffWarning[] {
-  return diagnostics.flatMap((diagnostic): DiffWarning[] => {
-    const ctx = diagnostic.context ?? {};
-    const file = typeof ctx["file"] === "string" ? ctx["file"] : undefined;
-    const line = typeof ctx["line"] === "number" ? ctx["line"] : undefined;
+  return diagnostics
+    .flatMap((diagnostic): DiffWarning[] => {
+      const ctx = diagnostic.context ?? {};
+      const file = typeof ctx["file"] === "string" ? ctx["file"] : undefined;
+      const line = typeof ctx["line"] === "number" ? ctx["line"] : undefined;
 
-    const isRoutine =
-      /routine|function|procedure|body/iu.test(diagnostic.code) ||
-      /function body|check_function_bodies|routine body/iu.test(
-        diagnostic.message,
-      );
+      const isRoutine =
+        /routine|function|procedure|body/iu.test(diagnostic.code) ||
+        /function body|check_function_bodies|routine body/iu.test(
+          diagnostic.message,
+        );
 
-    const routineState: DiffWarning["routineState"] = isRoutine
-      ? diagnostic.severity === "error"
-        ? "invalid"
-        : "unvalidated"
-      : undefined;
+      const routineState: DiffWarning["routineState"] = isRoutine
+        ? diagnostic.severity === "error"
+          ? "invalid"
+          : "unvalidated"
+        : undefined;
 
-    if (diagnostic.severity !== "warning" && routineState === undefined) {
-      return [];
-    }
+      if (diagnostic.severity !== "warning" && routineState === undefined) {
+        return [];
+      }
 
-    return [
-      {
-        code: diagnostic.code,
-        severity: diagnostic.severity === "error" ? "error" : "warning",
-        message: diagnostic.message,
-        ...(file === undefined ? {} : { file }),
-        ...(line === undefined ? {} : { line }),
-        ...(routineState === undefined ? {} : { routineState }),
-      },
-    ];
-  });
+      return [
+        {
+          code: diagnostic.code,
+          severity: diagnostic.severity === "error" ? "error" : "warning",
+          message: diagnostic.message,
+          ...(file === undefined ? {} : { file }),
+          ...(line === undefined ? {} : { line }),
+          ...(routineState === undefined ? {} : { routineState }),
+        },
+      ];
+    })
+    .toSorted((left, right) => {
+      const byCode = byCodePoint(left.code, right.code);
+
+      if (byCode !== 0) {
+        return byCode;
+      }
+
+      const bySeverity = byCodePoint(left.severity, right.severity);
+
+      if (bySeverity !== 0) {
+        return bySeverity;
+      }
+
+      const byFile = byCodePoint(left.file ?? "", right.file ?? "");
+
+      if (byFile !== 0) {
+        return byFile;
+      }
+
+      const byLine = (left.line ?? -1) - (right.line ?? -1);
+
+      if (byLine !== 0) {
+        return byLine;
+      }
+
+      return byCodePoint(left.message, right.message);
+    });
 }

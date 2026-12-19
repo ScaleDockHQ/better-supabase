@@ -36,6 +36,8 @@ const config: KnipConfig = {
       "exports",
       "types",
     ],
+    // `better-supabase gen` writes Row, Insert and Update per table for consumers.
+    "**/tables/*.ts": ["types"],
     // Fumadocs looks up `useMDXComponents` by name.
     "apps/docs/components/mdx.tsx": ["exports", "duplicates"],
     // Oxlint JS plugins load the default export; the named one is for imports.

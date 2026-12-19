@@ -1107,20 +1107,28 @@ async function proveOnClone(
       }
     }
 
-    const verify = await delta.planSchemaFiles(
-      replayPool,
-      scratch,
-      [...schemaFiles],
-      { profile, ...PLAN_OPTIONS, acceptRenames: [] },
-    );
+    const verifyShadow = await delta.provisionCoLocatedShadow(options.url);
+    const verifyScratch = await openPool(verifyShadow.url);
 
-    if (verify.plan.actions.length > 0) {
-      return {
-        status: "failed",
-        problems: [
-          `replaying the rendered migration files left ${String(verify.plan.actions.length)} diff action(s) on the second diff`,
-        ],
-      };
+    try {
+      const verify = await delta.planSchemaFiles(
+        replayPool,
+        verifyScratch,
+        [...schemaFiles],
+        { profile, ...PLAN_OPTIONS, acceptRenames: [] },
+      );
+
+      if (verify.plan.actions.length > 0) {
+        return {
+          status: "failed",
+          problems: [
+            `replaying the rendered migration files left ${String(verify.plan.actions.length)} diff action(s) on the second diff`,
+          ],
+        };
+      }
+    } finally {
+      await verifyScratch.end();
+      await verifyShadow.cleanup();
     }
 
     return { status: "proved" };

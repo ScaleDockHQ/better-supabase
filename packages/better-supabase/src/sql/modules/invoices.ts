@@ -586,6 +586,10 @@ ${renderPolicy(
   const index = (name: string, columns: readonly string[]): string =>
     `\ncreate index if not exists ${ctx.naming.rename(name)} on ${t("invoices")} (${columns.map(i).join(", ")});`;
 
+  const legalEntityScoped =
+    ctx.installed("legal-entities") &&
+    ctx.of("legal-entities").list("on", []).includes("invoices");
+
   return `
 create table if not exists ${t("invoices")} (
   ${i("id")} uuid primary key default gen_random_uuid(),
@@ -606,8 +610,7 @@ create table if not exists ${t("invoices")} (
   ${i("voidedAt")} timestamptz,${column("voidReason", "text")}${column("note", "text")}${column("originType", "text")}${column("originId", "text")}${ctx.has("invoices", "depositBps") ? `\n  ${i("depositBps")} integer check (${i("depositBps")} > 0 and ${i("depositBps")} < 10000),` : ""}${column("pricesIncludeTax", "boolean not null default false")}${column("direction", (name) => `text not null default 'sales' check (${name} in ('sales', 'purchase'))`)}${column("supplierReference", (name) => `text check (length(${name}) <= 200)`)}${column("buyerReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("orderReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("purchaseOrder", "uuid")}${column("dimensions", (name) => `jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${collectionColumnsSql(column)}${column("buyer", "jsonb")}${termsColumnsSql(column)}${column("approval", "uuid")}${column("submittedAt", "timestamptz")}${column("submittedBy", "uuid")}${column("submittedIssuedOn", "date")}${column("submittedDueOn", "date")}${column("rejectionReason", (name) => `text check (length(${name}) <= 2000)`)}${column("createdBy", "uuid")}
   ${i("createdAt")} timestamptz not null default now(),
   ${i("updatedAt")} timestamptz not null default now(),
-  ${totalColumnsSql(ctx, "invoices")},
-  unique (${numberKey.map(i).join(", ")}),
+  ${totalColumnsSql(ctx, "invoices")},${legalEntityScoped ? "" : `\n  unique (${numberKey.map(i).join(", ")}),`}
   check ((${i("kind")} = 'credit_note') = (${i("original")} is not null)),
   check (${i("status")} <> 'draft' or ${i("number")} is null),
   check (${invoiceTemplatesOn(ctx) ? `${i("template")} is not null or ` : ""}${i("status")} in ('draft', 'void') or ${i("number")} is not null)${company === "pair" ? `,\n  check ((${i("companyType")} is null) = (${i("companyId")} is null))` : ""}${invoiceTemplatesOn(ctx) && ctx.flag("requireParty", false) && ctx.has("invoices", "companyId") ? `,\n  check (${i("template")} is not null or ${i("companyId")} is not null)` : ""}
