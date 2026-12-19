@@ -195,4 +195,40 @@ describe("dev watch plan", () => {
     expect(badInterval.code).toBe(2);
     expect(badInterval.stderr).toMatch(/interval/i);
   });
+
+  it("runs dev loop for sql task until aborted", async () => {
+    await mkdir(join(root, "src/lib"), { recursive: true });
+    await mkdir(join(root, "supabase/schemas"), { recursive: true });
+    await writeFile(join(root, "src/lib/topics.ts"), "export {};\n");
+    await writeFile(
+      join(root, "better-supabase.config.ts"),
+      `export default {
+  database: {
+    realtime: {
+      policies: {
+        from: ["src/lib/topics.ts"],
+        file: "supabase/schemas/905_topics.sql",
+      },
+    },
+  },
+};\n`,
+    );
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, 350);
+
+    try {
+      const result = await run(
+        ["dev", "--only", "sql", "--interval", "40", "--cwd", root],
+        { signal: controller.signal },
+      );
+
+      expect(result.code).toBe(0);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 });
