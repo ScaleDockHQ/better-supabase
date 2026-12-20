@@ -16,6 +16,7 @@ const rendered = (names: readonly string[]) =>
 describe("ai-schedules module", () => {
   it("owns tasks and runs", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."ai_scheduled_tasks" (',
     );

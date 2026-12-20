@@ -21,6 +21,7 @@ describe("ai-keys module", () => {
 
   it("stores keys as credential refs", () => {
     const sql = body();
+
     expect(unnamedChecks(sql)).toMatch(/credential_ref" jsonb not null check/);
     expect(sql).not.toMatch(/"(api_?key|token|secret)"/);
   });
@@ -51,6 +52,7 @@ describe("ai-keys module", () => {
 
   it("refuses secret-named settings and a non-https baseURL", () => {
     const sql = body();
+
     expect(sql).toContain("AI_PROVIDER_KEY_SETTINGS_SECRET");
     expect(sql).toContain(
       'like_regex "key|token|secret|passw|authorization" flag "i"',
@@ -60,6 +62,7 @@ describe("ai-keys module", () => {
 
   it("stamps last_used_at when it resolves keys, once a minute", () => {
     const sql = body();
+
     expect(sql).toContain('"last_used_at" timestamptz,');
     expect(sql).toMatch(
       /ai_provider_keys_for"\(tenant [^)]*\)\nreturns jsonb\nlanguage sql\nvolatile[\s\S]*?set "last_used_at" = now\(\)[\s\S]*?interval '1 minute'/,
@@ -68,6 +71,7 @@ describe("ai-keys module", () => {
 
   it("takes the poll interval from its options", () => {
     const sql = body({ "ai-keys": { options: { pollEvery: 120 } } });
+
     expect(sql).toContain("interval '120 seconds'");
     expect(() => body({ "ai-keys": { options: { pollEvery: -1 } } })).toThrow(
       /pollEvery/,

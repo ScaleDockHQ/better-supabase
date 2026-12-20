@@ -115,6 +115,7 @@ describe.skipIf(!live)("typed Edge Functions against the local stack", () => {
       .orThrow();
 
     created.push(row.id);
+
     expect(row).toMatchObject({ name, organizationId: ACME });
   });
 

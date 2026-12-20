@@ -141,6 +141,7 @@ describe("workflow editor definitions and versions", () => {
     const builder = createWorkflowEditor({ transport, compile });
 
     await builder.versions.publish({ version: "v2" }).orThrow();
+
     expect(compile).toHaveBeenCalledWith({ nodes: [], edges: [] });
   });
 
@@ -157,6 +158,7 @@ describe("workflow editor definitions and versions", () => {
     });
 
     await builder.versions.publish({ version: "v1" }).orThrow();
+
     expect(
       calls.filter((c) => c.fn === "publish_workflow_version"),
     ).toHaveLength(1);
@@ -247,6 +249,7 @@ describe("workflow editor runs", () => {
     await builder.triggers.webhook(
       new Request("https://a.test/hooks/wfh_a%2Fb", { method: "POST" }),
     );
+
     expect(calls[0]?.args).toEqual({ token: "wfh_a/b" });
   });
 
@@ -264,6 +267,7 @@ describe("workflow editor runs", () => {
     const builder = createWorkflowEditor({ transport, start });
 
     await builder.test({ definition: "d1" }).orThrow();
+
     expect(starts[0]).toMatchObject({ input: {}, stubs: {}, mode: "test" });
     expect(starts[0]).not.toHaveProperty("triggerNode");
     expect(starts[0]).not.toHaveProperty("subject");
@@ -295,6 +299,7 @@ describe("workflow editor runs", () => {
     });
 
     await builder.test({ definition: "d1" }).orThrow();
+
     expect(starts[0]?.stubs).toEqual({});
   });
 
@@ -456,6 +461,7 @@ describe("workflow editor sync defaults and hooks", () => {
     await hooked.run({ definition: "d1" }).orThrow();
     await hooked.test({ definition: "d1" }).orThrow();
     await hooked.definitions.list().orThrow();
+
     expect(before).toHaveBeenCalledTimes(3);
 
     const onlyRun = createWorkflowEditor({
@@ -466,6 +472,7 @@ describe("workflow editor sync defaults and hooks", () => {
 
     await onlyRun.test({ definition: "d1" }).orThrow();
     await onlyRun.run({ definition: "d1" }).orThrow();
+
     expect(before).toHaveBeenCalledTimes(4);
 
     const onlyTest = createWorkflowEditor({
@@ -476,6 +483,7 @@ describe("workflow editor sync defaults and hooks", () => {
 
     await onlyTest.run({ definition: "d1" }).orThrow();
     await onlyTest.test({ definition: "d1" }).orThrow();
+
     expect(before).toHaveBeenCalledTimes(5);
   });
 

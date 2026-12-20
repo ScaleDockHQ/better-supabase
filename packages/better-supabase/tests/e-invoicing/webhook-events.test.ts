@@ -127,6 +127,7 @@ describe("eInvoiceWebhook events", () => {
     const noReceiver = setup([{ kind: "received", messageId: "m2" }], person);
 
     await noReceiver.call();
+
     expect(noReceiver.invoices.findEInvoiceParty).not.toHaveBeenCalled();
 
     const unknown = setup([received], undefined);
@@ -170,6 +171,7 @@ describe("eInvoiceWebhook events", () => {
     lookup.invoices.findEInvoiceParty.mockResolvedValueOnce(
       failure(dbError("network", "down")) as never,
     );
+
     expect((await lookup.call()).status).toBe(503);
 
     const receive = setup([received], person);
@@ -177,6 +179,7 @@ describe("eInvoiceWebhook events", () => {
     receive.invoices.receiveEInvoices.mockResolvedValueOnce(
       failure(dbError("network", "down")) as never,
     );
+
     expect((await receive.call()).status).toBe(503);
   });
 
@@ -229,6 +232,7 @@ describe("eInvoiceWebhook events", () => {
     lookup.invoices.findEInvoiceParty.mockResolvedValueOnce(
       failure(dbError("network", "down")) as never,
     );
+
     expect((await lookup.call()).status).toBe(503);
 
     const write = setup([registration], person);
@@ -236,6 +240,7 @@ describe("eInvoiceWebhook events", () => {
     write.invoices.setEInvoiceRegistration.mockResolvedValueOnce(
       failure(dbError("network", "down")) as never,
     );
+
     expect((await write.call()).status).toBe(503);
   });
 });

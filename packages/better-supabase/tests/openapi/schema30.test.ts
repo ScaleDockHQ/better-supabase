@@ -102,6 +102,7 @@ describe("toOpenApi30Schema", () => {
 
   it("does not change its input", () => {
     const input = deepFreeze({ type: ["string", "null"], properties: {} });
+
     expect(() => toOpenApi30Schema(input)).not.toThrow();
   });
 });
@@ -142,6 +143,7 @@ describe("lowerDocumentSchemas30", () => {
     });
 
     const expected = { type: "string", nullable: true };
+
     expect(lowered).toEqual({
       paths: {
         "/a/{id}": {

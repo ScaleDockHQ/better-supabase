@@ -56,6 +56,7 @@ describe("postgresPublisher", () => {
     expect(await publisher.incr("k")).toBe(2);
 
     await publisher.set("k", "DONE", { EX: 60 });
+
     expect(await publisher.get("k")).toBe("DONE");
     await expect(publisher.incr("k")).rejects.toThrow(
       "ERR value is not an integer or out of range",
@@ -104,9 +105,11 @@ describe("postgresSubscriber", () => {
     const received: string[] = [];
     await subscriber.subscribe("chunk:1", (message) => received.push(message));
     handlers[0]?.({ payload: { message: "hello" } });
+
     expect(received).toEqual(["hello"]);
 
     await subscriber.unsubscribe("chunk:1");
+
     expect(removed).toHaveLength(1);
   });
 });

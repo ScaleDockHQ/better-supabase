@@ -228,6 +228,7 @@ describe("stack prune", () => {
     expect(calls).toEqual([]);
 
     await runStackPrune("/code/app", {}, env, () => {}, deps(calls));
+
     expect(calls).toEqual([["stack", "destroy", "--stack", "gone", "--yes"]]);
   });
 

@@ -18,6 +18,7 @@ const READS = "await Promise.all([db.customers.list(), db.orders.count()]);\n";
 
 describe("runCodemod", () => {
   let root: string;
+
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "bsb-codemod-"));
     await mkdir(join(root, "src/lib"), { recursive: true });
@@ -27,6 +28,7 @@ describe("runCodemod", () => {
     await writeFile(join(root, "src/types.d.ts"), READS);
     await writeFile(join(root, "node_modules/x/index.js"), READS);
   });
+
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
@@ -88,6 +90,7 @@ describe("runCodemod", () => {
     await writeFile(join(worktree, "src/reads.ts"), READS);
 
     const result = await codemod(["read-many"]);
+
     expect(result.output).not.toContain("worktrees");
     expect(result.output).toContain("Nothing to change in 2 files.");
   });

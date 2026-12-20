@@ -399,6 +399,7 @@ describe.skipIf(!live)("Next.js auth flows against Supabase Auth", () => {
         })
       ).ok,
     ).toBe(true);
+
     const accessToken = (await bsb.getClaims())?.accessToken ?? "";
 
     const enrolled = await fetch(`${url}/auth/v1/factors`, {
@@ -452,9 +453,11 @@ describe.skipIf(!live)("Next.js auth flows against Supabase Auth", () => {
         })
       ).ok,
     ).toBe(true);
+
     const accessToken = (await bsb.getClaims())?.accessToken ?? "";
 
     nextRequest();
+
     expect((await bsb.claims()).kind).toBe("user");
 
     const signedOut = await createAuthFlows(bsb).signOut({

@@ -347,6 +347,7 @@ describe.skipIf(!live)("payment terms, credit blocks and dunning runs", () => {
       ).toEqual(["reminder", "handed_over"]);
 
       await s.service();
+
       expect(
         await invoices
           .runDunning({ organizationId: org, asOf: asOf.add({ days: 30 }) })

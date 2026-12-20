@@ -169,6 +169,7 @@ describe.skipIf(!live)("pipelines", () => {
         "update pipe_it.deals set stage_id = $1 where id = $2",
         [stage("won"), deal?.id],
       );
+
       expect(
         await s.value<string>(
           "(select outcome from pipe_it.deals where id = $1)",
@@ -208,6 +209,7 @@ describe.skipIf(!live)("pipelines", () => {
       expect(watching).toBe(1);
 
       await s.asRole(stranger);
+
       expect(
         await s.hint("better_supabase.default_pipeline($1, 'deal', null)", [
           other,
@@ -261,6 +263,7 @@ describe.skipIf(!live)("pipelines", () => {
       ).toBe("PIPELINE_CATEGORY_UNKNOWN");
 
       await s.asRole(rep);
+
       expect(
         await s.rows("select id from pipe_it.deals where id = $1", [deal?.id]),
       ).toHaveLength(1);
@@ -270,10 +273,12 @@ describe.skipIf(!live)("pipelines", () => {
           deal?.id,
         ]),
       ).toBe("PIPELINE_STAGE_INVALID");
+
       await s.client.query(
         "update pipe_it.deals set pipeline_id = $1, stage_id = $2 where id = $3",
         [second.id, renewalStage.id, deal?.id],
       );
+
       expect(
         await s.hint(
           "better_supabase.upsert_pipeline($1, null, 'deal', 'x', 'X', null, false)",
@@ -282,11 +287,13 @@ describe.skipIf(!live)("pipelines", () => {
       ).toBe("PIPELINE_FORBIDDEN");
 
       await s.as(owner);
+
       expect(
         await s.hint("better_supabase.archive_pipeline_stage($1)", [
           renewalStage.id,
         ]),
       ).toBe("PIPELINE_STAGE_IN_USE");
+
       await s.value("better_supabase.set_pipeline_transitions($1, $2::jsonb)", [
         second.id,
         JSON.stringify([]),
@@ -329,6 +336,7 @@ describe.skipIf(!live)("pipelines", () => {
         "better_supabase.move('deal', $1::text, null, null, $2::text)",
         [deal?.id, proposal],
       );
+
       expect(
         await s.value<string>(
           "(select stage_id::text from pipe_it.deals where id = $1)",

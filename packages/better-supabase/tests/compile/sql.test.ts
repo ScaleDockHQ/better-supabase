@@ -431,6 +431,7 @@ describe("compileSql relation conditions", () => {
 
   it("rejects a relation with mismatched columns", () => {
     const broken: RelationMeta = { ...notesOf, columns: ["id"] };
+
     expect(
       invalid(() =>
         compileSql(
@@ -830,6 +831,7 @@ describe("compileSql inserts", () => {
 
     const plan = insert({ rows, returning: idOnly });
     const statements = [plan, ...(plan.chunks ?? [])];
+
     expect(statements.map((entry) => entry.rows?.params.length)).toEqual([
       65_534, 2,
     ]);
@@ -1079,6 +1081,7 @@ describe("compileSql maxAffected", () => {
 describe("compileSql relation sorts", () => {
   it("sorts by a to-one relation's column through a scalar subquery", () => {
     const organization = customers.relations["organization"]!;
+
     expect(
       rows(
         select({

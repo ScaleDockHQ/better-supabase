@@ -459,6 +459,7 @@ describe("the Next.js example's first-load JavaScript", () => {
       }
 
       await writeFile(target(BASELINE), `${JSON.stringify(next, null, 2)}\n`);
+
       expect(grown, `a local update never raises a number. ${REGEN}`).toEqual(
         [],
       );
@@ -786,6 +787,7 @@ describe("the Next.js example's first-load JavaScript", () => {
         target(SERVER_BASELINE),
         `${JSON.stringify(next, null, 2)}\n`,
       );
+
       expect(grown, `a local update never raises a number. ${REGEN}`).toEqual(
         [],
       );

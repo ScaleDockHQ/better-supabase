@@ -79,6 +79,7 @@ describe(`PostgREST aggregate functions (PostgREST ${SPEC_PINS.postgrestAggregat
       });
     const select = last().params.get("select")!;
     const embedded = items(select).filter((item) => item.includes("("));
+
     expect(embedded).toHaveLength(2);
 
     for (const item of embedded) {

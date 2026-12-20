@@ -37,23 +37,32 @@ describe("createAnnouncementsController", () => {
     );
 
     await flush();
+
     expect(listActive).toHaveBeenCalledWith("org-1");
     expect(view().items).toHaveLength(2);
     expect(topic.open()).toEqual(["announcements"]);
+
     topic.emit("announcements", "announcement.published");
     topic.rejoin("announcements");
     await flush();
+
     expect(listActive).toHaveBeenCalledTimes(3);
 
     await view().dismiss("a1");
+
     expect(view().items?.map((each) => each.id)).toEqual(["a2"]);
+
     dismiss.mockReturnValue(failed("gone"));
     await view().dismiss("a2");
+
     expect(view().error?.message).toBe("gone");
+
     listActive.mockReturnValue(failed("down"));
     await view().refresh();
+
     expect(view().error?.message).toBe("down");
     expect(view().items).toHaveLength(1);
+
     unmount();
   });
 
@@ -71,10 +80,13 @@ describe("createAnnouncementsController", () => {
 
     const first = mount(controller);
     await flush();
+
     expect(listActive).toHaveBeenCalledWith(null);
+
     first.unmount();
     answer.release();
     await flush();
+
     expect(controller.getSnapshot().items).toBeUndefined();
     expect(topic.joined).toEqual([]);
 
@@ -86,6 +98,7 @@ describe("createAnnouncementsController", () => {
         ports: { topic: topic.port },
       }),
     ).unmount();
+
     expect(out).not.toHaveBeenCalled();
   });
 });

@@ -109,7 +109,9 @@ describe.skipIf(!live)("trash", () => {
         .orThrow();
 
       expect(batch.count).toBe(3);
+
       await s.service();
+
       expect(await liveTasks()).toBe(1);
       expect(
         await s.value<boolean>("better_supabase.is_trashed('project', $1)", [
@@ -118,6 +120,7 @@ describe.skipIf(!live)("trash", () => {
       ).toBe(true);
 
       await s.as(member);
+
       expect(
         await smokeList({
           surface: trashListSurface,
@@ -129,6 +132,7 @@ describe.skipIf(!live)("trash", () => {
       ).toBe(1);
 
       const listed = await trash.list({ organizationId: tenant }).orThrow();
+
       expect(listed).toHaveLength(1);
       expect(listed[0]).toMatchObject({
         id: batch.id,
@@ -162,24 +166,30 @@ describe.skipIf(!live)("trash", () => {
         [tenant],
       );
       await s.as(member);
+
       expect(
         await trash.restore(batch.id).then((r) => !r.ok && r.error.hint),
       ).toBe("TRASH_RESTORE_CONFLICT");
+
       await s.service();
       await s.client.query(
         "update trash_it.projects set slug = 'launch-2' where slug = 'launch' and deleted_at is null",
       );
       await s.as(member);
+
       expect(await trash.restore(batch.id).orThrow()).toMatchObject({
         count: 3,
       });
+
       await s.service();
+
       expect(await liveTasks()).toBe(3);
       expect(await trash.list({ organizationId: tenant }).orThrow()).toEqual(
         [],
       );
 
       await s.as(stranger);
+
       expect(
         await trash
           .trash({
@@ -203,9 +213,13 @@ describe.skipIf(!live)("trash", () => {
       expect(
         await trash.purge(gone.id).then((r) => !r.ok && r.error.hint),
       ).toBe("TRASH_FORBIDDEN");
+
       await s.as(owner);
+
       expect(await trash.purge(gone.id).orThrow()).toBe(1);
+
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from trash_it.projects where id = $1)",
@@ -228,6 +242,7 @@ describe.skipIf(!live)("trash", () => {
         "update better_supabase.trash_items set purge_at = now() - interval '1 day' where batch_id = $1",
         [expiring.batchId],
       );
+
       expect(
         await s.value<number>("better_supabase.purge_expired_trash()"),
       ).toBe(3);

@@ -88,6 +88,7 @@ describe("BucketClient.reserveResumable", () => {
     });
 
     await bucket.reserveResumable(A, { upsert: true });
+
     expect(calls.map((call) => call.args[1])).toEqual([
       undefined,
       { upsert: true },

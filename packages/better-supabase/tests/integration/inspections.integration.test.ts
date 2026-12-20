@@ -130,6 +130,7 @@ describe.skipIf(!live)("inspections", () => {
 
       // The outsider can't read the inspection, so it answers as missing.
       await s.asRole(outsider);
+
       expect(await inspections.start(audit.id).then(hint)).toBe(
         "INSPECTION_NOT_FOUND",
       );
@@ -163,6 +164,7 @@ describe.skipIf(!live)("inspections", () => {
       ).toBe("INSPECTION_FORBIDDEN");
 
       await s.asRole(owner);
+
       expect(
         await inspections.complete({ inspectionId: audit.id }).then(hint),
       ).toBe("INSPECTION_CHECKLIST_INCOMPLETE");
@@ -177,6 +179,7 @@ describe.skipIf(!live)("inspections", () => {
         .orThrow();
 
       await s.asRole(owner);
+
       expect(
         (
           await inspections
@@ -186,12 +189,14 @@ describe.skipIf(!live)("inspections", () => {
       ).toBe("reporting");
 
       await s.asRole(outsider);
+
       expect(await inspections.get(audit.id).then(hint)).toBe(
         "INSPECTION_NOT_FOUND",
       );
       expect(await inspections.list().orThrow()).toEqual([]);
 
       await s.asRole(owner);
+
       expect(await inspections.close(audit.id).then(hint)).toBe(
         "INSPECTION_FINDINGS_OPEN",
       );

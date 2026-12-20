@@ -52,10 +52,14 @@ describe("clinical-decision-support module", () => {
     };
 
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(CLINICAL_DECISION_SUPPORT.build(context, {})).toBe("");
+
     const [contract] = customContracts(["clinical-decision-support"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "upsert_care_rule",

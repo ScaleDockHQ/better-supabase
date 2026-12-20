@@ -5,8 +5,10 @@ import { devDrain, devDrainSecret } from "../../../src/blocks/queue/index.ts";
 describe("devDrainSecret", () => {
   it("keeps a set secret and generates one otherwise", () => {
     expect(devDrainSecret({ CRON_SECRET: "set" })).toBe("set");
+
     const env: Record<string, string | undefined> = {};
     const secret = devDrainSecret(env, "JOBS_SECRET");
+
     expect(secret).toMatch(/^[0-9a-f]{64}$/);
     expect(env["JOBS_SECRET"]).toBe(secret);
     expect(devDrainSecret(env, "JOBS_SECRET")).toBe(secret);
@@ -17,6 +19,7 @@ describe("devDrain", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -37,18 +40,26 @@ describe("devDrain", () => {
     });
 
     expect(fetch).not.toHaveBeenCalled();
+
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(fetch).toHaveBeenCalledOnce();
+
     const [url, init] = fetch.mock.calls[0]!;
+
     expect(String(url)).toBe("http://localhost:3000/api/jobs/drain");
     expect(init?.method).toBeUndefined();
     expect(new Headers(init?.headers).get("authorization")).toBe(
       "Bearer s3cret",
     );
+
     await vi.advanceTimersByTimeAsync(2000);
+
     expect(fetch).toHaveBeenCalledTimes(3);
+
     drain.stop();
     await vi.advanceTimersByTimeAsync(5000);
+
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(onError).not.toHaveBeenCalled();
   });
@@ -78,13 +89,17 @@ describe("devDrain", () => {
 
     const first = drain.tick();
     await drain.tick();
+
     expect(fetch).toHaveBeenCalledOnce();
+
     release();
     await first;
+
     expect(onError).toHaveBeenCalledWith("[jobs] dev drain answered 401");
 
     fetch.mockRejectedValueOnce(new TypeError("fetch failed"));
     await drain.tick();
+
     expect(onError).toHaveBeenLastCalledWith(
       "[jobs] dev drain failed: fetch failed",
     );
@@ -92,6 +107,7 @@ describe("devDrain", () => {
     controller.abort();
     await vi.advanceTimersByTimeAsync(120_000);
     await drain.tick();
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 

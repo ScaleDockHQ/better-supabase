@@ -49,6 +49,7 @@ describe("explainPermissionTool", () => {
     const { explain, tool: t } = tool();
 
     await t.run({ key: "tasks.write", userId: "u2" } as never, user);
+
     expect(explain).toHaveBeenCalledWith({ userId: "u2", key: "tasks.write" });
   });
 
@@ -78,6 +79,7 @@ describe("explainPermissionTool", () => {
     });
 
     await t.run({ key: "tasks.read", userId: "u2" } as never, user);
+
     expect(explain).toHaveBeenLastCalledWith("u2", "tasks.read", {
       context: user,
     });
@@ -100,6 +102,7 @@ describe("explainPermissionTool", () => {
     });
 
     await t.run({ key: "tasks.read", workspaceId: "t2" } as never, user);
+
     expect(ask).toHaveBeenCalledWith({
       userId: "u1",
       key: "tasks.read",
@@ -123,6 +126,7 @@ describe("explainPermissionTool", () => {
       { key: "tasks.read", userId: "u2", tenant: "t2" } as never,
       user,
     );
+
     expect(explain).toHaveBeenCalledWith("u1", "tasks.read", { context: user });
   });
 
@@ -143,6 +147,7 @@ describe("explainPermissionTool", () => {
     const t = explainPermissionTool({ permissions, explain });
 
     await t.run({ key: "tasks.write" } as never, user);
+
     expect(explain).toHaveBeenCalledOnce();
     expect(fromBlock).not.toHaveBeenCalled();
   });

@@ -12,6 +12,7 @@ describe("claimsOf", () => {
   it("merges the configured names once per schema", () => {
     const meta = { claims: { tenant: "org_id" } };
     const claims = claimsOf(meta);
+
     expect(claims).toEqual({ ...DEFAULT_CLAIMS, tenant: "org_id" });
     expect(claimsOf(meta)).toBe(claims);
   });

@@ -125,12 +125,15 @@ describe.skipIf(!live)("signatures", () => {
       expect(frozen[0]?.frozen).toBe(true);
 
       await s.as(bob);
+
       expect(
         await signatures
           .sign({ requestId: request.id, input: { method: "click" } })
           .then(hint),
       ).toBe("SIGNATURE_OUT_OF_ORDER");
+
       await s.as(ada);
+
       expect(
         await signatures
           .sign({
@@ -182,7 +185,9 @@ describe.skipIf(!live)("signatures", () => {
         .orThrow();
 
       expect(second.requestStatus).toBe("completed");
+
       const detail = await signatures.get(request.id).orThrow();
+
       expect(detail).toMatchObject({
         status: "completed",
         meaning: "approved",
@@ -218,6 +223,7 @@ describe.skipIf(!live)("signatures", () => {
         [tenant, contract],
       );
       const edited = await signatures.get(request.id).orThrow();
+
       expect(edited.verification).toMatchObject({
         valid: true,
         changedSince: true,
@@ -235,6 +241,7 @@ describe.skipIf(!live)("signatures", () => {
       );
       await s.as(owner);
       const tampered = await signatures.get(request.id).orThrow();
+
       expect(tampered.verification).toMatchObject({
         valid: false,
         contentMatches: false,
@@ -260,18 +267,22 @@ describe.skipIf(!live)("signatures", () => {
         .orThrow();
 
       await s.as(bob);
+
       expect(await signatures.get(fresh.id).then(hint)).toBe("ok");
       expect(await signatures.decline({ requestId: fresh.id }).then(hint)).toBe(
         "SIGNATURE_FORBIDDEN",
       );
+
       // A stranger can't read the request, so it answers as missing.
       await s.as(stranger);
+
       expect(await signatures.get(fresh.id).then(hint)).toBe(
         "SIGNATURE_REQUEST_NOT_FOUND",
       );
       expect(await signatures.cancel(fresh.id).then(hint)).toBe(
         "SIGNATURE_REQUEST_NOT_FOUND",
       );
+
       await s.as(ada);
 
       const declined = await signatures

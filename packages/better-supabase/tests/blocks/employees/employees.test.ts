@@ -264,8 +264,10 @@ describe("employees block", () => {
       status: "offboarded",
       offboardReason: "Moved",
     });
+
     await employees.offboard({ employeeId: "e1" }).orThrow();
     const chart = await employees.orgChart({ organizationId: "o" }).orThrow();
+
     expect(
       chart.map((entry) => [entry.id, entry.depth, entry.directReports]),
     ).toEqual([
@@ -273,6 +275,7 @@ describe("employees block", () => {
       ["e2", 1, 0],
     ]);
     expect(chart[0]?.fields).toEqual({ shoe_size: "42" });
+
     await employees.orgChart({ organizationId: "o", rootId: "e1" }).orThrow();
 
     const reports = await employees
@@ -280,7 +283,9 @@ describe("employees block", () => {
       .orThrow();
 
     expect(reports[0]).toMatchObject({ id: "e2", depth: 1, directReports: 0 });
+
     await employees.reportsOf({ managerId: "e1" }).orThrow();
+
     expect(t.calls.map(([, args]) => args)).toEqual([
       { employee: "e1", end_date: "2026-12-31", reason: "Moved" },
       { employee: "e1", end_date: null, reason: null },
@@ -357,6 +362,7 @@ describe("employees block", () => {
     });
 
     const employees = createEmployees({ transport: t });
+
     expect(await employees.privateDetails("e1").orThrow()).toMatchObject({
       nationalId: "123",
       address: { city: "Utrecht" },
@@ -376,11 +382,13 @@ describe("employees block", () => {
       .orThrow();
 
     expect(saved).toEqual({ employeeId: "e1", emergencyContacts: [] });
+
     await employees
       .savePrivateDetails({ employeeId: "e1", input: { phone: null } })
       .orThrow();
 
     const contracts = await employees.contracts("e1").orThrow();
+
     expect(contracts[0]).toMatchObject({
       hoursPerWeek: 40,
       salary: money(9_007_199_254_740_993n, "EUR"),
@@ -389,12 +397,14 @@ describe("employees block", () => {
     expect(contracts[1]).toMatchObject({ note: "Part time" });
     expect(contracts[1]?.salary).toBeUndefined();
     expect(contracts[1]?.endsOn?.toString()).toBe("2025-06-30");
+
     await employees
       .addContract({
         employeeId: "e1",
         input: { startsOn: date("2026-01-01"), salary: money(100n, "EUR") },
       })
       .orThrow();
+
     expect(t.calls.slice(2).map(([, args]) => args)).toEqual([
       {
         employee: "e1",

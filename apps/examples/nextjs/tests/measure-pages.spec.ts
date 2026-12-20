@@ -50,7 +50,9 @@ for (const entry of openableRoutes(ROUTES)) {
         during: async () => {
           const started = Date.now();
           document = await page.goto(entry.url);
+
           await expect(heading).toBeVisible({ timeout: 20_000 });
+
           measured[`${pass}Ms`] = Date.now() - started;
         },
         requireRequest: false,

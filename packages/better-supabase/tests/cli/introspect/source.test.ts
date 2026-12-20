@@ -56,17 +56,25 @@ describe("pgSource", () => {
     const first = source.queryable.query("bad");
     const second = source.queryable.query("second");
     await Promise.resolve();
+
     expect(events).toEqual(["start bad"]);
+
     pending.get("bad")!();
+
     await expect(first).rejects.toThrow("syntax error");
+
     await new Promise((done) => {
       setTimeout(done, 0);
     });
+
     expect(events).toEqual(["start bad", "end bad", "start second"]);
+
     pending.get("second")!();
+
     expect(await second).toEqual({ rows: [{ text: "second" }] });
 
     await source.close();
+
     expect(closed).toBe(1);
   });
 
@@ -140,8 +148,11 @@ describe("managementSource", () => {
     });
 
     await source.queryable.query("select 1");
+
     expect(signals[0]?.aborted).toBe(false);
+
     controller.abort();
+
     expect(signals[0]?.aborted).toBe(true);
   });
 

@@ -65,6 +65,7 @@ afterEach(async () => {
 describe("docs MCP server", () => {
   it("names itself with the package version and lists read-only tools", async () => {
     const mcp = await connect();
+
     expect(mcp.getServerVersion()).toMatchObject({
       name: DOCS_MCP_NAME,
       version: "1.2.3",
@@ -72,6 +73,7 @@ describe("docs MCP server", () => {
     expect(mcp.getInstructions()).toContain("search_docs");
 
     const { tools } = await mcp.listTools();
+
     expect(tools.map((tool) => tool.name).toSorted()).toEqual([
       "get_page",
       "list_pages",
@@ -143,6 +145,7 @@ describe("docs MCP server", () => {
     expect(text(missing)).toContain("No page at /docs/cli/nope");
 
     const index = await mcp.callTool({ name: "list_pages", arguments: {} });
+
     expect(text(index)).toContain("/docs/frameworks/hono");
   });
 

@@ -76,6 +76,7 @@ describe("subscribeAuthzVersions", () => {
     expect(versions.evict).toHaveBeenCalledWith("u1");
 
     await subscription.close();
+
     expect(fake.unsubscribe).toHaveBeenCalledOnce();
   });
 
@@ -90,6 +91,7 @@ describe("subscribeAuthzVersions", () => {
       { topic: AUTHZ_TOPIC, private: true, event: "changed" },
     ]);
     expect(versions.evict).toHaveBeenLastCalledWith("u1");
+
     await first.close();
 
     const own = fakeClient();
@@ -104,6 +106,7 @@ describe("subscribeAuthzVersions", () => {
     own.send({ version: 4 });
 
     expect(versions.evict).toHaveBeenLastCalledWith("u2");
+
     await second.close();
   });
 
@@ -140,6 +143,7 @@ describe("subscribeAuthzVersions", () => {
     });
 
     fake.send({ id: "u1" });
+
     await expect(subscription.ready).rejects.toThrow("channel_error");
 
     expect(versions.evict).not.toHaveBeenCalled();

@@ -133,6 +133,7 @@ describe.skipIf(!live)("rfqs", () => {
         .orThrow();
 
       const comparison = await rfqs.compare(rfq.id).orThrow();
+
       expect(comparison.quotes).toHaveLength(2);
       expect(comparison.quotes[0]?.total.amount).toBe(1000n);
 

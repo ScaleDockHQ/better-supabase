@@ -39,6 +39,7 @@ describe("CloudEvents", () => {
         dataschema: "https://crm.test/schemas/row.json",
       })[0],
     ).toMatchObject({ dataschema: "https://crm.test/schemas/row.json" });
+
     const seen: unknown[] = [];
 
     const [event] = toCloudEvents(notice, {
@@ -128,6 +129,7 @@ describe("CloudEvents", () => {
     } as never);
     stop();
     await db.customers.create({ organizationId: "o1", name: "M" }).orThrow();
+
     expect(sent).toHaveLength(1);
     expect(sent[0]?.[0]).toMatchObject({
       subject: "customers/c9",
@@ -170,7 +172,9 @@ describe("CloudEvents", () => {
     const db = betterSupabase.connect(client);
     await db.customers.create({ organizationId: "o1", name: "N" }).orThrow();
     await db.customers.create({ organizationId: "o1", name: "N" }).orThrow();
+
     expect(betterSupabase.events.pending).toBe(true);
+
     let flushed = false;
 
     const flush = betterSupabase.events.settled().then(() => {
@@ -180,9 +184,12 @@ describe("CloudEvents", () => {
     });
 
     await Promise.resolve();
+
     expect(flushed).toBe(false);
+
     release();
     await flush;
+
     expect(delivered).toEqual(["customers/c1"]);
     expect(failures).toEqual([new Error("down")]);
     expect(betterSupabase.events.pending).toBe(false);
@@ -213,6 +220,7 @@ describe("CloudEvents", () => {
       .connect(client, { claims: { tenant_id: "org-1" } })
       .customers.delete("c1")
       .orThrow();
+
     expect(notices[0]).toMatchObject({
       kind: "update",
       intent: "softDelete",
@@ -414,6 +422,7 @@ describe("CloudEvents", () => {
 
     for (const mode of ["structured", "binary", "batch"] as const) {
       const [message] = toHttp([event], mode);
+
       expect(message?.body).toContain('"id":"9007199254740993"');
     }
   });
@@ -428,6 +437,7 @@ describe("CloudEvents", () => {
       fetch,
       headers: { authorization: "Bearer t" },
     }).send([{ specversion: "1.0", id: "1", source: "/s", type: "t" }]);
+
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({
       method: "POST",
       headers: {

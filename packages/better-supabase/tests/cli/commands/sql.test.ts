@@ -59,6 +59,7 @@ describe("moduleLayout", () => {
 
     const layout = moduleLayout(config, "tests/sql");
     const all = ["select", "insert", "update", "delete"];
+
     expect(layout.grants).toEqual([
       { table: "public.posts", role: "anon", privileges: ["select"] },
       {
@@ -113,7 +114,9 @@ describe("runSql", () => {
     expect((await inputRequired(() => sql(["print"]))).problem.missing).toEqual(
       ["<module>"],
     );
+
     const names = Object.keys(SQL_MODULES).join(", ");
+
     expect(await usageError(() => sql(["print", "nope"]))).toBe(
       `Name one module: ${names}`,
     );
@@ -123,6 +126,7 @@ describe("runSql", () => {
     const config: ResolveInput = { blocks: ["organizations"] };
 
     const added = await sql(["add", "billing"], config);
+
     expect(added.output).toContain("(billing)");
     expect(added.output).toContain(
       "Re-rendered organizations: it integrates with billing.",
@@ -133,6 +137,7 @@ describe("runSql", () => {
     )?.[1];
 
     const billing = await readFile(join(root, path ?? "missing"), "utf-8");
+
     expect(billing).toContain("billing_customers_tenant_fkey");
   });
 
@@ -150,6 +155,7 @@ describe("runSql", () => {
     const file = join(root, "better-supabase.config.ts");
     await writeFile(file, "export default defineConfig(base);\n");
     const refused = await run(["add", "updated-at"], file);
+
     expect(refused.output).toContain(
       "better-supabase.config.ts wasn't changed: it doesn't pass an object literal to defineConfig().",
     );
@@ -157,11 +163,14 @@ describe("runSql", () => {
     const literal = "export default defineConfig({ blocks: { audit: {} } });\n";
     await writeFile(file, literal);
     const dry = await run(["add", "updated-at", "--dry-run"], file);
+
     expect(dry.output).toContain(
       "Would add updated-at to blocks in better-supabase.config.ts.",
     );
     expect(await readFile(file, "utf-8")).toBe(literal);
+
     const added = await run(["add", "updated-at"], file);
+
     expect(added.output).toContain(
       "Added updated-at to blocks in better-supabase.config.ts.",
     );
@@ -210,14 +219,18 @@ export const notATopic = { template: "x" };
     );
     expect(written).toContain('create policy "bsb_topic_room_send"');
     expect((await sql(["sync", "--check"], config)).code).toBe(0);
+
     await writeFile(
       join(root, "supabase/schemas/905_topics.sql"),
       "-- edited\n",
     );
     const stale = await sql(["sync", "--check"], config);
+
     expect(stale.code).toBe(1);
     expect(stale.error).toContain("supabase/schemas/905_topics.sql");
+
     await writeFile(join(root, "empty.ts"), "export const x = 1;\n");
+
     await expect(
       sql(["sync"], {
         database: {
@@ -255,6 +268,7 @@ export const quotes = defineTopic("organization:{organizationId}:quotes");
       blocks: ["realtime-tables"],
     });
     const written = await readFile(join(root, output), "utf-8");
+
     expect(written.indexOf("create policy")).toBeLessThan(
       written.indexOf("create trigger"),
     );
@@ -277,6 +291,7 @@ export const quotes = defineTopic("organization:{organizationId}:quotes");
       },
       blocks: ["realtime-tables"],
     });
+
     expect(await readFile(join(root, output), "utf-8")).toContain(
       `for each row when (old."status" is distinct from new."status") execute function better_supabase.broadcast_topic(`,
     );
@@ -473,6 +488,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     const policies = { from: ["topics.ts", "send.ts"], file: output };
     await sql(["sync"], { database: { realtime: { policies } } });
     const alone = await readFile(join(root, output), "utf-8");
+
     expect(alone).toContain("-- better-supabase: topic notifications:{userId}");
     expect(alone).not.toContain("Skipped");
 
@@ -483,6 +499,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
 
     await sql(["sync"], config);
     const written = await readFile(join(root, output), "utf-8");
+
     expect(written).toContain(
       "-- Skipped topic bsb:t:public.notes:{organizationId}: the realtime-tables module writes its receive policy.\n-- Skipped topic notifications:{userId}: the notifications module writes its receive policy.\n",
     );
@@ -502,6 +519,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     };
 
     await sql(["sync"], off);
+
     expect(await readFile(join(root, output), "utf-8")).toContain(
       "-- better-supabase: topic notifications:{userId}",
     );
@@ -580,6 +598,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     const config: ResolveInput = { blocks: ["memberships", "rate-limit"] };
 
     const synced = await sql(["sync"], config);
+
     expect(synced.output).toContain(
       "Created supabase/better-supabase-data/900_better_supabase_004_memberships.sql (memberships)",
     );
@@ -592,12 +611,16 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect((await sql(["data", "--dry-run"], config)).output).toMatch(
       /^Would create supabase\/migrations\/\d{14}_better_supabase_module_data_v2-[0-9a-f]{8}\.sql$/,
     );
+
     const wrote = await sql(["data"], config);
     const path = wrote.output!.replace("Created ", "");
+
     expect(path).toMatch(
       /^supabase\/migrations\/\d{14}_better_supabase_module_data_v2-[0-9a-f]{8}\.sql$/,
     );
+
     const migration = await readFile(join(root, path), "utf-8");
+
     expect(migration).toContain("values ('memberships', 3, 'managed')");
     expect(migration).toContain("values ('rate-limit',");
     expect(migration).toContain(
@@ -614,10 +637,12 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       join(root, path),
       `-- A reworded comment.\n${migration.replace(/^-- .*\n/m, "")}`,
     );
+
     expect((await sql(["data", "--check"], config)).code).toBe(0);
 
     await writeFile(join(root, path), "select 1;\n");
     const stale = await sql(["data", "--check"], config);
+
     expect(stale.code).toBe(1);
     expect(stale.error).toMatch(
       /^\d+ data statements? of .* in no data migration\. Run `better-supabase add --adopt`/,
@@ -655,6 +680,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     const second = await sql(["data"], config);
     const path = second.output!.replace("Created ", "");
     const migration = await readFile(join(root, path), "utf-8");
+
     expect(migration).toContain("values ('memberships', 3, 'managed')");
     expect(migration).not.toContain("values ('rate-limit',");
     expect(migration).toContain("set lock_timeout");
@@ -679,6 +705,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     const test = "supabase/tests/900_better_supabase_audit_tables.test.sql";
 
     const synced = await sql(["sync"], config);
+
     expect(synced.output).toContain(`Created ${test} (audit)`);
     expect(await readFile(join(root, test), "utf-8")).toContain(
       `'{"updated_at"}'::text[]`,
@@ -687,6 +714,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
 
     await writeFile(join(schemas, "010_crm.sql"), "");
     const check = await sql(["sync", "--check"], config);
+
     expect(check).toMatchObject({ code: 1 });
     expect(check.error).toContain(test);
     expect((await sql(["sync", "--dry-run"], config)).output).toContain(
@@ -710,10 +738,12 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect((await sql(["sync"], config)).output).toContain(
       `Created ${test} (audit)`,
     );
+
     await writeFile(
       join(migrations, "20260201000000_drop_notes.sql"),
       "drop table if exists public.notes;\n",
     );
+
     expect((await sql(["sync"], config)).output).toContain(`Removed ${test}`);
     expect(await sql(["sync", "--check"], config)).toMatchObject({ code: 0 });
   });
@@ -744,6 +774,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       join(root, "supabase/schemas/010_crm.sql"),
       "select better_supabase.audit('public.customers');\n",
     );
+
     expect((await sql(["sync"], config)).output).toContain(
       "supabase/tests/900_better_supabase_audit_tables.test.sql (audit)",
     );
@@ -763,11 +794,13 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     );
 
     await sql(["sync"], config);
+
     expect(await sql(["upgrade", "--check"], config)).toMatchObject({
       code: 0,
     });
 
     const text = await readFile(file, "utf-8");
+
     expect(text).not.toMatch(/^drop /mu);
 
     await writeFile(
@@ -1039,9 +1072,11 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       join(root, "supabase/migrations/20200101000000_init.sql"),
       "create extension if not exists pgmq;\n",
     );
+
     expect((await sql(["sync", "--dry-run"], config)).output).toMatch(
       /^Would create supabase\/migrations\/\d{14}_better_supabase_extensions_v2-[0-9a-f]{8}\.sql$/m,
     );
+
     const synced = await sql(["sync"], config);
 
     const path =
@@ -1078,15 +1113,18 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       join(migrations, "20200101000000_better_supabase_module_data.sql"),
       'create extension if not exists "pg_jsonschema" with schema "extensions";\n',
     );
+
     expect(await sql(["data"], config)).toEqual({
       code: 1,
       error:
         "No migration before the data migration creates pg_jsonschema, and the schema migration needs it while it applies.\nRun `better-supabase upgrade` to write the extensions migration, then create the schema migration again after it.",
     });
+
     await writeFile(
       join(migrations, "20200101000001_extensions.sql"),
       'CREATE EXTENSION "pg_jsonschema" WITH SCHEMA extensions;\n',
     );
+
     expect((await sql(["data"], config)).code).toBe(0);
   });
 
@@ -1098,6 +1136,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       join(root, "supabase/migrations/29991231235959_block.sql"),
       "",
     );
+
     expect((await sql(["data"], config)).output).toMatch(
       /^Created supabase\/migrations\/30000101000000_better_supabase_module_data_v2-[0-9a-f]{8}\.sql$/,
     );
@@ -1112,6 +1151,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       "",
     );
     await writeFile(join(root, "supabase/migrations/40000101000000.sql"), "");
+
     expect((await sql(["data"], config)).output).toMatch(
       /^Created supabase\/migrations\/40000101000001_better_supabase_module_data_v2-[0-9a-f]{8}\.sql$/,
     );
@@ -1159,6 +1199,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     );
 
     const synced = await runSql(config, parseArgs(["sync"], SQL_ARGS));
+
     expect(synced.code).toBe(0);
     expect(synced.output).toContain("../../stack/supabase/schemas/");
 
@@ -1172,6 +1213,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
 
   it("refuses modules older than the 0.95 floor and writes nothing", async () => {
     const config: ResolveInput = { blocks: ["memberships"] };
+
     expect(await sql(["upgrade"])).toEqual({
       code: 0,
       data: { upgrades: [], stale: [] },
@@ -1182,6 +1224,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       data: { upgrades: [], stale: [] },
       output: "SQL modules are at their current versions.",
     });
+
     await sql(["sync"], config);
 
     const file = renderBlocks(
@@ -1232,12 +1275,14 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     };
 
     const check = await sql(["upgrade", "--check"], config);
+
     expect(check.code).toBe(1);
     expect(check.error).toContain(
       "tasks has entity renames to apply to its tables",
     );
 
     const done = await sql(["upgrade"], config);
+
     expect(done.code).toBe(0);
     expect(done.output).toContain("tasks: renamed after blocks.<name>.names");
 
@@ -1268,6 +1313,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       `${await readFile(join(root, file!.path), "utf-8")}\n-- edited\n`,
     );
     const check = await sql(["upgrade", "--check"], config);
+
     expect(check.code).toBe(1);
     expect(check.error).toMatch(/^Out of date: .*mfa\.sql\./);
     expect(check.output).toContain("-- edited");
@@ -1288,19 +1334,23 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     );
 
     const check = await sql(["upgrade", "--check"], config);
+
     expect(check.code).toBe(1);
     expect(check.error).toContain(
       "better_supabase.actor_may_write, which the prelude defines",
     );
 
     const dry = await sql(["upgrade", "--dry-run", "--force"], config);
+
     expect(dry.data).toHaveProperty("problems");
 
     const kept = await sql(["upgrade"], config);
+
     expect(kept.code).toBe(1);
     expect(kept.data).toHaveProperty("problems");
 
     const written = await sql(["upgrade", "--force"], config);
+
     expect(written.code).toBe(0);
     expect(written.data).not.toHaveProperty("problems");
   });
@@ -1350,6 +1400,7 @@ create policy b on public.notes for select to authenticated using (true);
     await writeFile(path, edited);
 
     const kept = await sql(["sync"], config);
+
     expect(kept.code).toBe(1);
     expect(kept.error).toContain(
       "was edited by hand, so the CLI left it alone",
@@ -1383,11 +1434,13 @@ create policy b on public.notes for select to authenticated using (true);
     );
 
     expect(twoDigit).not.toBe(current);
+
     await rename(current, twoDigit);
     await writeFile(orphan, "-- @bsb-block gone@1 managed\n\nselect 1;\n");
     await writeFile(mine, "create table mine ();\n");
 
     const synced = await sql(["sync"], config);
+
     expect(synced.code).toBe(0);
     expect(await getIfExists(twoDigit)).toBeUndefined();
     expect(await getIfExists(orphan)).toBeUndefined();
@@ -1408,8 +1461,10 @@ create policy b on public.notes for select to authenticated using (true);
     });
 
     expect(migra.output).not.toContain("pg-delta");
+
     await rm(join(root, "supabase/schemas"), { recursive: true, force: true });
     const synced = await sql(["sync"], config);
+
     expect(synced.output).toContain("Enabled pg-delta in supabase/config.toml");
     expect(await readFile(join(root, "supabase/config.toml"), "utf-8")).toBe(
       "[api]\nport = 54321\n\n[experimental.pgdelta]\nenabled = true\n",
@@ -1432,10 +1487,13 @@ create policy b on public.notes for select to authenticated using (true);
 
     it("writes the modules into one migration and nothing into sql.dir", async () => {
       const config = migrations(["queue", "jsonb-schemas"]);
+
       expect((await sql(["sync", "--dry-run"], config)).output).toMatch(
         /^Would create supabase\/migrations\/\d{14}_better_supabase_modules_v2-[0-9a-f]{8}\.sql$/m,
       );
+
       const synced = await sql(["sync"], config);
+
       expect(synced.output).toMatch(
         /^Created supabase\/migrations\/\d{14}_better_supabase_modules_v2-[0-9a-f]{8}\.sql$/m,
       );
@@ -1443,6 +1501,7 @@ create policy b on public.notes for select to authenticated using (true);
       expect(
         await readdir(join(root, "supabase/schemas")).catch(() => []),
       ).toEqual([]);
+
       const [name] = await moduleMigrations();
 
       const text = await readFile(
@@ -1471,11 +1530,14 @@ create policy b on public.notes for select to authenticated using (true);
 
       const more = migrations(["queue", "jsonb-schemas", "mfa"]);
       const check = await sql(["sync", "--check"], more);
+
       expect(check.code).toBe(1);
       expect(check.error).toBe(
         `Out of date: supabase/migrations/${name!}. Run \`better-supabase upgrade\`, then \`supabase migration up\`.`,
       );
+
       await sql(["sync"], more);
+
       expect(await moduleMigrations()).toHaveLength(2);
       expect((await sql(["sync", "--check"], more)).code).toBe(0);
     });
@@ -1489,10 +1551,13 @@ create policy b on public.notes for select to authenticated using (true);
       });
 
       const file = tests.find((name) => name.endsWith(".sql"));
+
       expect(file).toBeDefined();
       expect((await sql(["sync", "--check"], config)).code).toBe(0);
+
       await writeFile(join(root, "supabase/tests", file!), "-- edited\n");
       const check = await sql(["sync", "--check"], config);
+
       expect(check.code).toBe(1);
       expect(check.error).toContain(`supabase/tests/${file!}`);
     });
@@ -1515,6 +1580,7 @@ create policy b on public.notes for select to authenticated using (true);
       );
 
       const check = await sql(["sync", "--check"], config);
+
       expect(check.code).toBe(1);
       expect(check.output).toContain(
         `supabase/tests/${leftover} is no longer written; \`upgrade\` removes it.`,
@@ -1532,6 +1598,7 @@ create policy b on public.notes for select to authenticated using (true);
 
     it("reports a missing module migration in sync --check", async () => {
       const check = await sql(["sync", "--check"], migrations(["mfa"]));
+
       expect(check.code).toBe(1);
       expect(check.error).toContain(
         "supabase/migrations/<stamp>_better_supabase_modules.sql",
@@ -1540,6 +1607,7 @@ create policy b on public.notes for select to authenticated using (true);
 
     it("adds a module into the migration and says to apply it", async () => {
       const added = await sql(["add", "mfa"], migrations([]));
+
       expect(added.output).toMatch(
         /^Created supabase\/migrations\/\d{14}_better_supabase_modules_v2-[0-9a-f]{8}\.sql$/m,
       );
@@ -1566,8 +1634,11 @@ create policy b on public.notes for select to authenticated using (true);
 
     it("lists the modules the newest migration installs", async () => {
       const config = migrations(["mfa"]);
+
       expect((await sql(["list"], config)).output).not.toMatch(/^● mfa/m);
+
       await sql(["sync"], config);
+
       expect((await sql(["list"], config)).output).toMatch(/^● mfa/m);
     });
 
@@ -1680,6 +1751,7 @@ create policy b on public.notes for select to authenticated using (true);
         }),
       ]) {
         const printed = await sql(["print", "permissions"], config);
+
         expect(printed.output).toContain("authz.ids_organization(");
       }
     });

@@ -138,7 +138,9 @@ describe.skipIf(!live)("CRM and work records on the large app", () => {
         expect(missing.ok ? "ok" : missing.error.hint).toBe(
           "DEAL_COMPANY_FORBIDDEN",
         );
+
         const won = await deals.win({ dealId: deal.id }).orThrow();
+
         expect(won.outcome).toBe("won");
       },
       EXTRA,
@@ -166,6 +168,7 @@ describe.skipIf(!live)("CRM and work records on the large app", () => {
           .orThrow();
 
         expect(task.identifier).toBe("TASK-1");
+
         await s.client.query(
           "update better_supabase.tasks set customer_id = $1 where id = $2",
           [customer, task.id],

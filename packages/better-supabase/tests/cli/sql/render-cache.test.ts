@@ -44,6 +44,7 @@ describe("renderBlocksCached", () => {
     expect(renderStats.memory).toBe(1);
 
     clearRenderMemory();
+
     expect(await renderBlocksCached(config, NAMES, {})).toStrictEqual(fresh);
     expect(renderStats).toMatchObject({ fresh: 1, memory: 1, disk: 1 });
   });
@@ -62,10 +63,12 @@ describe("renderBlocksCached", () => {
     rememberConfigImports(root, "first");
     await renderBlocksCached(config, NAMES, {});
     await renderBlocksCached(config, NAMES, {});
+
     expect(renderStats).toMatchObject({ fresh: 1, memory: 1 });
 
     rememberConfigImports(root, "second");
     await renderBlocksCached(config, NAMES, {});
+
     expect(renderStats.fresh).toBe(2);
   });
 
@@ -90,6 +93,7 @@ describe("renderBlocksCached", () => {
     await renderBlocksCached(config, NAMES, {});
 
     expect(renderStats.fresh).toBe(2);
+
     await writeFile(file(), JSON.stringify({ key: 1 }));
     clearRenderMemory();
     await renderBlocksCached(config, NAMES, {});

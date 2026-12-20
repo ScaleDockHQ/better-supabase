@@ -11,6 +11,7 @@ function transport(
     calls,
     call(schema: string, fn: string, args: Record<string, unknown>) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -98,9 +99,11 @@ describe("option-sets block", () => {
         input: { key: "high", label: "High", level: 3 },
       })
       .orThrow();
+
     expect(
       await sets.archiveItem({ itemId: "i1", replacementId: "i2" }).orThrow(),
     ).toBe(true);
+
     await sets
       .reorderItem({ itemId: "i1", neighbors: { previous: "F" } })
       .orThrow();

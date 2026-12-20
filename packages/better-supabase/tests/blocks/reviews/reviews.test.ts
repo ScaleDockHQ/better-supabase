@@ -10,6 +10,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -239,15 +240,19 @@ describe("reviews client", () => {
     expect(await reviews.queue({ organizationId: "o" }).orThrow()).toHaveLength(
       1,
     );
+
     await reviews
       .queue({ organizationId: "o", status: null, subjectId: "p1" })
       .orThrow();
+
     expect((await reviews.publish("r1").orThrow()).status).toBe("published");
     expect(
       (await reviews.reject({ reviewId: "r1", reason: "Off topic" }).orThrow())
         .rejectionReason,
     ).toBe("Off topic");
+
     await reviews.reply({ reviewId: "r1", reply: null }).orThrow();
+
     expect(await reviews.remove("r1").orThrow()).toBe(false);
     expect(fake.calls).toEqual([
       [
@@ -327,6 +332,7 @@ describe("reviews client", () => {
     });
 
     const result = await createReviews({ transport: fake }).publish("r1");
+
     expect(result.ok).toBe(false);
   });
 });

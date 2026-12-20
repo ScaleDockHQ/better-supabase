@@ -47,6 +47,7 @@ describe("createSecurityEventsBridge", () => {
         data: { adminId: "a", targetUserId: "u2", organizationId: null },
       })
       .orThrow();
+
     expect(
       await value.handle({ type: "task.created", data: {} }).orThrow(),
     ).toBeUndefined();

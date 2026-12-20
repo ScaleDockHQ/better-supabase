@@ -84,11 +84,13 @@ describe("messaging hooks", () => {
     );
 
     await flush();
+
     expect(view.result.messages).toEqual([]);
     expect(topic.open()).toEqual(["chat:c1"]);
     expect(rpc.calls.map((call) => call.fn)).not.toContain(
       "mark_conversation_read",
     );
+
     view.unmount();
   });
 
@@ -104,7 +106,9 @@ describe("messaging hooks", () => {
     );
 
     await flush();
+
     expect(outside.result.messages).toBeUndefined();
+
     outside.unmount();
 
     const unset = renderHook(
@@ -114,8 +118,11 @@ describe("messaging hooks", () => {
     );
 
     await flush();
+
     expect(unset.result.messages).toBeUndefined();
+
     unset.unmount();
+
     expect(rpc.calls).toEqual([]);
   });
 
@@ -131,8 +138,10 @@ describe("messaging hooks", () => {
     );
 
     await flush();
+
     expect(channels.result.conversations).toEqual([]);
     expect(rpc.calls).toHaveLength(1);
+
     channels.unmount();
 
     const outside = renderHook(
@@ -142,8 +151,10 @@ describe("messaging hooks", () => {
     );
 
     await flush();
+
     expect(outside.result.conversations).toBeUndefined();
     expect(rpc.calls).toHaveLength(1);
+
     outside.unmount();
   });
 });

@@ -171,6 +171,7 @@ describe("compact size", () => {
       }
     `);
     expect(compactBytes).toBeLessThan(fullBytes / 5);
+
     const sorted = (keys: readonly string[]) => keys.toSorted();
 
     const expanded = expandCurrentUserPermissions(

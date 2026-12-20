@@ -45,6 +45,7 @@ describe.skipIf(!live)("asset custody and holds in Postgres", () => {
       );
 
       expect(custody.id).toEqual(expect.any(String));
+
       await s.value(
         "better_supabase.set_asset_custody($1, 'customer', 'guest-2', 'checkout')",
         [asset.id],

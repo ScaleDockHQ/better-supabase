@@ -144,13 +144,17 @@ describe("block hooks", () => {
       undefined as never,
       new AbortController().signal,
     );
+
     expect(rebalance).toHaveBeenCalledOnce();
+
     const purge = vi.fn();
     await createRateLimit({
       transport,
       hooks: { purge: { after: purge } },
     }).purgeJob()({}, undefined as never, new AbortController().signal);
+
     expect(purge).toHaveBeenCalledOnce();
+
     const markSent = vi.fn();
     await createReminders({
       transport,
@@ -165,6 +169,7 @@ describe("block hooks", () => {
       undefined as never,
       new AbortController().signal,
     );
+
     expect(markSent).toHaveBeenCalledOnce();
   });
 });
@@ -195,9 +200,11 @@ describe("block fields", () => {
     });
 
     const [principal] = await principals.list("o").orThrow();
+
     expectTypeOf(principal?.fields.region).toEqualTypeOf<
       "eu" | "us" | undefined
     >();
+
     expect(principal?.fields).toEqual({ region: "eu" });
 
     const bad = await principals.create({
@@ -297,6 +304,7 @@ describe("block fields", () => {
         .orThrow(),
     ).toEqual({ id: "r1", fields: { region: "eu" } });
     expect(call.mock.calls[0]?.[2]).toMatchObject({ fields: { region: "eu" } });
+
     const views = createSavedViews({ transport, fields: region });
 
     const saved = await views
@@ -363,6 +371,7 @@ describe("block fields", () => {
 
     expect(promotion).toEqual({ id: "p1", fields: { region: "eu" } });
     expect(call.mock.calls[0]?.[2]).toMatchObject({ fields: { region: "eu" } });
+
     const pipelines = createPipelines({ transport, fields: region });
 
     const [pipeline] = await pipelines
@@ -370,8 +379,10 @@ describe("block fields", () => {
       .orThrow();
 
     expect(pipeline?.fields.region).toBe("us");
+
     const parties = createContacts({ transport, fields: region });
     const page = await parties.companyPage({ organizationId: "o" }).orThrow();
+
     expect(page.items[0]?.fields.region).toBe("eu");
 
     const bad = await parties.saveCompany({
@@ -419,11 +430,15 @@ describe("block fields", () => {
         },
       })
       .orThrow();
+
     expect(call.mock.calls[0]?.[2]).toMatchObject({
       notification: { fields: { region: "us" } },
     });
+
     const [item] = await notifications.list().orThrow();
+
     expectTypeOf(item?.fields.region).toEqualTypeOf<"eu" | "us" | undefined>();
+
     expect(item?.fields).toEqual({ region: "us" });
   });
 
@@ -473,7 +488,9 @@ describe("block fields", () => {
     expect(call.mock.calls[0]?.[2]).toMatchObject({ fields: { region: "eu" } });
     expect(sent.invitation.fields).toEqual({ region: "eu" });
     expect(sent.invitation.extra).toEqual({});
+
     const [mine] = await organizations.myInvitations().orThrow();
+
     expect(mine?.fields.region).toBe("eu");
   });
 });

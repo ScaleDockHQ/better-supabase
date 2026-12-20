@@ -33,6 +33,7 @@ const decoded = (writes: readonly CookieWrite[]): unknown =>
 describe("session encoding", () => {
   it("keeps the user object by default", () => {
     const writes = writeSession([], NAME, session());
+
     expect(decoded(writes)).toMatchObject({ user: USER });
     expect(writeSession([], NAME, session(), {}, {})).toEqual(writes);
     expect(
@@ -50,6 +51,7 @@ describe("session encoding", () => {
     );
 
     const stored = decoded(writes);
+
     expect(stored).not.toHaveProperty("user");
     expect(stored).toMatchObject({
       access_token: "access",
@@ -64,6 +66,7 @@ describe("session encoding", () => {
     });
 
     const before = applyCookieWrites([], writeSession([], NAME, big));
+
     expect(before.length).toBeGreaterThan(1);
 
     const writes = writeSession(
@@ -77,7 +80,9 @@ describe("session encoding", () => {
     expect(writes.filter((write) => write.options.maxAge === 0)).not.toEqual(
       [],
     );
+
     const after = applyCookieWrites(before, writes);
+
     expect(after.map((cookie) => cookie.name)).toEqual([NAME]);
   });
 
@@ -99,6 +104,7 @@ describe("session encoding", () => {
     });
 
     const { data } = await client.auth.getSession();
+
     expect(data.session?.access_token).toBe("access");
     expect(data.session?.refresh_token).toBe("refresh");
   });

@@ -4,10 +4,9 @@ import { parseSync, rawTransferSupported } from "oxc-parser";
 
 import { CliError } from "../core/errors.ts";
 
-const OPTIONS: ParserOptions & { readonly experimentalRawTransfer?: true } =
-  rawTransferSupported()
-    ? { sourceType: "module", experimentalRawTransfer: true }
-    : { sourceType: "module" };
+const OPTIONS: ParserOptions = rawTransferSupported()
+  ? { sourceType: "module", rawTransfer: true }
+  : { sourceType: "module" };
 
 /** One parsed TypeScript module: the tree, its comments and the text. */
 export interface ParsedModule {

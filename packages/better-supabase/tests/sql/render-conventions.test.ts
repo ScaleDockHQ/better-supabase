@@ -101,6 +101,7 @@ describe.each(CONVENTIONS)("SQL module output with $name", (convention) => {
     const variant = render(module, convention.layout);
 
     expect(variant).not.toContain("-- ==== throws");
+
     convention.check(variant, render(module, {}), module);
   });
 });

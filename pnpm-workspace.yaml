@@ -9,21 +9,21 @@ packages:
 catalog:
   # The AI SDK set shares one @ai-sdk/provider-utils, so ai, mcp, react,
   # sandbox-vercel and workflow move together.
-  "@ai-sdk/anthropic": 4.0.123
-  "@ai-sdk/harness": 2.0.2
-  "@ai-sdk/mcp": 2.0.117
-  "@ai-sdk/react": 4.0.206
-  "@ai-sdk/sandbox-vercel": 1.0.214
-  "@ai-sdk/workflow": 2.0.132
+  "@ai-sdk/anthropic": 4.0.125
+  "@ai-sdk/harness": 2.0.8
+  "@ai-sdk/mcp": 2.0.119
+  "@ai-sdk/react": 4.0.211
+  "@ai-sdk/sandbox-vercel": 1.0.220
+  "@ai-sdk/workflow": 2.0.137
   # Released 2026-10-15, past minimumReleaseAge; the example runs axe over its declared pages.
   "@axe-core/playwright": 4.14.1
   # The library's unit tests compile the hooks with the React Compiler; 7.x is
   # what babel-plugin-react-compiler 1.0 and Next.js already install.
   "@babel/core": 7.29.13
-  "@base-ui/react": 1.9.0
+  "@base-ui/react": 1.10.0
   "@changesets/assemble-release-plan": 7.1.0
   "@changesets/changelog-github": 2.0.1
-  "@changesets/cli": 3.1.0
+  "@changesets/cli": 3.2.0
   "@changesets/config": 4.1.0
   "@changesets/pre": 3.0.1
   "@changesets/read": 1.1.0
@@ -34,15 +34,15 @@ catalog:
   "@dnd-kit/core": 6.3.1
   "@dnd-kit/sortable": 10.0.0
   "@dnd-kit/utilities": 3.2.2
-  "@effect/platform-node": 4.1.7
-  "@expo/log-box": 58.0.15
-  "@expo/metro-runtime": 58.0.18
+  "@effect/platform-node": 4.2.1
+  "@expo/log-box": 58.0.16
+  "@expo/metro-runtime": 58.0.19
   "@manypkg/get-packages": 3.1.0
   "@json-render/core": 0.24.0
   "@json-render/react": 0.24.0
-  "@modelcontextprotocol/client": 2.5.0
-  "@modelcontextprotocol/server": 2.5.0
-  "@nestjs/common": 12.6.3
+  "@modelcontextprotocol/client": 2.6.0
+  "@modelcontextprotocol/server": 2.6.0
+  "@nestjs/common": 12.7.3
   # The version next depends on, so the config shares Next's loaded env state.
   "@next/env": 16.5.3
   "@next/playwright": 16.5.3
@@ -52,14 +52,14 @@ catalog:
   "@orpc/contract": 2.0.0-beta.54
   "@orpc/openapi": 2.0.0-beta.54
   "@orpc/server": 2.0.0-beta.54
-  "@playwright/test": 1.65.2
-  "@powersync/common": 2.5.0
-  "@powersync/react-native": 2.4.1
-  "@react-native-async-storage/async-storage": 3.1.1
-  "@react-native-community/netinfo": 12.0.1
+  "@playwright/test": 1.66.1
+  "@powersync/common": 2.5.1
+  "@powersync/react-native": 2.4.4
+  "@react-native-async-storage/async-storage": 3.2.1
+  "@react-native-community/netinfo": 12.1.2
   "@react-native/metro-config": 0.88.1
   "@shopify/flash-list": 2.3.3
-  "@solidjs/start": 2.2.4
+  "@solidjs/start": 2.2.5
   "@streamdown/code": 2.0.1
   "@supabase-labs/middleware-openfeature": 0.2.0
   "@supabase/config": 2.0.0
@@ -70,39 +70,39 @@ catalog:
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
   "@supabase/supabase-js": 2.120.1
-  "@sveltejs/kit": 3.5.0
+  "@sveltejs/kit": 3.5.3
   "@t3-oss/env-core": 0.13.11
   "@t3-oss/env-nextjs": 0.13.11
   "@tailwindcss/postcss": 4.3.5
-  "@tanstack/query-async-storage-persister": 5.108.4
-  "@tanstack/query-core": 5.108.4
-  "@tanstack/react-query": 5.108.4
-  "@tanstack/react-query-persist-client": 5.108.4
-  "@tanstack/react-start": 1.170.0
+  "@tanstack/query-async-storage-persister": 5.108.9
+  "@tanstack/query-core": 5.108.9
+  "@tanstack/react-query": 5.108.9
+  "@tanstack/react-query-persist-client": 5.108.9
+  "@tanstack/react-start": 1.170.1
   "@tanstack/react-table": 9.3.1
-  "@tanstack/react-virtual": 3.14.32
+  "@tanstack/react-virtual": 3.15.4
   "@types/babel__core": 7.20.5
   "@types/express": 5.0.6
-  "@types/koa": 3.0.3
+  "@types/koa": 3.0.6
   "@types/mdx": 2.0.14
-  "@types/node": 26.6.11
+  "@types/node": 26.6.12
   "@types/pg": 8.23.1
-  "@types/react": 19.3.3
+  "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
   "@valibot/to-json-schema": 1.8.1
   "@vercel/analytics": 2.0.1
   "@vercel/blob": 2.9.0
-  "@vercel/connect": 3.0.3
+  "@vercel/connect": 3.0.5
   "@vercel/detect-agent": 2.0.0
   "@vercel/firewall": 2.0.2
   # @workflow/core depends on ^3.11.1.
-  "@vercel/functions": 4.0.3
-  "@vercel/kms": 1.0.3
+  "@vercel/functions": 4.0.5
+  "@vercel/kms": 1.0.5
   "@vercel/passport": 2.0.0
-  "@vercel/queue": 0.12.0
-  "@vercel/sandbox": 5.4.0
+  "@vercel/queue": 0.12.1
+  "@vercel/sandbox": 5.4.1
   "@vercel/schedules": 0.1.0
-  "@vercel/sdk": 1.28.77
+  "@vercel/sdk": 1.28.79
   "@vercel/speed-insights": 2.1.1
   "@vitejs/plugin-react": 6.3.1
   # The World's `if not exists` DDL can't alter existing columns, so a
@@ -115,15 +115,15 @@ catalog:
   "@workflow/world-postgres": 5.8.0
   "@workflow/world-testing": 5.1.17
   "@wrksz/themes": 2.1.2
-  "@xyflow/react": 13.0.3
-  ai: 7.1.10
+  "@xyflow/react": 13.1.0
+  ai: 7.1.15
   ajv: 8.20.0
   ajv-formats: 3.0.1
-  astro: 7.4.14
+  astro: 7.5.2
   babel-plugin-react-compiler: 1.0.0
   "@vitest/coverage-v8": 5.1.2
   better-result: 3.0.1
-  botid: 1.5.15
+  botid: 1.5.16
   # 4.0 is the `latest` dist-tag; it makes jiti optional, so .ts configs load
   # through Node's type stripping (docs/decisions/0003-cli-package.md).
   c12: 4.0.0-rc.4
@@ -143,34 +143,34 @@ catalog:
   # @supabase/config 0.15 and earlier fail to load on effect 4.0.7 and 4.1
   # (Schema.optionalKey with index signatures); 1.x loads, so it moves with
   # @effect/platform-node.
-  effect: 4.2.0
-  elysia: 1.4.32
+  effect: 4.2.1
+  elysia: 1.4.34
   # Bundles its own Workflow core and world, so it moves with the World set
   # (tests/eve/eve.test.ts checks its spec against the World's). It peers on
   # ai ^7.1.4.
   eve: 1.18.0
-  expo: 58.1.1
+  expo: 58.1.4
   expo-constants: 58.0.16
   expo-linking: 58.0.17
-  expo-notifications: 58.1.11
-  expo-router: 58.0.34
-  expo-secure-store: 58.0.3
+  expo-notifications: 58.1.12
+  expo-router: 58.1.1
+  expo-secure-store: 58.0.4
   # Moves with expo-router: 58.x depends on expo-server 58, and a second copy
   # breaks the example's loader types.
-  expo-server: 58.1.1
+  expo-server: 58.1.2
   expo-web-browser: 58.1.0
   express: 5.3.0
   # Property tests in the library (tests/**/*.property.test.ts, ADR 1291).
-  fast-check: 4.11.0
+  fast-check: 5.0.1
   fastest-levenshtein: 1.0.16
-  fastify: 5.12.8
+  fastify: 5.12.10
   flags: 4.7.0
-  fumadocs-core: 16.19.7
-  fumadocs-mdx: 15.6.5
-  fumadocs-typescript: 5.6.4
+  fumadocs-core: 17.0.2
+  fumadocs-mdx: 16.1.6
+  fumadocs-typescript: 6.0.1
   # Base UI build of fumadocs-ui, kept on the fumadocs-core version.
-  fumadocs-ui: npm:@fumadocs/base-ui@16.19.7
-  h3: 2.0.8
+  fumadocs-ui: npm:@fumadocs/base-ui@17.0.2
+  h3: 2.1.2
   # The H3 1 that Nuxt 4 runs (@nuxt/nitro-server depends on h3 ^1.15.11), so
   # tests/frameworks.test-d.ts checks better-supabase/h3/v1 next to h3 2.
   h3-v1: npm:h3@1.15.11
@@ -178,28 +178,28 @@ catalog:
   input-otp: 1.5.0
   jsonc-parser: 3.3.1
   jsonpath-rfc9535: 1.3.0
-  knip: 6.51.1
-  koa: 3.3.0
-  lefthook: 2.2.4
-  lucide-react: 1.87.0
-  magic-string: 1.4.5
+  knip: 6.57.0
+  koa: 3.3.1
+  lefthook: 2.3.3
+  lucide-react: 1.94.0
+  magic-string: 1.5.1
   next: 16.5.3
-  next-intl: 4.16.3
+  next-intl: 4.17.4
   next-themes: 0.4.6
   nuqs: 2.10.3
   nuxt: 4.7.1
-  oxfmt: 0.81.0
+  oxfmt: 0.83.0
   oxc-walker: 1.1.1
   "@shadcn/lint": 0.2.5
   eslint-plugin-turbo: 2.11.17
   oxlint-plugin-react-doctor: 0.9.23
-  oxlint: 1.96.0
+  oxlint: 1.98.0
   oxlint-tsgolint: 7.1.2000
-  react-router: 8.5.3
-  ultracite: 8.3.2
+  react-router: 8.5.5
+  ultracite: 8.4.0
   pg: 8.23.1
   portless: 0.19.0
-  postcss: 8.5.34
+  postcss: 8.5.35
   publint: 0.3.25
   react: 19.3.1
   reflect-metadata: 0.2.2
@@ -208,7 +208,7 @@ catalog:
   rxjs: 7.8.2
   undici: 8.14.1
   unpdf: 2.2.3
-  mammoth: 1.13.0
+  mammoth: 1.13.1
   yjs: 13.6.33
   fast-xml-parser: 5.12.1
   react-dom: 19.3.1
@@ -218,37 +218,37 @@ catalog:
   react-native-safe-area-context: 5.11.1
   react-native-screens: 4.31.0
   react-native-web: 0.21.4
-  rolldown: 1.4.0
+  rolldown: 1.5.1
   server-only: 0.0.1
   shadcn: 4.24.1
-  shiki: 4.6.0
-  simple-icons: 16.39.0
+  shiki: 4.6.1
+  simple-icons: 16.41.0
   smol-toml: 1.9.1
   solid-js: 1.9.19
   sonner: 2.0.8
   # Lints new migrations in database.yml (`pnpm exec squawk`, .squawk.toml).
-  squawk-cli: 2.74.0
+  squawk-cli: 2.75.0
   streamdown: 2.8.3
-  stripe: 23.2.0
+  stripe: 23.4.0
   # debug's optional peer. Pinned to the copy the examples resolve, so
   # better-supabase and the Next.js examples share one next instance.
   supports-color: 11.0.0
   # CI runs this copy (`pnpm exec supabase`). It is also the Supabase CLI floor
   # (docs/decisions/1291).
-  supabase: 3.6.0
-  svelte: 5.60.2
+  supabase: 3.7.0
+  svelte: 5.62.0
   tailwind-merge: 3.7.3
   tailwindcss: 4.3.5
   temporal-polyfill: 1.0.9
-  tinyexec: 1.4.0
-  tsdown: 0.23.8
+  tinyexec: 1.6.0
+  tsdown: 0.23.11
   turbo: 2.11.17
-  tw-animate-css: 1.4.0
+  tw-animate-css: 1.5.0
   typescript: 7.1.2
   valibot: 1.6.0
-  vite: 8.4.1
+  vite: 8.4.4
   vitest: 5.1.2
-  vue: 3.5.47
+  vue: 3.5.48
   # Moves with the World set above: core 5.13 goes with world 5.5.1.
   workflow: 5.13.0
   yaml: 2.9.1
@@ -258,8 +258,8 @@ catalog:
   "@shadcn/react": 0.3.1
   cmdk: 1.1.1
   cn: 0.5.2
-  react-day-picker: 10.0.2
-  react-resizable-panels: 4.27.0
+  react-day-picker: 10.0.3
+  react-resizable-panels: 4.27.5
   recharts: 3.11.3
   # Only the core package's zod generator fixture imports Zod, and `ai` needs it
   # as a peer (docs/decisions/0002). Lint rejects `zod` imports everywhere else.
@@ -288,7 +288,7 @@ catalogs:
     "@supabase/postgrest-js": "^2.120.1"
     "@supabase/server": "^1.10.0"
     "@supabase/ssr": "^0.12.7"
-    oxc-parser: 0.161.0
+    oxc-parser: 0.163.0
   # Ranges the published packages declare as peers, so consumers pick the
   # version. They are deliberately not exact pins. Each floor is the newest
   # release that was older than minimumReleaseAge when it was set, which is the
@@ -414,6 +414,20 @@ blockExoticSubdeps: true
 engineStrict: true
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  # Published 2026-12-19 23:52 UTC; remove after 2026-12-20 23:53 UTC.
+  - ultracite@8.4.0
+  # Published 2026-12-19 13:21 UTC; remove after 2026-12-20 13:22 UTC.
+  - knip@6.57.0
+  - globster@1.0.2
+  # Published 2026-12-19 16:35 UTC; remove after 2026-12-20 16:36 UTC.
+  - fumadocs-mdx@16.1.6
+  # Published 2026-12-19 14:05 UTC; remove after 2026-12-20 14:06 UTC.
+  - svelte@5.62.0
+  # Published 2026-12-19 18:03 UTC; remove after 2026-12-20 18:04 UTC.
+  - elysia@1.4.34
+  # Published 2026-12-19 17:00 UTC; remove after 2026-12-20 17:01 UTC.
+  - tinyexec@1.6.0
 trustPolicy: no-downgrade
 # Releases older than 30 days are trusted as they are; several of the
 # transitive packages predate npm provenance.
@@ -428,11 +442,17 @@ trustPolicyExcludePrune: true
 # after its date; every one still passes minimumReleaseAge.
 trustPolicyExclude:
   # The @vercel/connect pin; the same trusted publisher as 3.0.0; trusted
-  # after 2027-01-15 20:02 UTC.
-  - "@vercel/connect@3.0.3"
-  # The @vercel/functions pin; the same trusted publisher as 4.0.0; trusted
-  # after 2027-01-15 20:00 UTC.
-  - "@vercel/functions@4.0.3"
+  # after 2027-01-17 18:02 UTC.
+  - "@vercel/connect@3.0.5"
+  - "@vercel/functions@4.0.5"
+  # The @vercel/kms pin; the same trusted publisher as 1.0.0; trusted after
+  # 2027-01-17 18:04 UTC.
+  - "@vercel/kms@1.0.5"
+  # Pinned by ai 7.1.15 (@ai-sdk/gateway 4.0.176); trusted after 2027-01-16 23:29 UTC.
+  - "@vercel/oidc@6.0.4"
+  # Pinned by @vercel/functions 4.0.5 and @vercel/connect 3.0.5; trusted after
+  # 2027-01-17 18:02 UTC.
+  - "@vercel/oidc@6.0.5"
   # The @vercel/firewall pin; the same trusted publisher as 2.0.0; trusted
   # after 2027-01-15 19:58 UTC.
   - "@vercel/firewall@2.0.2"
@@ -492,7 +512,7 @@ overrides:
   # next-intl (@eloqnt/extractor) and workflow (@workflow/builders) otherwise
   # load two different @swc/core native binaries into the same next build
   # process, which collides on macOS arm64 and crashes with SIGSEGV.
-  "@swc/core": 1.16.30
+  "@swc/core": 1.16.31
   # One shiki, so fumadocs-ui and the docs transformers share ShikiTransformer.
   shiki: "catalog:"
   # debug's optional peer. Without one copy, workspaces that don't declare it
@@ -559,7 +579,7 @@ peerDependencyRules:
     # (Workflow's Nest peers are optional since workflow 5.5);
     # @supabase/server lists NestJS 10 or 11 as an optional peer it never
     # loads on our paths.
-    "@supabase/server>@nestjs/common": "12.6.3"
+    "@supabase/server>@nestjs/common": "12.7.3"
     # eve 1.3 and later peer optionally on Solid 2 for eve/solid, which
     # better-supabase never loads; its own solid entry targets Solid 1.
     # Remove it once eve ships vercel/eve#6462.
@@ -568,7 +588,9 @@ peerDependencyRules:
     # optionally on 2 or 3 for its Vercel runtime cache driver, which nothing
     # here loads. Without this, every install that changes the lockfile fails.
     # Remove it once unstorage accepts 4.
-    "unstorage>@vercel/functions": "4.0.3"
+    "unstorage>@vercel/functions": "4.0.5"
+    # @supabase/postgrest-typegen 0.11.0 peers on oxfmt <0.82.0.
+    "@supabase/postgrest-typegen>oxfmt": "0.83.0"
     # @supabase/lite depends on jsonv-ts, which peers on TypeScript 5 for its
     # type helpers; the runtime validators liteStack() and gen load use none.
     "jsonv-ts>typescript": "7.1.2"

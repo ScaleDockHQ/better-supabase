@@ -258,6 +258,7 @@ describe("export metadata", () => {
 
     // A key with an omitted column says nothing, and a reference needs both ends.
     const tasks = json("public.tasks.schema.json");
+
     expect(tasks).not.toHaveProperty("x-primaryKey");
     expect(tasks["x-foreignKeys"]).toEqual([
       {

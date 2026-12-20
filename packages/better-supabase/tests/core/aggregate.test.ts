@@ -119,6 +119,7 @@ describe("relation aggregates", () => {
     });
 
     const plan = compileSql(selectOf(selection));
+
     expect(plan.rows?.text).toContain(
       `'_avg_notes', (select json_build_object('id', avg(t1."id")) from "public"."notes" as t1 where t1."customer_id" = t0."id" and t1."organization_id" = t0."organization_id")`,
     );
@@ -167,6 +168,7 @@ describe("db.x.aggregate()", () => {
       .orThrow();
 
     const params = query(last());
+
     expect(params[0]).toBe(
       "select=status,_count:count(),_min_createdAt:created_at.min()",
     );
@@ -192,6 +194,7 @@ describe("db.x.aggregate()", () => {
     }));
 
     const db = betterSupabase.connect(client);
+
     expect(await db.notes.aggregate({ _count: true }).orThrow()).toEqual({
       _count: 4,
     });
@@ -258,6 +261,7 @@ describe("db.x.aggregate()", () => {
     });
 
     const plan = compileSql({ ...selectOf(selection), table });
+
     expect(plan.rows?.text).toBe(
       `select json_build_object('status', t0."status", '_count', count(*), '_max_updatedAt', max(t0."updated_at")) as row from "public"."customers" as t0 group by t0."status"`,
     );
@@ -274,7 +278,9 @@ describe("db.x.aggregate()", () => {
     });
 
     expect(sorted.error?.message).toContain("only sort by groupBy columns");
+
     const empty = await db.customers.aggregate({ groupBy: ["status"] });
+
     expect(empty.error?.message).toContain("needs _count, _sum");
     expect(requests).toHaveLength(0);
   });
@@ -282,6 +288,7 @@ describe("db.x.aggregate()", () => {
   it("runs as a spec", async () => {
     const { client } = capturingClient(() => ({ body: [{ _count: 3 }] }));
     const spec = betterSupabase.spec.notes.aggregate({ _count: true });
+
     expect(spec).toEqual({
       v: 1,
       table: "notes",

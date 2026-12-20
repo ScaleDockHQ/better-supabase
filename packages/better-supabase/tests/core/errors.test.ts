@@ -92,6 +92,7 @@ describe("isDbError and dbErrorOf", () => {
 
   it("exposes the kind and message on DbException", () => {
     const exception = new DbException(error);
+
     expect(exception).toMatchObject({
       name: "DbException",
       message: "Gone",
@@ -760,6 +761,7 @@ describe("mapDbError", () => {
       ],
     ])("maps %s to forbidden", (_name, raw, hint) => {
       const mapped = mapDbError(raw);
+
       expect(mapped).toMatchObject({
         kind: "forbidden",
         status: 403,

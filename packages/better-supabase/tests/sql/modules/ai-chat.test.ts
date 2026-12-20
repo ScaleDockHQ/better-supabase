@@ -47,12 +47,14 @@ describe("ai-chat module", () => {
 
   it("checks part types against the canonical message format", () => {
     const sql = body();
+
     expect(sql).toContain('@.type == "tool-approval"');
     expect(sql).toContain("jsonb_path_exists");
   });
 
   it("stores only the hash of a share token", () => {
     const sql = body();
+
     expect(sql).toContain('"token_hash" text not null unique');
     expect(sql).toContain("encode(sha256(convert_to(v_token, 'UTF8')), 'hex')");
     expect(sql).toContain(
@@ -84,6 +86,7 @@ describe("ai-chat module", () => {
 
   it("keeps durable runs, run steps and harness sessions", () => {
     const sql = body();
+
     expect(sql).toContain('"external_run_id" text');
     expect(sql).toContain('unique ("run_id", "step_key")');
     expect(sql).toContain('primary key ("chat_id", "harness_id")');
@@ -107,6 +110,7 @@ describe("ai-chat module", () => {
 
   it("keeps every sandbox, a harness session's included, in ai_sandboxes", () => {
     const sql = body();
+
     expect(sql).toContain('create table "better_supabase"."ai_sandboxes" (');
     expect(unnamedChecks(sql)).toMatch(/"harness_id" text check/);
     expect(sql).not.toMatch(/ai_harness_sessions" \([^;]*"sandbox_id"/);
@@ -145,6 +149,7 @@ describe("ai-chat module", () => {
 
   it("emits outbox events when the outbox is installed", () => {
     const sql = withModules(["outbox"]);
+
     expect(sql).toContain("emit_event('ai_chat_message.completed'");
     expect(sql).toContain("emit_event('ai_chat.shared'");
     expect(body()).not.toContain("emit_event(");
@@ -152,6 +157,7 @@ describe("ai-chat module", () => {
 
   it("joins private topics per chat and per user", () => {
     const sql = body();
+
     expect(sql).toContain("like 'ai-chat:%'");
     expect(sql).toContain("= 'ai-chats:' || (select auth.uid())::text");
     expect(moduleTopics(["ai-chat"])).toEqual(
@@ -243,13 +249,16 @@ describe("ai-chat tool approvals with the provider's approver templates", () => 
   it("lets the owner decide without isApprover", () => {
     const sql = body();
     const decide = sql.slice(sql.indexOf("decide_ai_tool_approval"));
+
     expect(decide).toContain("= (select auth.uid())");
     expect(decide).not.toContain("can_approve");
   });
 
   it("records token usage on the usage block's meters", () => {
     expect(body()).not.toContain("record_usage");
+
     const sql = withModules(["usage"]);
+
     expect(sql).toContain('"better_supabase"."record_usage"(');
     expect(sql).toContain("'ai.input_tokens'");
     expect(sql).toContain("'ai.output_tokens'");

@@ -51,7 +51,9 @@ describe("the server's audit sink", () => {
   it("records ended sessions and support denials as CloudEvents", async () => {
     const sent: CloudEvent[] = [];
     const { server } = setup({ send: (events) => void sent.push(...events) });
+
     expect((await endSessions(server, USER).orThrow()).ended).toBe(2);
+
     await server.support.start(
       {
         kind: "user",
@@ -64,6 +66,7 @@ describe("the server's audit sink", () => {
       { targetUserId: USER },
     );
     await server.events.settled();
+
     expect(sent.map((event) => event.type)).toEqual([
       "dev.better-supabase.account.sessions_ended",
       "dev.better-supabase.support_session.denied",
@@ -88,7 +91,9 @@ describe("the server's audit sink", () => {
       .mockReturnValue(undefined);
 
     expect((await endSessions(server, USER)).ok).toBe(true);
+
     await server.events.settled();
+
     expect(error).toHaveBeenCalledWith("audit sink failed", expect.anything());
   });
 
@@ -96,6 +101,7 @@ describe("the server's audit sink", () => {
     const betterSupabase = createSupabase(schema);
     const on = vi.spyOn(betterSupabase.events, "on");
     serverAudit(betterSupabase, undefined).account("account.deleted", USER, {});
+
     expect(on).not.toHaveBeenCalled();
   });
 });

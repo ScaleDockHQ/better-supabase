@@ -108,6 +108,7 @@ describe.skipIf(!live)("bookings to activities", () => {
         .orThrow();
 
       await s.as(owner);
+
       expect(await activities.of({ subject: person }).orThrow()).toEqual([]);
 
       await s.as(member);

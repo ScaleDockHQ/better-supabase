@@ -152,7 +152,9 @@ describe("extraColumns on the notifications to settings blocks", () => {
       expect(sql).toMatch(
         /'fields', (\(select )?jsonb_build_object\('app_note', [a-z_]+\."app_note", 'app_rank', [a-z_]+\."app_rank"\)/,
       );
+
       const read = sql.indexOf(entry.read);
+
       expect(read).toBeGreaterThan(-1);
     },
   );

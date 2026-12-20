@@ -146,6 +146,7 @@ describe("watchTopic", () => {
     );
 
     await flush();
+
     expect(realtime.client.channel).toHaveBeenCalledExactlyOnceWith("chat:c1", {
       config: { private: true, broadcast: { self: false } },
     });
@@ -155,12 +156,14 @@ describe("watchTopic", () => {
     expect(second.last()).toBe("subscribed");
 
     realtime.emit("chat:c1", "message.saved", { id: "m1" });
+
     expect(first.watch.onMessage).toHaveBeenCalledWith("message.saved", {
       id: "m1",
     });
     expect(second.watch.onMessage).toHaveBeenCalledWith("message.saved", {
       id: "m1",
     });
+
     leaveFirst();
     leaveSecond();
   });
@@ -188,16 +191,22 @@ describe("watchTopic", () => {
 
     leaveFirst();
     leaveFirst();
+
     expect(first.last()).toBe("closed");
+
     await settle();
+
     expect(realtime.client.removeChannel).not.toHaveBeenCalled();
     expect(second.last()).toBe("subscribed");
+
     realtime.emit("chat:c1", "leaf.changed");
+
     expect(first.watch.onMessage).not.toHaveBeenCalled();
     expect(second.watch.onMessage).toHaveBeenCalledOnce();
 
     leaveSecond();
     await settle();
+
     expect(realtime.client.removeChannel).toHaveBeenCalledOnce();
     expect(second.last()).toBe("closed");
   });
@@ -216,13 +225,18 @@ describe("watchTopic", () => {
     );
 
     await settle();
+
     expect(realtime.client.removeChannel).not.toHaveBeenCalled();
     expect(realtime.subscribe).toHaveBeenCalledOnce();
     expect(mounted.last()).toBe("subscribed");
+
     realtime.emit("chat:c1", "message.saved");
+
     expect(mounted.watch.onMessage).toHaveBeenCalledOnce();
+
     leave();
     await settle();
+
     expect(realtime.client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -235,7 +249,9 @@ describe("watchTopic", () => {
       LINGER_OFF,
     ).leave();
     await settle();
+
     expect(realtime.client.removeChannel).toHaveBeenCalledOnce();
+
     const next = watcher();
 
     const { leave } = watchTopic(
@@ -246,7 +262,9 @@ describe("watchTopic", () => {
     );
 
     await flush();
+
     expect(next.last()).toBe("subscribed");
+
     leave();
   });
 
@@ -273,11 +291,15 @@ describe("watchTopic", () => {
     expect(first.watch.onRejoin).not.toHaveBeenCalled();
 
     realtime.status("chat:c1", "CHANNEL_ERROR");
+
     expect(first.last()).toBe("error");
     expect(late.last()).toBe("error");
+
     realtime.status("chat:c1", "SUBSCRIBED");
+
     expect(first.watch.onRejoin).toHaveBeenCalledOnce();
     expect(late.watch.onRejoin).toHaveBeenCalledOnce();
+
     leaveFirst();
     leaveLate();
   });
@@ -302,6 +324,7 @@ describe("watchTopic", () => {
     );
 
     expect(conflicting.statuses).toEqual(["error"]);
+
     leave();
     await subscription.unsubscribe();
   });
@@ -313,6 +336,7 @@ describe("watchTopic", () => {
     handle.send("typing", { user_id: "u1" });
     handle.leave();
     handle.send("typing", { user_id: "u1" });
+
     expect(realtime.sent).toHaveBeenCalledExactlyOnceWith("chat:c1", {
       type: "broadcast",
       event: "typing",
@@ -327,6 +351,7 @@ describe("watchTopic", () => {
     const handle = watchTopic(realtime.supabase, "chat:c2", watcher().watch);
     handle.send("typing", {});
     handle.leave();
+
     expect(realtime.sent).not.toHaveBeenCalled();
   });
 });

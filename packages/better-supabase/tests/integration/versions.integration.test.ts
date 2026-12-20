@@ -92,10 +92,13 @@ describe.skipIf(!live)("versions", () => {
       expect(wrong.ok).toBe(false);
 
       await s.asRole("anon");
+
       expect(
         await links.resolve({ token: link.token }).orThrow(),
       ).toMatchObject({ subject, versionId: sent.id });
+
       const shared = await versions.getShared(link.token).orThrow();
+
       expect(shared).toMatchObject({ id: sent.id, content: { total: 100 } });
       expect(shared).not.toHaveProperty("createdBy");
       expect(await versions.getShared(plain.token).orThrow()).toBeNull();
@@ -104,6 +107,7 @@ describe.skipIf(!live)("versions", () => {
       await s.as(owner);
       await links.revoke(link.id).orThrow();
       await s.asRole("anon");
+
       expect(await versions.getShared(link.token).orThrow()).toBeNull();
     } finally {
       await s.close();
@@ -138,6 +142,7 @@ describe.skipIf(!live)("versions", () => {
 
       await s.as(member);
       const first = await versions.snapshot({ subject: input }).orThrow();
+
       expect(first).toMatchObject({ number: 1, unchanged: false });
       expect(
         await versions.snapshot({ subject: input }).orThrow(),
@@ -155,7 +160,9 @@ describe.skipIf(!live)("versions", () => {
         .orThrow();
 
       expect(second.number).toBe(2);
+
       const listed = await versions.list({ subject: input }).orThrow();
+
       expect(listed.map((version) => [version.number, version.label])).toEqual([
         [2, "Second"],
         [1, undefined],
@@ -168,6 +175,7 @@ describe.skipIf(!live)("versions", () => {
       ]);
 
       const restored = await versions.restore(first.id).orThrow();
+
       expect(restored).toMatchObject({ number: 3, restoredFrom: 1 });
       expect(
         await s.value<string>(
@@ -186,17 +194,21 @@ describe.skipIf(!live)("versions", () => {
       );
       await s.as(owner);
       const frozen = (await versions.list({ subject: input }).orThrow())[0]!;
+
       expect(frozen).toMatchObject({ number: 4, label: "sent", frozen: true });
       expect(
         await versions.delete(frozen.id).then((r) => !r.ok && r.error.hint),
       ).toBe("VERSION_FROZEN");
 
       await s.as(member);
+
       expect(
         await versions.delete(second.id).then((r) => !r.ok && r.error.hint),
       ).toBe("VERSION_FORBIDDEN");
+
       // Another organization's version answers as if it didn't exist.
       await s.as(stranger);
+
       expect(
         await versions.get(first.id).then((r) => !r.ok && r.error.hint),
       ).toBe("VERSION_NOT_FOUND");
@@ -210,6 +222,7 @@ describe.skipIf(!live)("versions", () => {
       }
 
       const kept = await versions.list({ subject: input }).orThrow();
+
       expect(kept.map((version) => version.number)).toEqual([7, 6, 5, 4, 2]);
 
       await s.service();

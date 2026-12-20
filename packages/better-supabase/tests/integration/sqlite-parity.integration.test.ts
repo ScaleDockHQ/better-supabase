@@ -174,6 +174,7 @@ describe.skipIf(!live)("SQLite and PostgREST return the same results", () => {
 
     const select = ["name"] as const;
     const orderBy = [{ name: "asc" }, { id: "asc" }] as const;
+
     expect(
       names(
         await both((db) =>
@@ -185,6 +186,7 @@ describe.skipIf(!live)("SQLite and PostgREST return the same results", () => {
         ),
       ),
     ).toEqual(["Acme", "acme labs"]);
+
     await both((db) =>
       db.customers.list({
         where: { ...scoped, name: { startsWith: "Crate_" } },
@@ -199,6 +201,7 @@ describe.skipIf(!live)("SQLite and PostgREST return the same results", () => {
         orderBy,
       }),
     );
+
     expect(
       names(
         await both((db) =>
@@ -210,6 +213,7 @@ describe.skipIf(!live)("SQLite and PostgREST return the same results", () => {
         ),
       ),
     ).toEqual(["Acme"]);
+
     await both((db) =>
       db.customers.list({
         where: { ...scoped, name: { ieq: "crate_" } },

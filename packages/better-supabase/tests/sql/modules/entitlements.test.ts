@@ -31,6 +31,7 @@ const PLANS: EntitlementPlansSource = {
 describe("entitlements sources", () => {
   it("reads a plan catalog without a Stripe customer", () => {
     const sql = entitlements(PLANS);
+
     expect(sql).toContain('from "public"."subscriptions" s');
     expect(sql).toContain(
       `join "public"."plan_features" f on f."plan_key"::text = s."plan_key"::text`,
@@ -46,6 +47,7 @@ describe("entitlements sources", () => {
 
   it("leaves tenant_entitlements to the app in custom mode", () => {
     const sql = entitlements("custom");
+
     expect(sql).not.toContain(
       "create or replace function better_supabase.tenant_entitlements",
     );
@@ -199,6 +201,7 @@ describe("entitlements sources", () => {
     }
 
     const custom = entitlements("custom");
+
     expect(custom).not.toContain(
       "create or replace function better_supabase.tenant_entitlement_value",
     );

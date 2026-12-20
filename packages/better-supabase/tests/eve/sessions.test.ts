@@ -15,6 +15,7 @@ describe("persistSessions", () => {
       { type: "content.completed", data: {} },
       ctx,
     );
+
     expect(store.wakes).toEqual(["sess_1", "sess_1"]);
   });
 
@@ -33,6 +34,7 @@ describe("persistSessions", () => {
     });
 
     await hooks["session.ended"]({ type: "session.ended", data: {} }, ctx);
+
     expect(delays).toEqual([7]);
   });
 

@@ -149,7 +149,9 @@ describe("organizations module", () => {
     expect(lifecycle).toContain(
       'perform "better_supabase"."request_organization_deletion"(organization);',
     );
+
     const none = body({ organizations: { options: { deleteMode: "none" } } });
+
     expect(none).not.toContain(
       'create or replace function "better_supabase"."delete_organization"',
     );
@@ -163,6 +165,7 @@ describe("organizations module", () => {
 
   it("transfers ownership in one update and refuses a disabled new owner", () => {
     const sql = body({});
+
     expect(sql).toContain(
       "if better_supabase.user_disabled(new_owner) then\n    raise exception 'The new owner is disabled'",
     );
@@ -173,6 +176,7 @@ describe("organizations module", () => {
 
   it("checks the own-role rule and both roles' ceilings in update_member_role", () => {
     const sql = body({});
+
     expect(sql).toContain(
       "if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and coalesce(member = auth.uid(), false) then",
     );
@@ -183,6 +187,7 @@ describe("organizations module", () => {
 
   it("owns its table and makes the creator the owner", () => {
     const sql = body({});
+
     expect(sql).toContain('create table "better_supabase"."organizations" (');
     expect(sql).toContain(
       'insert into "better_supabase"."memberships" ("organization_id", "user_id", "role")\n  values (organization, owner, \'owner\');',
@@ -317,6 +322,7 @@ describe("organizations module", () => {
 
   it("calls before_organization_update and after_organization_update", () => {
     const sql = body({});
+
     expect(sql).toContain(
       `to_regprocedure('"public"."before_organization_update"(uuid, jsonb)')`,
     );
@@ -394,6 +400,7 @@ describe("organizations module", () => {
 
   it("installs after tenant and access", () => {
     const names = resolveBlocks(["organizations"]).map((m) => m.name);
+
     expect(names).toEqual([
       "updated-at",
       "memberships",
@@ -425,6 +432,7 @@ describe("roles through a lookup table", () => {
 
   it("stores role ids and checks and assigns by role name", () => {
     const sql = body(THROUGH, THROUGH_TABLES);
+
     expect(sql).toContain(
       `can_assign(target_tenant, (select r."key"::text from "public"."team_roles" r where r."id"::text = (target_role)::text))`,
     );

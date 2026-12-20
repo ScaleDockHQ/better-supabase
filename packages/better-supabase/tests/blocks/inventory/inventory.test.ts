@@ -102,6 +102,7 @@ describe("inventory block", () => {
     );
 
     const inventory = createInventory({ transport });
+
     expect(
       await inventory
         .saveLocation({
@@ -147,6 +148,7 @@ describe("inventory block", () => {
 
   it("reads a count that wrote no movement", async () => {
     const { transport } = recorder({ movementId: null, delta: 0, onHand: 5 });
+
     expect(
       await createInventory({ transport })
         .countStock({ variantId: "v1", locationId: "l1", counted: 5 })
@@ -194,11 +196,13 @@ describe("inventory block", () => {
     });
 
     expect(await inventory.expireReservations().orThrow()).toBe(4);
+
     await inventory.job(
       { maxRows: 50 },
       Object.create(null),
       new AbortController().signal,
     );
+
     expect(service.calls).toEqual([
       { fn: "expire_reservations", args: { max_rows: null } },
       { fn: "expire_reservations", args: { max_rows: 50 } },
@@ -222,6 +226,7 @@ describe("inventory block", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({
       supplier_type: "company",
       supplier_id: "acme",
@@ -282,6 +287,7 @@ describe("inventory block", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]?.args).toEqual(
       expect.objectContaining({
         lines: [
@@ -357,6 +363,7 @@ describe("inventory block", () => {
         },
       })
       .orThrow();
+
     expect(calls[1]?.args).not.toHaveProperty("number");
 
     expect(
@@ -442,6 +449,7 @@ describe("inventory block", () => {
     );
 
     const inventory = createInventory({ transport });
+
     expect(
       await inventory
         .receivePurchaseOrder({
@@ -488,6 +496,7 @@ describe("inventory block", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({ note: "checked" });
     expect(seen).toEqual(["createTransfer true"]);
   });
@@ -580,6 +589,7 @@ describe("inventory block", () => {
     for (const [fn, result, run] of cases) {
       const { calls, transport } = recorder(result);
       await run(createInventory({ transport }));
+
       expect(calls.map((call) => call.fn)).toEqual([fn]);
     }
   });
@@ -591,6 +601,7 @@ describe("inventory block", () => {
       Object.create(null),
       new AbortController().signal,
     );
+
     expect(calls).toEqual([
       { fn: "expire_reservations", args: { max_rows: null } },
     ]);

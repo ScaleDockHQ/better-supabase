@@ -114,9 +114,11 @@ describe("search block", () => {
   it("searches as the caller and maps the hits", async () => {
     const { calls, transport } = recorder({ search: [hit] });
     const search = createSearch({ transport });
+
     expect(await search.search({ q: "revenue" }).orThrow()).toEqual([
       { ...hit, score: 0.5 },
     ]);
+
     await search
       .search({
         q: "revenue",
@@ -129,6 +131,7 @@ describe("search block", () => {
       })
       .orThrow();
     await search.search({ q: "revenue", query: { embedding: null } }).orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       { q: "revenue", types: null, tenant: null, max_results: 20 },
       {
@@ -165,18 +168,23 @@ describe("search block", () => {
 
     const search = createSearch({ transport });
     const [recent] = await search.recents().orThrow();
+
     expect(recent?.openedAt?.toString()).toBe("2026-10-01T10:00:00Z");
     expect(recent?.starredAt).toBeUndefined();
+
     await search.favorites({ limit: 3, types: ["note"] }).orThrow();
+
     expect(
       await search.touch({ subjectType: "note", subjectId: "n1" }).orThrow(),
     ).toBe(true);
     expect(
       await search.star({ subjectType: "note", subjectId: "n1" }).orThrow(),
     ).toBe(true);
+
     await search
       .star({ subjectType: "note", subjectId: "n1", starred: false })
       .orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       { max_results: 10, types: null },
       { max_results: 3, types: ["note"] },
@@ -207,7 +215,9 @@ describe("search block", () => {
       await search.remove({ subjectType: "note", subjectId: "n1" }).orThrow(),
     ).toBe(false);
     expect(await search.reindex().orThrow()).toBe(4);
+
     await search.reindex("note").orThrow();
+
     expect(member.calls).toEqual([]);
     expect(service.calls.map((call) => [call.fn, call.args])).toEqual([
       ["search_refresh", { subject_type: "note", subject_id: "n1" }],
@@ -314,6 +324,7 @@ describe("search block", () => {
     });
 
     await search.touch({ subjectType: "note", subjectId: "n1" }).orThrow();
+
     expect(seen).toEqual(["before note/n1"]);
   });
 });
@@ -367,6 +378,7 @@ describe("searchSink", () => {
       event("dev.better-supabase.subject.trashed", { subjectType: "note" }),
       event("dev.better-supabase.subject.trashed", "n1"),
     ]);
+
     expect(target.calls).toEqual([
       "remove note/n1",
       "refresh note/n1",
@@ -386,6 +398,7 @@ describe("searchSink", () => {
     await sink.send([
       event("com.acme.doc.archived", { subjectType: "doc", subjectId: "d1" }),
     ]);
+
     expect(target.calls).toEqual(["remove doc/d1"]);
   });
 
@@ -401,6 +414,7 @@ describe("searchSink", () => {
     target.fail({ hint: "SEARCH_SUBJECT_UNKNOWN", message: "unknown" });
     await sink.send([trashed]);
     target.fail({ message: "boom" });
+
     await expect(sink.send([trashed])).rejects.toThrow(
       "searchSink: remove note/n1 failed: boom",
     );

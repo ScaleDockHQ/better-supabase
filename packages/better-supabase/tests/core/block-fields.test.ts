@@ -16,6 +16,7 @@ const Fields = v.object({
 describe("blockFields", () => {
   it("passes reads and writes through without a schema", async () => {
     const fields = blockFields(undefined, "fields");
+
     expect(await fields.read({ a: 1 })).toMatchObject({
       ok: true,
       data: { a: 1 },
@@ -28,6 +29,7 @@ describe("blockFields", () => {
 
   it("parses reads over the row and keeps the other columns", async () => {
     const fields = blockFields(Fields, "organization fields");
+
     expect(
       await fields.read({ id: "1", plan: "pro", seats: "3" }),
     ).toMatchObject({ ok: true, data: { id: "1", plan: "pro", seats: 3 } });
@@ -35,6 +37,7 @@ describe("blockFields", () => {
 
   it("returns a validation error for a row the schema rejects", async () => {
     const fields = blockFields(Fields, "organization fields");
+
     expect(await fields.read({ plan: "gold", seats: 1 })).toMatchObject({
       ok: false,
       error: {
@@ -47,6 +50,7 @@ describe("blockFields", () => {
 
   it("allows partial writes and parses the fields they set", async () => {
     const fields = blockFields(Fields, "fields");
+
     expect(await fields.write({ seats: "4" })).toMatchObject({
       ok: true,
       data: { seats: "4" },
@@ -59,6 +63,7 @@ describe("blockFields", () => {
 
   it("rejects a write that sets a bad value", async () => {
     const fields = blockFields(Fields, "fields");
+
     expect(await fields.write({ plan: "gold" })).toMatchObject({
       ok: false,
       error: { kind: "validation", issues: [{ path: ["plan"] }] },
@@ -82,6 +87,7 @@ describe("blockFields", () => {
 
   it("parses the fields of rows the block read", async () => {
     const fields = blockFields(Fields, "fields");
+
     expect(
       await fields.row({ id: "o1", fields: { plan: "pro", seats: "2" } }),
     ).toMatchObject({
@@ -98,6 +104,7 @@ describe("blockFields", () => {
 
   it("validates write fields and leaves out an empty set", async () => {
     const fields = blockFields(Fields, "fields");
+
     expect(await fields.args(undefined)).toMatchObject({
       ok: true,
       data: undefined,

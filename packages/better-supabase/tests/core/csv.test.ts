@@ -35,6 +35,7 @@ describe("parseCsv", () => {
   it("round-trips rows that toCsv writes", () => {
     const csv = toCsv([{ name: "Ada", note: 'say "hi"' }]);
     const [header, row] = parseCsv(csv);
+
     expect(header).toEqual(["name", "note"]);
     expect(row).toEqual(["Ada", 'say "hi"']);
   });

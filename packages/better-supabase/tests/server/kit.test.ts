@@ -44,6 +44,7 @@ describe("formDataObject", () => {
     form.append("title", "Hello");
     form.append("tag", "a");
     form.append("tag", "b");
+
     expect(formDataObject(form)).toEqual({ title: "Hello", tag: ["a", "b"] });
   });
 });
@@ -75,6 +76,7 @@ describe("requireCaller", () => {
   it("returns the session and tenant, or the refusal", async () => {
     const user = await authAs({ role: "member" });
     const caller = await requireCaller(user, {}, "acme");
+
     expect(caller).toMatchObject({ tenant: "acme" });
 
     expect(await requireCaller(await authAs(), {}, undefined)).toMatchObject({
@@ -90,13 +92,16 @@ describe("requireCaller", () => {
 
   it("admits only the listed roles, at roleClaim when given", async () => {
     const member = await authAs({ role: "member" });
+
     expect(
       await requireCaller(member, { roles: ["admin"] }, undefined),
     ).toMatchObject({ kind: "forbidden", code: "MISSING_ROLE" });
     expect(
       await requireCaller(member, { roles: ["admin", "member"] }, undefined),
     ).toMatchObject({ tenant: undefined });
+
     const support = await authAs({ roles: ["support"] });
+
     expect(
       await requireCaller(
         support,
@@ -173,6 +178,7 @@ describe("runAction", () => {
 
   it("lets other throws through, so framework redirects keep working", async () => {
     const user = await authAs({ role: "member" });
+
     await expect(
       runAction(user, {}, {}, undefined, () => {
         throw new Error("redirect");
@@ -330,6 +336,7 @@ describe("permission", () => {
     ]);
 
     authorizer.clear();
+
     expect(authorizer.checks).toEqual([]);
   });
 

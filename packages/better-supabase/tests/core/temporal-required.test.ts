@@ -16,6 +16,7 @@ describe("temporal", () => {
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
+
     expect(() => temporal()).toThrow(DbException);
     expect(temporalMissing()).toMatchObject({
       kind: "unexpected",

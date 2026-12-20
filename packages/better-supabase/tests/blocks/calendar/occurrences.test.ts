@@ -80,6 +80,7 @@ describe("expandOccurrences", () => {
 
   it("keeps the series' wall-clock length and key for each occurrence", () => {
     const second = found[1];
+
     expect(second?.end.toString()).toBe("2026-03-30T07:15:00Z");
     expect(second?.key).toBe("s1::2026-03-30T07:00:00Z");
     expect(second?.series?.id).toBe("s1");
@@ -132,6 +133,7 @@ describe("expandOccurrences", () => {
 
   it("leaves out cancelled events unless asked", () => {
     const cancelled = { ...lunch, status: "cancelled" } as const;
+
     expect(expandOccurrences([cancelled], range)).toEqual([]);
     expect(
       expandOccurrences([cancelled], range, { includeCancelled: true }),
@@ -154,8 +156,11 @@ describe("splitRule", () => {
   it("carries the occurrences left of a COUNT over to the second series", () => {
     const rrule = "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=6";
     const split = splitRule(rrule, dtstart, at("2026-04-01T07:00:00Z"));
+
     expect(split.after).toBe("FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3");
+
     const first = expandRule({ dtstart, rrule: split.before });
+
     expect(first).toHaveLength(3);
   });
 

@@ -13,8 +13,11 @@ describe("keyValue", () => {
     });
 
     await store.set("a", "1");
+
     expect(await store.get("a")).toBe("1");
+
     await store.remove("a");
+
     expect(await store.get("a")).toBeNull();
   });
 
@@ -35,8 +38,11 @@ describe("keyValue", () => {
       });
 
       await store.set("a", "1");
+
       expect(await store.get("a")).toBe("1");
+
       await store.remove("a");
+
       expect(await store.get("a")).toBeNull();
     }
   });

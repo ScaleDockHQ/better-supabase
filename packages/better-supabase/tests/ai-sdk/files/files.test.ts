@@ -114,6 +114,7 @@ describe("aiFileDownload", () => {
   it("throws for a file the caller can't read", async () => {
     const { files } = filesWith(() => null);
     const download = aiFileDownload(files);
+
     await expect(
       download([
         {
@@ -143,6 +144,7 @@ describe("aiFileDownload", () => {
   it("refuses other URLs without a fallback", async () => {
     const { files } = filesWith(() => null);
     const download = aiFileDownload(files, { fallback: false });
+
     await expect(
       download([
         { url: new URL("https://cdn/y"), isUrlSupportedByModel: false },
@@ -191,6 +193,7 @@ describe("providerFile", () => {
 
     const upload = vi.fn();
     const reference = await providerFile(files, "f1", "openai", upload);
+
     expect(reference.ok && reference.data).toBe("file-1");
     expect(upload).not.toHaveBeenCalled();
   });

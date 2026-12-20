@@ -188,6 +188,7 @@ describe("quotes block", () => {
     });
 
     const quotes = createQuotes({ transport: t });
+
     expect((await quotes.send({ quoteId: "q1" }).orThrow()).token).toBe("tok");
     expect(
       (
@@ -200,9 +201,11 @@ describe("quotes block", () => {
           .orThrow()
       ).status,
     ).toBe("accepted");
+
     await quotes.revise({ quoteId: "q1" }).orThrow();
     await quotes.fromDeal("d1").orThrow();
     await quotes.update({ quoteId: "q1", input: { note: null } }).orThrow();
+
     expect(
       (await quotes.setLines({ quoteId: "q1", lines: [] }).orThrow()).total,
     ).toEqual(eur(1n));
@@ -268,6 +271,7 @@ describe("quotes block", () => {
     });
 
     const quotes = createQuotes({ transport: t });
+
     expect(await quotes.view("tok").orThrow()).toMatchObject({
       status: "viewed",
       totals: { listTotal: eur(10n), total: eur(12n) },
@@ -366,9 +370,12 @@ describe("quotes block, defaults", () => {
       by: null,
       selected: null,
     });
+
     const page = await quotes.view("tok").orThrow();
+
     expect(page).toMatchObject({ revision: 1, terms: "Net 30" });
     expect(page.validUntil?.toString()).toBe("2026-11-14");
+
     await quotes
       .respond({
         token: "tok",
@@ -376,6 +383,7 @@ describe("quotes block, defaults", () => {
         answer: { name: "Els", note: "Fewer seats" },
       })
       .orThrow();
+
     expect(t.calls[2]?.[1]).toMatchObject({ note: "Fewer seats" });
   });
 });
@@ -413,7 +421,9 @@ describe("quote fields", () => {
     expect(t.calls[0]?.[1]).toMatchObject({
       attrs: { title: "Rollout", fields: { region: "us" } },
     });
+
     expectTypeOf(quote.fields.region).toEqualTypeOf<"eu" | "us">();
+
     expect(quote.fields).toEqual({ region: "us" });
 
     const updated = await quotes
@@ -562,6 +572,7 @@ describe("quote documents", () => {
         options: { selected: [2] },
       })
       .orThrow();
+
     expect(t.calls[0]?.[1]).toMatchObject({ selected: [2] });
     expect(
       await quotes
@@ -575,6 +586,7 @@ describe("quote documents", () => {
     expect(t.calls[1]?.[1]).toMatchObject({ selected: [2, 3] });
 
     const versions = await quotes.versions("q1").orThrow();
+
     expect(versions).toMatchObject([
       { revision: 1, total: eur(22_000n), publishedBy: "u1" },
       { revision: 2, total: eur(1n) },
@@ -626,6 +638,7 @@ describe("quote documents", () => {
 
     const quotes = createQuotes({ transport: t });
     const page = await quotes.portalView({ quoteId: "q1" }).orThrow();
+
     expect(page).toMatchObject({
       pricing: { pricesIncludeTax: true, discountBps: 500 },
       totals: {
@@ -648,6 +661,7 @@ describe("quote documents", () => {
         answer: { name: "Els", note: "Yes", selected: [1] },
       })
       .orThrow();
+
     expect(t.calls[1]?.[1]).toEqual({
       quote: "q1",
       decision: "rejected",

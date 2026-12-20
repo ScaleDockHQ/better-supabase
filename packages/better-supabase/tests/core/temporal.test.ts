@@ -30,6 +30,7 @@ describe("temporal", () => {
 
   it("names the polyfill when Temporal is missing", () => {
     withoutTemporal();
+
     expect(optionalTemporal()).toBeUndefined();
     expect(() => nowInstant()).toThrow(TypeError);
     expect(() => nowInstant()).toThrow(TEMPORAL_POLYFILL);
@@ -41,6 +42,7 @@ describe("temporal", () => {
     onTestFinished(() => {
       provideTemporal(undefined);
     });
+
     expect(optionalTemporal()).toBe(Polyfill);
     expect(nowInstant()).toBeInstanceOf(Polyfill.Instant);
     expect(globalThis.Temporal).toBeUndefined();
@@ -52,6 +54,7 @@ describe("temporal", () => {
     onTestFinished(() => {
       vi.useRealTimers();
     });
+
     expect(nowInstant()).toEqual(now);
   });
 });
@@ -63,6 +66,7 @@ describe("createSupabase({ temporal })", () => {
       provideTemporal(undefined);
     });
     const betterSupabase = createSupabase(schema, { temporal: Polyfill });
+
     expect(betterSupabase.temporal).toBe(Polyfill);
     expect(optionalTemporal()).toBe(Polyfill);
   });
@@ -76,6 +80,7 @@ describe("guards", () => {
   it("recognize values from any Temporal copy by their tag", () => {
     const instant = Polyfill.Instant.fromEpochMilliseconds(0);
     withoutTemporal();
+
     expect(isInstant(instant)).toBe(true);
     expect(isInstant("1970-01-01T00:00:00Z")).toBe(false);
     expect(isInstant(null)).toBe(false);
@@ -133,6 +138,7 @@ describe("temporalText", () => {
   it("formats values from another Temporal copy by their tag", () => {
     const instant = Temporal.Instant.fromEpochMilliseconds(0);
     withoutTemporal();
+
     expect(temporalText(instant)).toBe("1970-01-01T00:00:00Z");
     expect(
       temporalText({

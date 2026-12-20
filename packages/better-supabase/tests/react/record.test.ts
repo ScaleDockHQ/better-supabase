@@ -111,12 +111,14 @@ describe("createRecordProvider", () => {
     expect(view.result.state.can.notes.add).toBe(false);
 
     await flush();
+
     expect(view.result.state.bindings.notes).toEqual({
       kind: "ok",
       data: [{ id: "n1", at: "2026-10-21T10:00:00Z" }],
     });
     expect(view.result.state.subject).toEqual({ type: "customer", id: "c1" });
     expect(view.result.meta.feature).toBe(feature);
+
     view.unmount();
   });
 
@@ -138,12 +140,15 @@ describe("createRecordProvider", () => {
       ok: true,
       data: { id: "n2", at: "2026-10-21T10:00:00Z" },
     });
+
     await flush();
+
     expect(view.result.state.bindings.notes).toMatchObject({
       kind: "ok",
       data: [{ id: "n1" }, { id: "n2" }],
     });
     expect(view.result.state.can.notes).toEqual({ read: true, add: true });
+
     view.unmount();
   });
 
@@ -162,7 +167,9 @@ describe("createRecordProvider", () => {
     }, undefined);
 
     await view.result.actions.write("notes", "add", { body: "Third" });
+
     expect(action).toHaveBeenCalledWith({ id: "c1", input: { body: "Third" } });
+
     view.unmount();
   });
 

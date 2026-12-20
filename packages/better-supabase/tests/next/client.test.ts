@@ -58,6 +58,7 @@ describe("useSessionChange", () => {
     const changed = vi.fn(async () => undefined);
     const go = useSessionChange(changed);
     await go("/login");
+
     expect(changed).toHaveBeenCalledOnce();
     expect(mocks.push).toHaveBeenCalledWith("/login");
     expect(mocks.refresh).toHaveBeenCalledOnce();
@@ -66,6 +67,7 @@ describe("useSessionChange", () => {
   it("refreshes without navigating when no href is passed", async () => {
     const go = useSessionChange(async () => undefined);
     await go();
+
     expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
@@ -75,6 +77,7 @@ describe("useSessionChange", () => {
     const refresh = vi.fn<() => void>();
     const go = useSessionChange(async () => undefined, { push, refresh });
     await go("/nl");
+
     expect(push).toHaveBeenCalledWith("/nl");
     expect(refresh).toHaveBeenCalledOnce();
     expect(mocks.push).not.toHaveBeenCalled();
@@ -98,6 +101,7 @@ describe("useSessionChange", () => {
     );
 
     await go("/en");
+
     expect(order).toEqual(["token", "changed"]);
     expect(mocks.refresh).toHaveBeenCalledOnce();
 
@@ -172,6 +176,7 @@ describe("useSessionWatch", () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
 
     useSessionWatch({ fetch, enabled: false });
+
     expect(fetch).toHaveBeenCalledOnce();
 
     for (const cleanup of effects.cleanups) {
@@ -312,10 +317,15 @@ describe("useAuthRouter", () => {
       const { auth, set } = fakeAuth(OUT);
       useAuthRouter(auth);
       set(user("u1"));
+
       expect(mocks.refresh).toHaveBeenCalledOnce();
+
       set(user("u1", "admin"));
+
       expect(mocks.refresh).toHaveBeenCalledTimes(2);
+
       set(user("u2"));
+
       expect(assign).toHaveBeenLastCalledWith("/here");
 
       for (const cleanup of effects.cleanups) {
@@ -325,6 +335,7 @@ describe("useAuthRouter", () => {
       const other = fakeAuth(user("u1"));
       useAuthRouter(other.auth, { redirect: "/sign-in", initialUserId: "u1" });
       other.set(OUT);
+
       expect(assign).toHaveBeenLastCalledWith("/sign-in");
     } finally {
       vi.unstubAllGlobals();
@@ -336,6 +347,7 @@ describe("useAuthRouter", () => {
     const { auth, set } = fakeAuth(user("u1"));
     useAuthRouter(auth, { onChange });
     set(user("u2"));
+
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       change: "user_changed",
       userId: "u2",
@@ -346,6 +358,7 @@ describe("useAuthRouter", () => {
     const off = fakeAuth(OUT);
     useAuthRouter(off.auth, { enabled: false, onChange });
     off.set(user("u3"));
+
     expect(onChange).toHaveBeenCalledOnce();
   });
 });

@@ -123,6 +123,7 @@ describe("sla module", () => {
 describe("targets module", () => {
   it("computes the metrics of installed blocks only", () => {
     expect(body("goals")).toContain("Built-in metrics: none installed");
+
     const all = body("goals", {}, ["deals", "tasks", "invoices"]);
 
     for (const metric of [

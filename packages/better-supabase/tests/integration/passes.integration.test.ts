@@ -85,6 +85,7 @@ describe.skipIf(!live)("passes", () => {
       const token = await passes.token(ticket).orThrow();
 
       await s.asRole(holder);
+
       expect((await passes.mine().orThrow()).map((pass) => pass.id)).toEqual([
         ticket.id,
       ]);
@@ -134,6 +135,7 @@ describe.skipIf(!live)("passes", () => {
       await asService();
       const revokedToken = await passes.token(second).orThrow();
       await s.asRole(owner);
+
       expect(
         await passes.checkIn({ token: revokedToken }).orThrow(),
       ).toMatchObject({ admitted: false, reason: "revoked" });
@@ -145,6 +147,7 @@ describe.skipIf(!live)("passes", () => {
       ).toEqual(["admitted", "used_up"]);
 
       await s.asRole(holder);
+
       expect(
         await passes.issue({ resourceId: room!.id }).then((r) => r.ok),
       ).toBe(false);

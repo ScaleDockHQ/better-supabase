@@ -128,6 +128,7 @@ describe.skipIf(!live)("banking module in Postgres", () => {
       iban: "NL91ABNA0417164300",
       journalId: journal!.id,
     });
+
     accountId = account.id;
 
     const [statement] = parseMt940(MT940);
@@ -280,6 +281,7 @@ describe.skipIf(!live)("banking module in Postgres", () => {
 
   it("lets members reconcile but not manage accounts or rules", async () => {
     await s.as(member);
+
     expect(
       hint(
         await banking().saveAccount({
@@ -309,6 +311,7 @@ describe.skipIf(!live)("banking module in Postgres", () => {
     );
 
     expect(reversed?.count).toBe(1);
+
     await s.as(owner);
   });
 });

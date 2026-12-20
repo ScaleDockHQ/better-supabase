@@ -155,6 +155,7 @@ describe("auditSink", () => {
     const record = recordMany();
     const sink = auditSink(record);
     await sink.send([{ ...base, type: "good" }]);
+
     await expect(
       sink.send([
         { ...base, type: "bad" },
@@ -176,6 +177,7 @@ describe("auditSink", () => {
     }));
 
     await sink.send(events);
+
     expect(record).toHaveBeenCalledTimes(2);
     expect(record.mock.calls[0]?.[0]).toHaveLength(MAX_BATCH);
     expect(record.mock.calls[1]?.[0]).toHaveLength(1);

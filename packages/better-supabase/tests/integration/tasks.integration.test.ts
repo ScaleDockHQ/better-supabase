@@ -145,6 +145,7 @@ describe.skipIf(!live)("work items", () => {
       ]);
 
       const tree = await items.tree(epic.id).orThrow();
+
       expect(
         tree
           .map((node) => [node.title, node.depth, node.progress])
@@ -175,6 +176,7 @@ describe.skipIf(!live)("work items", () => {
       )[0];
 
       expect(canceled?.closeReason).toBe("not_planned");
+
       await items
         .update({
           changes: [
@@ -210,6 +212,7 @@ describe.skipIf(!live)("work items", () => {
         .orThrow();
 
       expect(link.created).toBe(true);
+
       await s.as(pm);
 
       const assigned = await s.value<number>(
@@ -236,6 +239,7 @@ describe.skipIf(!live)("work items", () => {
           target: { group: stage("todo") },
         })
         .orThrow();
+
       expect(
         (
           await items.list({ organizationId: org, search: "Docs" }).orThrow()
@@ -342,6 +346,7 @@ describe.skipIf(!live)("work items", () => {
       ).toBe("TASK_ITERATION_INVALID");
 
       await s.as(dev);
+
       expect(
         hint(
           await items.saveProject({
@@ -369,6 +374,7 @@ describe.skipIf(!live)("work items", () => {
           await items.assign({ taskId: item.id, userIds: [dev.id, other.id] }),
         ),
       ).toBe("TASK_ASSIGNEES_LIMIT");
+
       await items
         .update({
           changes: [
@@ -384,6 +390,7 @@ describe.skipIf(!live)("work items", () => {
         })
         .orThrow();
       await s.as(owner);
+
       expect(
         (
           await items
@@ -414,9 +421,13 @@ describe.skipIf(!live)("work items", () => {
       expect(
         hint(await items.create({ organizationId: org, input: { title: "" } })),
       ).toBe("TASK_TITLE_REQUIRED");
+
       await s.as(other);
+
       expect(await items.purge(item.id).orThrow()).toBe(false);
+
       await s.as(dev);
+
       expect(await items.purge(item.id).orThrow()).toBe(true);
     } finally {
       await s.close();
@@ -582,6 +593,7 @@ describe.skipIf(!live)("work items", () => {
 
       expect(send.rank > draft.rank).toBe(true);
       expect(send).toMatchObject({ done: true, doneBy: dev.id });
+
       await items
         .saveChecklistItem({
           taskId: item.id,
@@ -596,6 +608,7 @@ describe.skipIf(!live)("work items", () => {
           checklistItemId: send.id,
         })
         .orThrow();
+
       expect(
         hint(
           await items.saveChecklistItem({
@@ -608,6 +621,7 @@ describe.skipIf(!live)("work items", () => {
       await s.asRole(dev);
 
       const checklist = await items.checklist(item.id).orThrow();
+
       expect(checklist.map((entry) => [entry.title, entry.done])).toEqual([
         ["Draft", true],
         ["Send", false],
@@ -619,6 +633,7 @@ describe.skipIf(!live)("work items", () => {
       });
 
       await s.as(dev);
+
       expect(
         hint(
           await items.setRecurrence({
@@ -645,6 +660,7 @@ describe.skipIf(!live)("work items", () => {
       expect(rule?.dtstart.equals(due)).toBe(true);
 
       await s.as(other);
+
       expect(
         await items.watch({ taskId: item.id, level: "all" }).orThrow(),
       ).toBe(true);
@@ -660,7 +676,9 @@ describe.skipIf(!live)("work items", () => {
       expect(
         (await items.watchers(item.id).orThrow()).map((w) => w.userId),
       ).toEqual([dev.id]);
+
       await s.asRole(other);
+
       expect((await items.repeat({ taskId: item.id, dueAt: due })).ok).toBe(
         false,
       );
@@ -688,6 +706,7 @@ describe.skipIf(!live)("work items", () => {
       ).toBe(copy.id);
 
       await s.as(dev);
+
       expect(await items.removeChecklistItem(draft.id).orThrow()).toBe(true);
       expect(await items.removeChecklistItem(draft.id).orThrow()).toBe(false);
       expect(

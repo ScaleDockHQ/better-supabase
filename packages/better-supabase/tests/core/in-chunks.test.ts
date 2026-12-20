@@ -138,6 +138,7 @@ describe("oversized in lists", () => {
       .orThrow();
 
     const order = [...new Set(rows.map((row) => row.createdAt))];
+
     expect(order.slice(2)).toEqual([
       "2026-01-01T00:00:00.000001+00:00",
       "2026-01-01T00:30:00+00:00",
@@ -199,6 +200,7 @@ describe("oversized in lists", () => {
       .connect(client)
       .customers.list({ where: { id: { in: ids.slice(0, 10) } } })
       .orThrow();
+
     expect(requests).toHaveLength(1);
   });
 
@@ -224,8 +226,11 @@ describe("oversized in lists", () => {
 
     const times: unknown[] = rows.map((row) => row.createdAt);
     const firstNull = times.indexOf(null);
+
     expect(times.slice(firstNull).every((time) => time === null)).toBe(true);
+
     const present = times.slice(0, firstNull);
+
     expect(present).toEqual(
       present.toSorted((a, b) => String(a).localeCompare(String(b))),
     );

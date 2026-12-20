@@ -64,11 +64,14 @@ describe.skipIf(!live)("drive recipe", () => {
         .orThrow();
 
       await watchers.relay();
+
       expect(await received(s, member, subjectId)).toEqual([
         "subject.shared",
         "subject.tagged",
       ]);
+
       await s.client.query("reset role");
+
       expect(
         await s.rows(
           "select folder from recipe_drive.documents where id = $1",

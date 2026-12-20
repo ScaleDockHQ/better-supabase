@@ -115,6 +115,7 @@ describe("toCatalog", () => {
 
   it("normalizes columns", () => {
     const id = customers.columns.find((column) => column.name === "id")!;
+
     expect(id).toMatchObject({ udt: "uuid", isArray: false, hasDefault: true });
     expect(catalog.enums.map((entry) => entry.name)).toContain("note_kind");
   });
@@ -135,6 +136,7 @@ describe("toCatalog", () => {
 describe("fromCatalog", () => {
   it("round-trips tables through a snapshot", () => {
     const catalog = toCatalog(snapshot);
+
     expect(toCatalog(fromCatalog(catalog)).tables).toEqual(catalog.tables);
   });
 });

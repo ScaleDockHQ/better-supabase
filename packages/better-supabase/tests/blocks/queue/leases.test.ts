@@ -146,6 +146,7 @@ describe("createLeases", () => {
     await leases
       .withLease({ key: "k", heartbeat: false, completeFor: 30 }, () => 1)
       .orThrow();
+
     expect(fake.calls.at(-1)!.text).toContain("complete_lease");
     expect(fake.calls.at(-1)!.values).toEqual(["", "k", "h1", 30]);
   });

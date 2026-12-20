@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { sqlIdent } from "../../src/core/template.ts";
 import { policy, readPolicy, renderPolicy } from "../../src/sql/policy.ts";
-import { assertAsyncProperty, assertProperty } from "../fixtures/property.ts";
+import { assertProperty } from "../fixtures/property.ts";
 import { parseOne, sqlName } from "../fixtures/sql-parse.ts";
 
 /*
@@ -72,8 +72,8 @@ const built = input.map((entry) =>
 
 describe("renderPolicy properties", () => {
   it("names exactly the policy, table and roles it was given", async () => {
-    await assertAsyncProperty(
-      fc.asyncProperty(input, async (entry) => {
+    await assertProperty(
+      fc.property(input, async (entry) => {
         const sql = renderPolicy(
           policy({
             table: `${sqlIdent(entry.schema)}.${sqlIdent(entry.table)}`,
@@ -118,8 +118,8 @@ describe("renderPolicy properties", () => {
     });
   });
 
-  it("reads back what it renders", () => {
-    assertProperty(
+  it("reads back what it renders", async () => {
+    await assertProperty(
       fc.property(built, (entry) => {
         expect(readPolicy(renderPolicy(entry))).toEqual(entry);
       }),

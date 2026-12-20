@@ -34,6 +34,7 @@ describe("signing-keys module", () => {
 
   it("keeps the private key in Vault and deletes it with the row", () => {
     const sql = body();
+
     expect(sql).toContain("check (not (\"public_jwk\" ? 'd'))");
     expect(sql).toContain("vault.create_secret(");
     expect(sql).toContain(

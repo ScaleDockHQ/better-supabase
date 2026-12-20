@@ -139,6 +139,7 @@ beforeEach(() => {
 describe("compileGraph", () => {
   it("compiles to source that runs like executeGraph, one alias per step node", async () => {
     const compiled = compileGraph(GRAPH);
+
     expect(compiled).toMatchObject({
       engine: "workflow-sdk",
       format: 1,
@@ -167,6 +168,7 @@ describe("compileGraph", () => {
 
       const actual = fakeRuntime(plan, approval);
       const run = load(compiled.source, actual, compiled.aliases);
+
       expect(await run({ email: "a@x.test" }, { runKey: "run-1" })).toEqual(
         results,
       );
@@ -187,9 +189,12 @@ describe("compileGraph", () => {
       },
       compiled.aliases,
     )({}, { runKey: "run-1", versionId: "v1" });
+
     expect(calls.map((call) => call.version)).toEqual(["v1", "v1"]);
+
     const noMeta = fakeRuntime("pro", undefined);
     await load(compiled.source, noMeta, compiled.aliases)({}, null);
+
     expect(noMeta.log).toContain("approval :ok ok");
   });
 
@@ -237,6 +242,7 @@ describe("compileGraph", () => {
     }
 
     await workflow({ email: "a@x.test" }, { runKey: "run-1", versionId: "v1" });
+
     expect(tokens).toEqual(["req-123"]);
     expect(requests).toMatchObject([
       { node: "ok", config: {}, runKey: "run-1", version: "v1" },
@@ -338,6 +344,7 @@ describe("compileGraph", () => {
 
     const multi = compileGraph(twoTriggers);
     const run = load(multi.source, fakeRuntime("", undefined), multi.aliases);
+
     expect(
       await run(1, {
         runKey: "k",
@@ -397,6 +404,7 @@ describe("compileGraph", () => {
 
   it("reads a stored compiled graph back", () => {
     const compiled = compileGraph(GRAPH);
+
     expect(compiledGraphOf(JSON.parse(JSON.stringify(compiled)))).toEqual(
       compiled,
     );
@@ -417,8 +425,11 @@ describe("graphStarter", () => {
 
   it("starts dynamic source with the steps bound by alias and the run attributes", async () => {
     const starter = graphStarter({ steps, approval, dynamic: true });
+
     expect(await starter(CALL)).toBe("wrun_new");
+
     const [source, args, options] = start.mock.calls[0] ?? [];
+
     expect(source).toBe(compileGraph(GRAPH).source);
     expect(args).toEqual([
       { email: "a@x.test" },
@@ -462,7 +473,9 @@ describe("graphStarter", () => {
     await expect(graphStarter({ steps, dynamic: true })(CALL)).rejects.toThrow(
       "pass approval to graphStarter",
     );
+
     await graphStarter({ steps, dynamic: true })({ ...CALL, mode: "test" });
+
     expect(start).toHaveBeenCalledOnce();
   });
 
@@ -487,6 +500,7 @@ describe("graphStarter", () => {
       ...CALL,
       version: { ...CALL.version, compiled },
     });
+
     expect(start.mock.calls[0]?.[0]).toBe(compileGraph(GRAPH).source);
     await expect(
       graphStarter({ steps: {}, approval, dynamic: true })(CALL),
@@ -500,7 +514,9 @@ describe("graphStarter", () => {
 
     vi.stubEnv(DYNAMIC_WORKFLOWS_ENV, "true");
     await graphStarter({ steps, approval, executor })(CALL);
+
     expect(typeof start.mock.calls[0]?.[0]).toBe("string");
+
     vi.stubEnv(DYNAMIC_WORKFLOWS_ENV, "0");
     const world = {} as never;
     await graphStarter({ steps, executor, world })({
@@ -509,6 +525,7 @@ describe("graphStarter", () => {
       tenant: undefined,
     });
     const [fn, args, options] = start.mock.calls[1] ?? [];
+
     expect(fn).toBe(executor);
     expect(args).toEqual([
       GRAPH,
@@ -538,6 +555,7 @@ describe("graphStarter", () => {
       stubs: { lookup: { plan: "pro" } },
     });
     const [, args, options] = start.mock.calls[0] ?? [];
+
     expect((args as unknown[])[1]).toMatchObject({
       subject: { type: "deal", id: "d9" },
       mode: "test",
@@ -578,20 +596,24 @@ describe("graphStarter", () => {
     });
 
     const test = { ...CALL, mode: "test" as const };
+
     await expect(
       graphStarter({ steps, executor, dynamic: false })(test),
     ).rejects.toThrow("executorRunsTests");
+
     await graphStarter({
       steps,
       executor,
       dynamic: false,
       executorRunsTests: true,
     })(test);
+
     expect(start).toHaveBeenCalledOnce();
   });
 
   it("returns the run a repeated key already started", async () => {
     listRuns.mockResolvedValue({ data: [{ runId: "wrun_old" }] });
+
     expect(await graphStarter({ steps, approval, dynamic: true })(CALL)).toBe(
       "wrun_old",
     );
@@ -622,8 +644,11 @@ describe("nodeRunReporter", () => {
     const record = vi.fn(async (_input: unknown) => true);
     const report = nodeRunReporter({ record });
     attempt = 2;
+
     expect(await report(call, async () => ({ ok: 1 }))).toEqual({ ok: 1 });
+
     await report(call, async () => undefined);
+
     await expect(
       report(call, async () => {
         throw new Error("boom");
@@ -787,7 +812,9 @@ describe("the app's own node kinds", () => {
 
   it("compiles their nodes to steps that run like executeGraph", async () => {
     expect(() => compileGraph(CUSTOM_GRAPH)).toThrow("has an unknown kind");
+
     const compiled = compileGraph(CUSTOM_GRAPH, { nodes: CUSTOM_KINDS });
+
     expect(compiled.aliases).toEqual({});
     expect(Object.values(compiled.nodeAliases ?? {})).toEqual([
       "score.check",

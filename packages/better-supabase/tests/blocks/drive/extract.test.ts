@@ -119,6 +119,7 @@ const setup = (
 describe("textExtractorOf", () => {
   it("checks the version and the name", () => {
     const extractor = plainTextExtractor();
+
     expect(textExtractorOf(extractor)).toBe(extractor);
     expect(() =>
       textExtractorOf({
@@ -135,9 +136,11 @@ describe("textExtractorOf", () => {
 describe("plainTextExtractor", () => {
   it("passes the conformance kit and reads text types only", async () => {
     const report = await testTextExtractor(plainTextExtractor());
+
     expect(report.checks.filter((check) => !check.ok)).toEqual([]);
 
     const extractor = plainTextExtractor();
+
     expect(
       await extractor.extract(new Blob(['{"a":1}']), {
         ...SOURCE,
@@ -240,6 +243,7 @@ describe("createDriveText", () => {
     );
 
     const result = await text.extract({ nodeId: "n1" });
+
     expect(result.ok ? undefined : result.error.hint).toBe("DRIVE_TEXT_FAILED");
     expect(calls.map(([fn]) => fn)).toEqual(["drive_text_source"]);
   });
@@ -254,7 +258,9 @@ describe("createDriveText", () => {
     );
 
     expect(await text.extract({ nodeId: "n1" }).orThrow()).toBe("stored");
+
     const subject = { type: "drive_node", id: "n1" };
+
     expect(calls).toEqual([
       ["list", { organizationId: "org-1", scope: "subject", subject }],
       ["remove", "k-old"],

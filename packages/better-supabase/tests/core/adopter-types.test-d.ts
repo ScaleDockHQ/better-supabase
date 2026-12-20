@@ -97,6 +97,7 @@ describe("rows read back feed writes", () => {
 describe("page counts", () => {
   it("narrows total when a count is requested", async () => {
     const plain = await db.customers.page({ size: 10 }).orThrow();
+
     expectTypeOf(plain.page.total).toEqualTypeOf<number | null>();
 
     const counted = await db.customers
@@ -190,6 +191,7 @@ describe("returning on many-row writes", () => {
     expectTypeOf(wide).toEqualTypeOf<{ id: string }[] | Count>();
 
     const deleted = await db.customers.delete({ where }).orThrow();
+
     expectTypeOf(deleted).toEqualTypeOf<Count>();
   });
 });

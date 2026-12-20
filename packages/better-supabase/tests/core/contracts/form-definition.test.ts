@@ -160,6 +160,7 @@ describe("fieldSchema", () => {
 describe("formSchema", () => {
   it("declares the draft-07 dialect and closes the object", () => {
     const schema = formSchema(SIGNUP);
+
     expect(schema).toMatchObject({
       $schema: FORM_SCHEMA_DIALECT,
       type: "object",

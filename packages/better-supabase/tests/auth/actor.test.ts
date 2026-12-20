@@ -77,6 +77,7 @@ describe("actorOf and delegationOf", () => {
 
   it("reads support and impersonation levels by act.kind", () => {
     const admin = "admin-1";
+
     expect(
       actorOf({
         ...base,
@@ -185,6 +186,7 @@ describe("session.actor and session.delegation", () => {
 
   it("leaves both out for the user's own session", () => {
     const session = toSession(user({ ...base, scope: "openid" }));
+
     expect(session).not.toHaveProperty("actor");
     expect(session).not.toHaveProperty("delegation");
   });

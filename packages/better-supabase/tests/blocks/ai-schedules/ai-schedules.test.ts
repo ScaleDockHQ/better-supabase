@@ -84,6 +84,7 @@ describe("createAiSchedules", () => {
         agentId: "a1",
       },
     });
+
     expect(calls[0]?.args).toEqual({
       tenant: "o1",
       id: undefined,
@@ -97,20 +98,26 @@ describe("createAiSchedules", () => {
       },
       next_run_at: "2026-01-02T08:00:00Z",
     });
+
     await tasks.update({
       organizationId: "o1",
       taskId: "t1",
       fields: { title: "New" },
     });
+
     expect(calls[1]?.args["next_run_at"]).toBeUndefined();
+
     await tasks.update({
       organizationId: "o1",
       taskId: "t1",
       fields: { cron: "30 minutes" },
     });
+
     expect(calls[2]?.args["next_run_at"]).toBe("2026-01-01T10:45:00Z");
+
     await tasks.pause({ organizationId: "o1", taskId: "t1" });
     await tasks.resume({ organizationId: "o1", taskId: "t1" });
+
     expect(calls.slice(3).map(({ args }) => args["fields"])).toEqual([
       { enabled: false },
       { enabled: true },
@@ -161,10 +168,14 @@ describe("createAiSchedules", () => {
 
     expect(task?.lastRun).toMatchObject({ chatId: "c1", status: "completed" });
     expect(task?.enabled).toBe(false);
+
     const [run] = await tasks.runs({ taskId: "t1", limit: 2 }).orThrow();
+
     expect(run).toMatchObject({ status: "failed", error: "boom" });
     expect(await tasks.remove("t1").orThrow()).toBe(true);
+
     await tasks.list({ organizationId: "o1" });
+
     expect(calls.map(({ args }) => args)).toEqual([
       { tenant: "o1", mine: false },
       { task_id: "t1", max_rows: 2 },
@@ -260,6 +271,7 @@ describe("createAiSchedules", () => {
         data: { taskId: "t1", runId: "r1", ok: false, error: "model down" },
       },
     });
+
     const silent = vi.fn();
     await createAiSchedules({
       transport: service.transport,
@@ -269,6 +281,7 @@ describe("createAiSchedules", () => {
     })
       .drain({ batch: 1 })
       .orThrow();
+
     expect(silent).not.toHaveBeenCalled();
   });
 
@@ -280,6 +293,7 @@ describe("createAiSchedules", () => {
     const tasks = createAiSchedules({ transport: service.transport });
     const controller = new AbortController();
     controller.abort();
+
     expect(await tasks.drain({ signal: controller.signal }).orThrow()).toBe(0);
     expect(service.calls.map(({ fn }) => fn)).toEqual(["claim_due_ai_tasks"]);
   });
@@ -296,6 +310,7 @@ describe("createAiSchedules", () => {
     const tasks = createAiSchedules({ transport: service.transport });
     const job = tasks.runJob();
     await job({ run_id: "r1" }, {} as never, new AbortController().signal);
+
     expect(service.calls.at(-1)?.args).toMatchObject({
       succeeded: false,
       error: "createAiSchedules has no run",
@@ -363,6 +378,7 @@ describe("createAiSchedules", () => {
       transport: paused.transport,
       service: service.transport,
     }).pause({ organizationId: "o1", taskId: "t1" });
+
     expect(service.calls).toHaveLength(1);
   });
 

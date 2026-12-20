@@ -16,6 +16,7 @@ describe("memoized", () => {
   it("loads once and shares the promise", async () => {
     let calls = 0;
     const load = memoized(async () => (calls += 1));
+
     expect(await Promise.all([load(), load()])).toEqual([1, 1]);
     expect(calls).toBe(1);
   });

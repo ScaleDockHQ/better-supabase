@@ -49,6 +49,7 @@ describe("the temporal option of block creators", () => {
     for (const create of creators) {
       provideTemporal(undefined);
       create();
+
       expect(providedTemporal()).toBe(namespace);
     }
 
@@ -83,6 +84,7 @@ describe("the temporal option of block creators", () => {
     });
 
     const [first] = await announcements.listActive().orThrow();
+
     expect(first?.startsAt).toBeInstanceOf(Polyfill.Instant);
     expect(first?.startsAt.toString()).toBe("2026-01-01T00:00:00Z");
   });
@@ -100,6 +102,7 @@ describe("the temporal option of block creators", () => {
       targetUserId: "u2",
       reason: "ticket",
     });
+
     expect(seen.map((event) => event.time)).toEqual([time]);
   });
 
@@ -109,6 +112,7 @@ describe("the temporal option of block creators", () => {
     applyTemporal({});
     applyTemporal(undefined);
     createAnnouncements({ transport });
+
     expect(providedTemporal()).toBe(namespace);
   });
 });

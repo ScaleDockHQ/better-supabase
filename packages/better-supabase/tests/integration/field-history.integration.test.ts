@@ -107,6 +107,7 @@ describe.skipIf(!live)("field history", () => {
       );
 
       await s.as(stranger);
+
       expect(await history.of({ subject }).orThrow()).toEqual([]);
     } finally {
       await s.close();

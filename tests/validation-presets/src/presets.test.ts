@@ -62,6 +62,7 @@ describe("named presets", () => {
       );
 
       const { instances } = resolveConfig({ preset: name }, "/");
+
       expect([...rendered].toSorted()).toEqual(
         [
           ...new Set(

@@ -36,6 +36,7 @@ const APP_TABLES: AnyBlocksConfig = {
 describe("notification suppressions", () => {
   it("owns a suppressions table that users read for themselves and only the service writes", () => {
     const sql = body();
+
     expect(unnamedChecks(sql)).toContain(`create table ${TABLE} (`);
     expect(unnamedChecks(sql)).toContain(
       `"address" text not null check ("address" = lower("address"))`,
@@ -66,6 +67,7 @@ describe("notification suppressions", () => {
 
   it("joins the claim to the suppression for the delivery's channel and address", () => {
     const sql = body();
+
     expect(unnamedChecks(sql)).toContain(
       `left join ${TABLE} s on s."channel" = l."channel" and s."address" = lower(u.email)`,
     );
@@ -74,6 +76,7 @@ describe("notification suppressions", () => {
 
   it("writes suppressions through service-only definer functions", () => {
     const sql = body();
+
     expect(unnamedChecks(sql)).toContain(
       `create or replace function "better_supabase"."suppress_notification_address"(address text, reason text, channel text default 'email', provider text default null, provider_event_id text default null, detail jsonb default '{}')`,
     );
@@ -105,6 +108,7 @@ describe("notification suppressions", () => {
       { notifications: { tables: { suppressions: null } } },
     ] satisfies AnyBlocksConfig[]) {
       const sql = body(modules);
+
       expect(unnamedChecks(sql)).not.toContain("notification_suppressions");
       expect(unnamedChecks(sql)).not.toContain("'suppressed'");
     }
@@ -112,6 +116,7 @@ describe("notification suppressions", () => {
 
   it("creates its own suppressions table next to the app's tables when the app maps none", () => {
     const sql = overApp(APP_TABLES);
+
     expect(unnamedChecks(sql)).toContain(
       `create table "public"."notification_suppressions" (`,
     );

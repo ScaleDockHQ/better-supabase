@@ -139,6 +139,7 @@ describe("activities block", () => {
     await createActivities({ transport: t })
       .update({ id: "e1", input: { dueAt: null, body: null } })
       .orThrow();
+
     expect(t.calls[0]?.[1]).toEqual({
       activity: "e1",
       attrs: { body: null, dueAt: null },
@@ -158,12 +159,15 @@ describe("activities block", () => {
     });
 
     const activities = createActivities({ transport: t });
+
     expect(
       (await activities.complete({ id: "e1", outcome: "sent" }).orThrow())
         .doneAt,
     ).toBeDefined();
+
     await activities.archive("e1").orThrow();
     await activities.restore("e1").orThrow();
+
     expect(await activities.purge("e1").orThrow()).toBe(true);
     expect(
       await activities
@@ -273,6 +277,7 @@ describe("activities block, optional fields", () => {
         subjects: [{ type: "deal", id: "d1" }],
       })
       .orThrow();
+
     expect(t.calls.map(([, args]) => args)).toEqual([
       {
         subject_type: "deal",

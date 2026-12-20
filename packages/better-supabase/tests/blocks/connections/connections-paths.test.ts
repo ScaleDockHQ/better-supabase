@@ -450,6 +450,7 @@ describe("connections client paths", () => {
         .completeSync({ sync: CLAIMED, cursor: undefined })
         .orThrow(),
     ).toBe(true);
+
     await connections
       .completeSync({
         sync: CLAIMED,
@@ -471,6 +472,7 @@ describe("connections client paths", () => {
     const [due] = await connections.dueSyncs().orThrow();
 
     expect(due?.provider).toBe("google");
+
     await connections.dueSyncs({ limit: 3 }).orThrow();
 
     expect(

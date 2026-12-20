@@ -13,8 +13,10 @@ import { signIn } from "./support/example-session";
  */
 async function openWith(trigger: Locator, panel: Locator): Promise<void> {
   await trigger.hover();
+
   await expect(async () => {
     await trigger.click();
+
     await expect(panel).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
 }

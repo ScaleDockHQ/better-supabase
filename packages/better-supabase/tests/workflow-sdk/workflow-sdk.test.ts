@@ -125,6 +125,7 @@ describe("startChild", () => {
     await startChild(user, approve, ["i1"], {
       parentSubject: { type: "deal", id: "d1" },
     });
+
     expect(start.mock.calls.at(-1)?.[2]).toEqual({
       attributes: {
         "bsb.tenant": "t1",
@@ -162,6 +163,7 @@ describe("startFor", () => {
       attributes: { "bsb.principal_kind": "system", "bsb.principal": "x" },
       subject: { type: "deal", id: "d1" },
     });
+
     expect(start.mock.calls[0]?.[2]).toEqual({
       attributes: {
         "bsb.tenant": "t1",
@@ -176,6 +178,7 @@ describe("startFor", () => {
 
   it("stores the ticket as bsb.ticket", async () => {
     await startFor(user, approve, ["i1"], { ticket: "tk-1" });
+
     expect(start.mock.calls[0]?.[2]).toEqual({
       attributes: {
         "bsb.tenant": "t1",
@@ -183,7 +186,9 @@ describe("startFor", () => {
         "bsb.ticket": "tk-1",
       },
     });
+
     await startFor({ ...user, ticket: "from-context" }, approve, ["i1"]);
+
     expect(start.mock.calls[1]?.[2]).toMatchObject({
       attributes: { "bsb.ticket": "from-context" },
     });
@@ -195,6 +200,7 @@ describe("startFor", () => {
   it("returns the run that already has the key", async () => {
     listRuns.mockResolvedValueOnce({ data: [{ runId: "wrun_old" }] });
     const run = await startFor(user, approve, ["i1"], { idempotencyKey: "k1" });
+
     expect(run.runId).toBe("wrun_old");
     expect(start).not.toHaveBeenCalled();
   });
@@ -202,11 +208,14 @@ describe("startFor", () => {
   it("starts without a lookup when there is no key or no analytics", async () => {
     const other = { analytics: undefined } as never;
     await startFor({}, approve, ["i1"], { idempotencyKey: "k", world: other });
+
     expect(start.mock.calls[0]?.[2]).toEqual({
       attributes: { "bsb.key": "k" },
       world: other,
     });
+
     await startFor({}, approve, ["i1"]);
+
     expect(listRuns).not.toHaveBeenCalled();
   });
 });
@@ -278,7 +287,9 @@ describe("run keys", () => {
     });
 
     await vi.advanceTimersByTimeAsync(300);
+
     expect((await pending).runId).toBe("wrun_first");
+
     vi.useRealTimers();
   });
 
@@ -676,6 +687,7 @@ describe("workflowStarter", () => {
       actor: "u1",
       idempotencyKey: "admission:q1",
     });
+
     expect(start.mock.calls[0]?.[1]).toEqual(["single"]);
     expect(start.mock.calls[0]?.[2]).toMatchObject({
       attributes: { "bsb.actor": "u1", "bsb.key": "admission:q1" },
@@ -700,6 +712,7 @@ describe("authorizeHook", () => {
       runId: "wrun_1",
       metadata: Promise.resolve(hookMetadata(user)),
     });
+
     expect((await authorizeHook("t", user)).runId).toBe("wrun_1");
   });
 
@@ -721,17 +734,22 @@ describe("authorizeHook", () => {
     );
 
     getHookByToken.mockResolvedValueOnce(hook());
+
     await expect(authorizeHook("t", user, { can })).resolves.toBeDefined();
     expect(can).toHaveBeenCalledWith("t1", "invoice.approve");
 
     getHookByToken.mockResolvedValueOnce(hook());
+
     await expect(authorizeHook("t", user)).rejects.toBeInstanceOf(
       HookForbiddenError,
     );
+
     getHookByToken.mockResolvedValueOnce(hook());
+
     await expect(authorizeHook("t", {}, { can })).rejects.toThrow(
       "may not resume",
     );
+
     getHookByToken.mockResolvedValueOnce({
       token: "t",
       runId: "wrun_1",
@@ -758,6 +776,7 @@ describe("startOnEvent", () => {
       event({ id: "e2", type: "customer.created" }),
       event({ id: "e3", actorId: null, tenant: null, type: "invoice.voided" }),
     ]);
+
     expect(start).toHaveBeenCalledTimes(2);
     expect(start.mock.calls[0]?.[1]).toEqual([{ invoice: "i1" }]);
     expect(start.mock.calls[0]?.[2]).toEqual({
@@ -790,6 +809,7 @@ describe("startOnEvent", () => {
     });
 
     await handler([event({ type: "anything" }), event({ id: "e2" })]);
+
     expect(start).toHaveBeenCalledOnce();
     expect(start.mock.calls[0]?.[1]).toEqual(["e1"]);
 
@@ -799,6 +819,7 @@ describe("startOnEvent", () => {
     });
 
     await exact([event({ type: "invoice.paidx" })]);
+
     expect(start).toHaveBeenCalledOnce();
   });
 
@@ -817,6 +838,7 @@ describe("startOnEvent", () => {
     });
 
     await handler([event(), event({ id: "e2" })]);
+
     expect(seen).toEqual([
       { ...asPublisher, ticket: "ticket:e1" },
       asPublisher,
@@ -851,6 +873,7 @@ describe("protectWebHandler", () => {
 
     const request = new Request("https://app.test/_workflow");
     const unauthorized = await protectedHandler(request);
+
     expect(unauthorized.status).toBe(401);
     expect(unauthorized.headers.get("content-type")).toBe(
       "application/problem+json",
@@ -871,6 +894,7 @@ describe("startFor retention, deployment and hook", () => {
       deploymentId: "latest",
       hook: { token: "tok", minRetentionMs: 5000, metadata: { a: 1 } },
     });
+
     expect(start.mock.calls.at(-1)?.[2]).toMatchObject({
       experimental_retention: 0,
       deploymentId: "latest",
@@ -887,11 +911,13 @@ describe("startFor retention, deployment and hook", () => {
       }),
     );
     const run = await startFor(user, flow, [], { hook: { token: "tok" } });
+
     expect(run.runId).toBe("wrun_owner");
   });
 
   it("rethrows other start errors and rejects an empty token", async () => {
     start.mockRejectedValueOnce(new Error("boom"));
+
     await expect(startFor(user, flow, [])).rejects.toThrow("boom");
     await expect(
       startFor(user, flow, [], { hook: { token: "" } }),
@@ -943,6 +969,7 @@ describe("startFor with a mirror", () => {
     });
 
     expect(run.runId).toBe("wrun_new");
+
     error.mockRestore();
   });
 });

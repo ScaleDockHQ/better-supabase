@@ -71,7 +71,9 @@ describe("vercelConnectCredentials", () => {
     });
 
     expect(provider.apiVersion).toBe(1);
+
     const token = await provider.getToken(ref, { subject: user }).orThrow();
+
     expect(token.token).toBe("gho_1");
     expect(token.headers).toEqual({ authorization: "Bearer gho_1" });
     expect(token.expiresAt?.epochMilliseconds).toBe(1_700_000_000_000);
@@ -240,6 +242,7 @@ describe("vercelConnectCredentials", () => {
     expect(seen).toEqual([{ projectId: "prj_1" }, "{}", "{}"]);
 
     const off = await provider.verifyInbound!(request("oidc"), ref);
+
     expect(off.ok ? undefined : off.error.hint).toBe(
       "CREDENTIAL_INBOUND_DISABLED",
     );
@@ -263,6 +266,7 @@ describe("vercelConnectCredentials", () => {
       const { module } = fakeConnect(named(name));
       const provider = vercelConnectCredentials({ load: async () => module });
       const result = await provider.getToken(ref, { subject: user });
+
       expect(
         result.ok ? undefined : [result.error.kind, result.error.hint],
       ).toEqual([kind, hint]);
@@ -280,7 +284,9 @@ describe("vercelConnectCredentials", () => {
     expect(other.ok ? undefined : other.error.hint).toBe(
       "CREDENTIAL_REF_INVALID",
     );
+
     const missing = await provider.getToken(ref, { subject: user });
+
     expect(missing.ok ? undefined : missing.error.message).toMatch(
       /pnpm add @vercel\/connect/,
     );
@@ -306,7 +312,9 @@ describe("vercelConnectCredentials", () => {
     }
 
     expect(load).not.toHaveBeenCalled();
+
     const forUser = await provider.getToken(tenantRef, { subject: user });
+
     expect(forUser.ok ? undefined : forUser.error.message).toMatch(
       /pnpm add @vercel\/connect/,
     );
@@ -367,6 +375,7 @@ describe("vercelConnectCredentials", () => {
     );
 
     const old = vercelConnectCredentials({ load: async () => module });
+
     expect(await old.invalidateToken(ref, { subject: user }).orThrow()).toBe(
       false,
     );
@@ -415,6 +424,7 @@ describe("vercelConnectCredentials", () => {
 
     const old = vercelConnectCredentials({ load: async () => module });
     const missing = await old.connectorMetadata(ref);
+
     expect(missing.ok ? undefined : missing.error.message).toMatch(
       /newer @vercel\/connect/,
     );
@@ -446,11 +456,13 @@ describe("vercelConnectCredentials", () => {
     });
 
     const foreign = await other.getToken(scoped, app);
+
     expect(foreign.ok ? undefined : foreign.error.hint).toBe(
       "CREDENTIAL_REF_FOREIGN",
     );
 
     const revoked = await own.revoke(scoped, app);
+
     expect(revoked.ok ? undefined : revoked.error.hint).toBe(
       "CREDENTIAL_REF_FOREIGN",
     );
@@ -471,6 +483,7 @@ describe("vercelConnectCredentials", () => {
     });
 
     const config = await provider.channelConfig(ref, "slack").orThrow();
+
     expect("botToken" in config).toBe(true);
     expect(connectSlackAdapter).toHaveBeenCalledWith(
       "github",
@@ -479,6 +492,7 @@ describe("vercelConnectCredentials", () => {
     );
 
     const missing = await provider.channelConfig(ref, "teams");
+
     expect(missing.ok ? undefined : missing.error.kind).toBe("invalid_request");
   });
 
@@ -501,9 +515,11 @@ describe("vercelConnectCredentials", () => {
     });
 
     await provider.getToken(ref, { subject: { type: "app" } }).orThrow();
+
     expect(calls[0]?.[3]).toEqual({ teamId: "team_1", orgId: "org_1" });
 
     const config = await provider.channelConfig(ref, "resend").orThrow();
+
     expect("apiKey" in config).toBe(true);
     expect(connectResendAdapter).toHaveBeenCalledWith(
       "github",

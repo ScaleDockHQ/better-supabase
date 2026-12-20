@@ -57,6 +57,7 @@ const failures = async (report: Promise<unknown>): Promise<string[]> => {
 describe("testControllerBinding", () => {
   it("passes a binding that follows the controller", async () => {
     const report = await testControllerBinding("direct", direct());
+
     expect(report.subject).toBe('ControllerBinding "direct"');
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(PROBE_INITIAL).toEqual({ count: 0, label: "initial" });

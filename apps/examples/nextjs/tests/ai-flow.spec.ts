@@ -55,11 +55,13 @@ test("an agent opens instantly, then its runs, approvals and guardrail hits stre
   ).toBeVisible();
 
   await main.locator('a[href*="tab=runs"]').click();
+
   await expect(
     main.getByText("The renewal tool timed out").or(main.getByText("failed")),
   ).toBeVisible();
 
   await main.locator('a[href*="tab=approvals"]').click();
+
   await expect(
     main.getByText("requestDiscountApproval").filter({ visible: true }),
   ).toBeVisible();
@@ -68,6 +70,7 @@ test("an agent opens instantly, then its runs, approvals and guardrail hits stre
   ).toBeVisible();
 
   await main.locator('a[href*="tab=guardrails"]').click();
+
   await expect(
     main.getByText("The reply left the renewal topic"),
   ).toBeVisible();
@@ -89,6 +92,7 @@ test("an approval is decided from the agent page without the model", async ({
   const row = main.getByRole("row", { name: /waiveSetupFee/ });
 
   await row.getByRole("button", { name: "Approve" }).click();
+
   await expect(main.getByText("Approved").first()).toBeVisible();
   await expect(row).toHaveCount(0);
 });
@@ -172,6 +176,7 @@ for (const path of [
 ]) {
   test(`${path} streams its KPI band behind the header`, async ({ page }) => {
     await page.goto(path);
+
     await expect(
       page.getByRole("main").getByTestId("kpi-band").filter({ visible: true }),
     ).toBeVisible();

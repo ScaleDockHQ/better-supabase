@@ -45,8 +45,11 @@ describe("watchSession", () => {
 
     await flush();
     await watcher.check();
+
     expect(onChange).not.toHaveBeenCalled();
+
     await watcher.check();
+
     expect(onChange).toHaveBeenCalledWith({
       reason: "ended",
       status: body("ended"),
@@ -57,6 +60,7 @@ describe("watchSession", () => {
       "/api/session-status",
       expect.objectContaining({ cache: "no-store" }),
     );
+
     watcher.stop();
   });
 
@@ -71,9 +75,11 @@ describe("watchSession", () => {
     });
 
     await watcher.check();
+
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ reason: "claims_changed", source: "check" }),
     );
+
     watcher.stop();
   });
 
@@ -109,6 +115,7 @@ describe("watchSession", () => {
 
     expect(fetch).toHaveBeenCalledTimes(4);
     expect(onChange).not.toHaveBeenCalled();
+
     watcher.stop();
   });
 
@@ -127,13 +134,16 @@ describe("watchSession", () => {
     });
 
     await vi.advanceTimersByTimeAsync(1000);
+
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ reason: "banned" }),
     );
+
     vi.useRealTimers();
     await new Promise((resolve) => {
       setTimeout(resolve, 20);
     });
+
     expect(heard).toHaveBeenCalledWith({
       type: "better-supabase:session",
       reason: "banned",
@@ -161,11 +171,13 @@ describe("watchSession", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 20);
     });
+
     expect(tab).toHaveBeenCalledExactlyOnceWith({
       reason: "signed_out",
       status: null,
       source: "tab",
     });
+
     watcher.stop();
     second.stop();
     other.close();
@@ -193,19 +205,23 @@ describe("watchSession in a browser", () => {
     });
 
     await flush();
+
     expect(fetch).toHaveBeenCalledOnce();
 
     win.dispatchEvent(new Event("focus"));
     await flush();
+
     expect(fetch).toHaveBeenCalledOnce();
 
     doc.visibilityState = "visible";
     doc.dispatchEvent(new Event("visibilitychange"));
     await flush();
+
     expect(fetch).toHaveBeenCalledTimes(2);
 
     win.dispatchEvent(new Event("focus"));
     await flush();
+
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ reason: "signed_out", source: "check" }),
     );
@@ -214,6 +230,7 @@ describe("watchSession in a browser", () => {
     watcher.stop();
     win.dispatchEvent(new Event("focus"));
     await flush();
+
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
@@ -237,9 +254,12 @@ describe("watchSession in a browser", () => {
     });
 
     const first = watcher.check();
+
     expect(watcher.check()).toBe(first);
+
     watcher.stop();
     release(Response.json(body("active")));
+
     expect(await first).toBeUndefined();
 
     const malformed = [
@@ -256,9 +276,11 @@ describe("watchSession in a browser", () => {
     });
 
     await flush();
+
     expect(await odd.check()).toBeUndefined();
     expect(await odd.check()).toBeUndefined();
     expect(onStatus).not.toHaveBeenCalled();
+
     odd.stop();
   });
 
@@ -271,6 +293,7 @@ describe("watchSession in a browser", () => {
     const watcher = watchSession(onChange);
 
     await flush();
+
     expect(fetch).toHaveBeenCalledWith(
       "/api/session-status",
       expect.objectContaining({ method: "GET" }),
@@ -294,6 +317,7 @@ describe("watchSession in a browser", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 20);
     });
+
     expect(onChange).not.toHaveBeenCalled();
 
     watcher.stop();

@@ -114,6 +114,7 @@ describe("valibot generator", () => {
 describe("standard schema generator", () => {
   it("validates the same shapes without a validation library", () => {
     const props = standardSchemas.customersInsert["~standard"];
+
     expect(props.vendor).toBe("better-supabase");
     expect(props.validate({ ...customer, extra: 1 })).toEqual({
       value: customer,
@@ -185,6 +186,7 @@ describe("json schema generator", () => {
     };
 
     const insert = doc.$defs["customersInsert"];
+
     expect(insert?.required).toEqual(["organizationId", "name"]);
     expect(insert?.properties["status"]).toEqual({
       type: "string",
@@ -328,8 +330,11 @@ const lines = (text: string) => text.split("\n");
 describe("zod()", () => {
   it("writes a schema per variant with every scalar kind", async () => {
     const [file] = await zod({ json }).generate(input);
+
     expect(file!.path).toBe("src/generated.zod.ts");
+
     const text = lines(file!.contents);
+
     expect(text).toContain(
       'import type { InsertOf, RowOf, UpdateOf } from "./generated.ts";',
     );
@@ -388,6 +393,7 @@ describe("zod()", () => {
 
   it("honours a custom output path", async () => {
     const [file] = await zod({ output: "src/schemas/zod.ts" }).generate(input);
+
     expect(file!.path).toBe("src/schemas/zod.ts");
     expect(file!.contents).toContain('from "../generated.ts";');
   });
@@ -395,6 +401,7 @@ describe("zod()", () => {
   it("writes the functional zod/mini API with flavor mini", async () => {
     const [file] = await zod({ json, flavor: "mini" }).generate(input);
     const text = lines(file!.contents);
+
     expect(text).toContain('import { z } from "zod/mini";');
     expect(text).toEqual(
       expect.arrayContaining([
@@ -414,8 +421,11 @@ describe("zod()", () => {
 describe("valibot()", () => {
   it("writes a schema per variant with every scalar kind", async () => {
     const [file] = await valibot({ json }).generate(input);
+
     expect(file!.path).toBe("src/generated.valibot.ts");
+
     const text = lines(file!.contents);
+
     expect(text).toContain(
       'import { payloadSchema, rawSchema } from "./schemas.ts";',
     );
@@ -451,6 +461,7 @@ describe("valibot()", () => {
 
   it("honours a custom output path", async () => {
     const [file] = await valibot({ output: "lib/v.ts" }).generate(input);
+
     expect(file!.path).toBe("lib/v.ts");
   });
 });
@@ -499,8 +510,11 @@ describe("jsonSchema()", () => {
 describe("standardSchema()", () => {
   it("writes a field spec per column with every scalar kind", async () => {
     const [file] = await standardSchema({ json }).generate(input);
+
     expect(file!.path).toBe("src/generated.standard.ts");
+
     const text = lines(file!.contents);
+
     expect(text).toContain(
       'import { type TableSchema, tableSchema } from "better-supabase";',
     );
@@ -543,6 +557,7 @@ describe("standardSchema()", () => {
 
   it("honours a custom output path", async () => {
     const [file] = await standardSchema({ output: "lib/s.ts" }).generate(input);
+
     expect(file!.path).toBe("lib/s.ts");
     expect(file!.contents).toContain('from "../src/generated.ts";');
   });
@@ -551,6 +566,7 @@ describe("standardSchema()", () => {
 describe("split validator modules and concrete object APIs", () => {
   it("preserves concrete Zod and Valibot object APIs via satisfies", async () => {
     const [zodFile] = await zod().generate(input);
+
     expect(zodFile!.contents).toContain("export const eventsRow = z.object({");
     expect(zodFile!.contents).toContain(
       "satisfies z.ZodType<RowOf<'events'>>;",
@@ -560,6 +576,7 @@ describe("split validator modules and concrete object APIs", () => {
     );
 
     const [valibotFile] = await valibot().generate(input);
+
     expect(valibotFile!.contents).toContain(
       "export const eventsRow = v.pipe(v.object({",
     );
@@ -607,6 +624,7 @@ describe("split validator modules and concrete object APIs", () => {
     };
 
     const zodFiles = await zod({ split: true }).generate(withBlock);
+
     expect(zodFiles.map((f) => f.path)).toEqual(
       expect.arrayContaining([
         "src/generated.zod.ts",
@@ -625,6 +643,7 @@ describe("split validator modules and concrete object APIs", () => {
     expect(zodBlock.contents).toContain("export const taskInput = z.object({");
 
     const valibotFiles = await valibot({ split: true }).generate(withBlock);
+
     expect(valibotFiles.map((f) => f.path)).toEqual(
       expect.arrayContaining([
         "src/generated.valibot.ts",
@@ -652,6 +671,7 @@ describe("split validator modules and concrete object APIs", () => {
     }).generate(withBlock);
 
     const zodEvents = zodSplitJson.find((f) => f.path === "src/zod/events.ts")!;
+
     expect(zodEvents.contents).toContain(
       'import { payloadSchema } from "../schemas.ts";',
     );

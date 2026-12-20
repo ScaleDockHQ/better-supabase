@@ -78,6 +78,7 @@ describe("deleteAccount", () => {
   it("takes the service client itself, from the server entry", async () => {
     const { betterSupabase, deleteUser, service } = setup();
     const server = await import("../../src/server/accounts/index.ts");
+
     expect(
       await server.deleteAccount(betterSupabase, service(), USER).orThrow(),
     ).toEqual({ userId: USER, removed: {} });
@@ -143,7 +144,9 @@ describe("deleteAccount", () => {
     });
 
     expect(result.ok && result.data.removed).toEqual({ documents: 1001 });
+
     const removes = storage.calls.filter((call) => call.method === "remove");
+
     expect(removes.map((call) => (call.args[0] as string[]).length)).toEqual([
       1000, 1,
     ]);
@@ -152,6 +155,7 @@ describe("deleteAccount", () => {
 
   it("works without buckets and uses an empty context", async () => {
     const { betterSupabase, deleteUser, notices, service } = setup();
+
     expect(await deleteAccount(betterSupabase, service, USER)).toEqual({
       ok: true,
       data: { userId: USER, removed: {} },
@@ -253,6 +257,7 @@ describe("deleteAccount", () => {
     });
 
     expect(!passes.ok && passes.error.hint).toContain("BS406");
+
     queries.length = 0;
 
     const notUuid = await deleteAccount(betterSupabase, service, USER, {
@@ -288,6 +293,7 @@ describe("deleteAccount", () => {
         ),
       }),
     ).toMatchObject({ ok: false, error: { hint: "OWNER_REQUIRED" } });
+
     queries.length = 0;
 
     const missing = setup({
@@ -386,6 +392,7 @@ describe("deleteAccount", () => {
     });
 
     const result = await deleteAccount(betterSupabase, service, USER);
+
     expect(result).toMatchObject({
       ok: false,
       error: { kind, table: "auth.users", message: error.message },
@@ -405,6 +412,7 @@ describe("deleteAccount", () => {
     });
 
     const result = await deleteAccount(betterSupabase, service, USER);
+
     expect(result).toMatchObject({
       ok: false,
       error: { kind: "conflict", code: "unexpected_failure" },
@@ -425,6 +433,7 @@ describe("deleteAccount", () => {
     });
 
     const odd = setup({ deleteUser: () => Promise.reject("nope") });
+
     expect(
       await deleteAccount(odd.betterSupabase, odd.service, USER),
     ).toMatchObject({

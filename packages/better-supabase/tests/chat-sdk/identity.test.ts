@@ -55,6 +55,7 @@ describe("chatIdentityOf", () => {
 describe("resolveChatAuthor", () => {
   it("prefers the explicit resolver over the server hook", async () => {
     const hook = vi.fn(() => ALICE);
+
     expect(
       await resolveChatAuthor(author("U-x"), {
         principalByIdentity: () => null,
@@ -84,6 +85,7 @@ describe("botJobs", () => {
     const enqueue = vi.fn(async () => 7);
     const ticketFor = vi.fn(async (userId: string) => `ticket-${userId}`);
     const jobs = botJobs({ enqueue, ticketFor, principalByIdentity: linked });
+
     expect(await jobs.enqueue(author("U-alice"), { text: "hi" })).toEqual({
       result: 7,
       author: ALICE,
@@ -125,6 +127,7 @@ describe("botJobs", () => {
 
   it("enqueues nothing when resolving or issuing the ticket fails", async () => {
     const enqueue = vi.fn(() => 1);
+
     await expect(
       botJobs({
         enqueue,
@@ -189,6 +192,7 @@ describe("chatActions", () => {
   it("refuses an unlinked author before the hook runs", async () => {
     const onAction = vi.fn<ChatActionHook>(() => ({ allowed: true }));
     const decide = chatActions({ principalByIdentity: linked, onAction });
+
     expect(await decide({ ...approve, author: author("U-stranger") })).toEqual({
       allowed: false,
       reason: "unlinked",
@@ -239,6 +243,7 @@ describe("chatActions", () => {
     });
 
     const contact = { ...approve, author: author("U-contact") };
+
     expect(await decide(contact)).toEqual({
       allowed: true,
       author: { kind: "contact", contactId: "contact-1" },

@@ -22,6 +22,7 @@ describe("activity module", () => {
 
   it("keeps the tenant check alone without the subjects module", () => {
     const sql = render(["timeline"]);
+
     expect(sql).not.toContain('"activity_subject_readable"("subject_type"');
     expect(sql).toContain(`'source', 'event'`);
     expect(sql).not.toContain("audit_events");
@@ -29,6 +30,7 @@ describe("activity module", () => {
 
   it("checks can_subject per row and once for a subject's timeline", () => {
     const sql = render(["timeline", "subjects"]);
+
     expect(sql).toContain(
       `return coalesce("better_supabase"."can_subject"(subject_type, subject_id, 'read'), false);`,
     );
@@ -67,6 +69,7 @@ describe("activity module", () => {
 
   it("filters by sources and leaves out deliveries and runs without their modules", () => {
     const sql = render(["timeline", "subjects"]);
+
     expect(sql).toContain("sources text[] default null");
     expect(sql).toContain(
       `(list_activity.sources is null or 'event' = any (list_activity.sources))`,
@@ -76,6 +79,7 @@ describe("activity module", () => {
 
   it("unions a registered subject's workflow runs, read as the caller", () => {
     const sql = render(["permissions", "timeline", "subjects", "workflows"]);
+
     expect(sql).toContain(`from "better_supabase"."workflow_runs" r`);
     expect(sql).toContain(`'type', 'run.' || r."status"`);
     expect(sql).toContain(

@@ -101,6 +101,7 @@ describe.skipIf(!live)("queues and schedulers", () => {
       );
 
       await s.rows(none!.command);
+
       expect(await waiting(s, "it_sched")).toBe(0);
 
       const [some] = await s.rows<{ command: string }>(
@@ -108,6 +109,7 @@ describe.skipIf(!live)("queues and schedulers", () => {
       );
 
       await s.rows(some!.command);
+
       expect(await waiting(s, "it_sched")).toBe(1);
     } finally {
       await s.close();
@@ -275,6 +277,7 @@ describe.skipIf(!live)("queues and schedulers", () => {
     const run = schedules.fire("it_3adirect", "better-supabase");
 
     vq.publish(run.topic, run.message);
+
     expect(await vq.deliver("it_sched")).toEqual([]);
     expect(seen).toEqual([{ n: 6 }]);
   });

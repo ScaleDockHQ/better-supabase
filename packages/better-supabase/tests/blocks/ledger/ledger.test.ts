@@ -280,7 +280,9 @@ describe("createLedger", () => {
       actorId: "u1",
     });
     expect(entry?.memo).toBeUndefined();
+
     await ledger.entries({ accountId: "a1" }).orThrow();
+
     expect(fake.calls).toEqual([
       [
         "ledger_account_entries",
@@ -331,12 +333,14 @@ describe("createLedger", () => {
       .orThrow();
 
     expect(captured.transactionId).toBe("t3");
+
     await ledger.capture({
       holdId: "h1",
       input: { toAccountId: "a3", kind: "order.capture" },
     });
 
     const released = await ledger.release("h1").orThrow();
+
     expect(released.status).toBe("released");
     expect(released.expiresAt).toBeUndefined();
 

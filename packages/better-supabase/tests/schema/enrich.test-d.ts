@@ -47,6 +47,7 @@ describe("EnrichDatabase", () => {
     expectTypeOf<keyof Task["Row"]>().toEqualTypeOf<
       keyof Raw["public"]["Tables"]["tasks"]["Row"]
     >();
+
     void client
       .from("tasks")
       .insert({ organization_id: "o", project_id: "p", title: "Review" });
@@ -71,6 +72,7 @@ describe("EnrichDatabase", () => {
     expectTypeOf<Pick<Contact["Update"], "email_domain">>().toEqualTypeOf<{
       email_domain?: never;
     }>();
+
     // @ts-expect-error An override cannot make a generated column writable.
     void client.from("contacts").update({ email_domain: "example.org" });
   });
@@ -85,6 +87,7 @@ describe("EnrichDatabase", () => {
     expectTypeOf<
       Pick<Customer["Insert"], "metadata" | "status">
     >().toEqualTypeOf<{ metadata?: Metadata; status?: Status }>();
+
     void client.from("customers").update({ metadata: { tags: ["new"] } });
     // @ts-expect-error The JSON column no longer accepts arbitrary JSON.
     void client.from("customers").update({ metadata: { tags: [123] } });

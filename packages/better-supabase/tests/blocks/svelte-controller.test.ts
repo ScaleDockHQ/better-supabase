@@ -96,6 +96,7 @@ describe("useBlockController (Svelte)", () => {
 
     expect(counter.given()).toMatchObject({ label: "a", auth: client.auth });
     expect(counter.given()?.ports.topic).toBe(client.ports?.topic);
+
     mounted.unmount();
 
     expect(() =>
@@ -116,8 +117,11 @@ describe("useBlockController (Svelte)", () => {
     });
 
     expect(started).toBe(0);
+
     $.flush();
+
     expect(counter.starts()).toBe(1);
+
     stop();
   });
 
@@ -131,9 +135,11 @@ describe("useBlockController (Svelte)", () => {
     );
 
     mounted.bound.actions.push({ token: { v: 1, calls: [] }, label: "Moved" });
+
     expect(mounted.read().entries.map((entry) => entry.label)).toEqual([
       "Moved",
     ]);
+
     mounted.unmount();
   });
 });

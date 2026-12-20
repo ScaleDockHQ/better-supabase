@@ -49,12 +49,14 @@ select set_config('request.jwt.claim.role', 'service_role', false);
 describe("external notification recipients (render)", () => {
   it("stays off by default", () => {
     const sql = unnamedChecks(moduleBody("notifications", { modules: {} })!);
+
     expect(sql).not.toContain("v_external");
     expect(sql).toContain(`"user_id" uuid not null references auth.users`);
   });
 
   it("makes the user optional and requires exactly one target", () => {
     const sql = unnamedChecks(moduleBody("notifications", { modules: ON })!);
+
     expect(sql).toContain(`"user_id" uuid references auth.users`);
     expect(sql).toContain(`"contact_id" uuid`);
     expect(sql).toContain("num_nonnulls");
@@ -138,6 +140,7 @@ describe(
       );
 
       const claimed = row?.claimed ?? [];
+
       expect(claimed.map((each) => each.user_id)).toEqual([null, null]);
       expect(
         claimed

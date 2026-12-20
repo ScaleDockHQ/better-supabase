@@ -145,20 +145,25 @@ describe("createSettingsController", () => {
     });
 
     expect(controller.getSnapshot().fields).toHaveLength(4);
+
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().values).toMatchObject({ weeklyDigest: true, pageSize: 25 });
+
     expectTypeOf(view().values?.weeklyDigest).toEqualTypeOf<
       boolean | undefined
     >();
 
     const saving = view().set("weeklyDigest", false);
+
     expect(view().saving).toBe("weeklyDigest");
     expect((await saving).ok).toBe(true);
     expect(view().values?.weeklyDigest).toBe(false);
     expect(view().saving).toBeUndefined();
 
     const invalid = await view().set("pageSize", 2.5);
+
     expect(invalid.ok).toBe(false);
     expect(view().error?.kind).toBe("validation");
     expect(view().values?.pageSize).toBe(25);
@@ -170,6 +175,7 @@ describe("createSettingsController", () => {
     expect(view().values?.pageSize).toBe(50);
     expect((await view().setField("pageSize", "many")).ok).toBe(false);
     expect(view().values?.pageSize).toBe(50);
+
     unmount();
   });
 
@@ -186,9 +192,11 @@ describe("createSettingsController", () => {
 
     const idle = mount(waiting);
     await flush();
+
     expect(call).not.toHaveBeenCalled();
     expect((await idle.view().set("seats", 3)).ok).toBe(false);
     expect((await idle.view().reset("seats")).ok).toBe(false);
+
     await idle.view().refresh();
     idle.unmount();
 
@@ -202,18 +210,25 @@ describe("createSettingsController", () => {
     );
 
     await flush();
+
     expect(call).toHaveBeenCalledWith("api", "get_organization_settings", {
       tenant: "org-1",
     });
+
     await view().set("weekStart", "sunday");
+
     expect(view().values?.weekStart).toBe("sunday");
 
     call.mockRejectedValueOnce(new Error("offline"));
+
     expect((await view().reset("weekStart")).ok).toBe(false);
     expect(view().error?.message).toBe("offline");
+
     call.mockRejectedValueOnce(new Error("down"));
     await view().refresh();
+
     expect(view().error?.message).toBe("down");
+
     unmount();
   });
 

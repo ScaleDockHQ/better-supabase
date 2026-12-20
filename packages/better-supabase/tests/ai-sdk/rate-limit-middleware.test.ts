@@ -103,6 +103,7 @@ describe("rateLimitMiddleware", () => {
     });
 
     const result = await generateText({ model: wrapped, prompt: "Hi" });
+
     expect(result.text).toBe("Hi");
     expect(calls.generate).toBe(1);
     expect(checks).toEqual([
@@ -143,6 +144,7 @@ describe("rateLimitMiddleware", () => {
       prompt: "Hi",
       onError: ({ error }) => streamErrors.push(error),
     }).consumeStream();
+
     expect(streamErrors[0]).toBeInstanceOf(DbException);
     expect(calls).toEqual({ generate: 0, stream: 0 });
   });
@@ -161,6 +163,7 @@ describe("rateLimitMiddleware", () => {
     });
 
     await generateText({ model: unkeyed, prompt: "Hi" });
+
     expect(checks).toEqual([]);
 
     const closed = wrapLanguageModel({
@@ -183,6 +186,7 @@ describe("rateLimitMiddleware", () => {
     });
 
     await generateText({ model: open, prompt: "Hi" });
+
     expect(calls.generate).toBe(2);
   });
 });

@@ -28,6 +28,7 @@ const pages: readonly DocsPageSummary[] = [
 describe("searchDocs", () => {
   it("ranks title matches above path matches", () => {
     const hits = searchDocs(pages, "hono");
+
     expect(hits[0]?.url).toBe("/docs/frameworks/hono");
   });
 

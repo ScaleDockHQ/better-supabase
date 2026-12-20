@@ -16,8 +16,11 @@ const body = (module: string, files: ReturnType<typeof renderBlocks>): string =>
 describe("deals module", () => {
   it("renders the deals table before pipelines binds it", () => {
     const modules = render().map((file) => file.module);
+
     expect(modules.indexOf("deals")).toBeLessThan(modules.indexOf("pipelines"));
+
     const pipelines = body("pipelines", render());
+
     expect(pipelines).toContain(
       'create trigger bsb_pipeline_deal before insert or update of "stage_id", "pipeline_id", "owner_id" on "better_supabase"."deals"',
     );

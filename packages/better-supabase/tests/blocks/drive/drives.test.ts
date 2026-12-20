@@ -159,6 +159,7 @@ describe("drive drives and connections", () => {
     ).toBe(true);
 
     const [grant] = await drive.driveGrants("d1").orThrow();
+
     expect(grant?.role).toBe("editor");
 
     expect(fake.calls.map(([, fn, args]) => [fn, args])).toEqual([
@@ -279,6 +280,7 @@ describe("drive drives and connections", () => {
     });
 
     const released = await drive.releaseHold("n1").orThrow();
+
     expect(released.legalHoldUntil).toBeUndefined();
     expect(released.held).toBe(false);
 

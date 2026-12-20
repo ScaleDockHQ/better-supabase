@@ -59,6 +59,7 @@ describe("upgrade with and without the cache", () => {
     // third is the no-op that the cache answers.
     await run(["upgrade", "--cwd", cached]);
     const warm = await run(["upgrade", "--cwd", cached, "--json"]);
+
     expect(warm.code).toBe(0);
     expect(JSON.parse(warm.stdout)).toMatchObject({
       data: { cache: { rendered: 0 } },

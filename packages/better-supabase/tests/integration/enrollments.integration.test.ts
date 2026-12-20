@@ -135,6 +135,7 @@ describe.skipIf(!live)("enrollments", () => {
       ).toBe("active");
 
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.enroll($1, $2, $3, $4)", [
           tenant,
@@ -145,6 +146,7 @@ describe.skipIf(!live)("enrollments", () => {
       ).toBe("ENROLLMENTS_FORBIDDEN");
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           `select type from better_supabase.outbox_events
@@ -181,11 +183,14 @@ describe.skipIf(!live)("enrollments", () => {
       expect(
         (await enrollments.restoreProgram(program.id).orThrow()).archivedAt,
       ).toBeUndefined();
+
       const early = await enrollments.purgeProgram(program.id);
 
       expect(early.ok).toBe(false);
       expect(early.error?.code).toBe("55000");
+
       await enrollments.archiveProgram(program.id).orThrow();
+
       expect(await enrollments.purgeProgram(program.id).orThrow()).toBe(true);
     } finally {
       await s.close();

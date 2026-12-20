@@ -147,6 +147,7 @@ describe("testFlow", () => {
       },
       async (t) => {
         order.push(t.tenant);
+
         expect(t.as("seller")).toBe(t.as("seller"));
 
         await Promise.all([
@@ -182,6 +183,7 @@ describe("testFlow", () => {
           await expect(t.sql("seller").queryRaw("boom")).rejects.toThrow(
             "refused",
           );
+
           await t.sql("seller").queryRaw("after");
 
           throw new Error("the test failed");
@@ -236,6 +238,7 @@ describe("testFlow", () => {
 
         await t.expectEvents(["a.done", "c.done"]);
         await t.expectEvents([]);
+
         await expect(t.expectEvents(["c.done", "a.done"])).rejects.toThrow(
           "no a.done after c.done; the events were a.done, c.done",
         );
@@ -345,7 +348,9 @@ describe("testFlow", () => {
       },
       async (t) => {
         expect(await t.trace(payment)).toBe(trace);
+
         await t.expectTrace(payment, ["invoice"], "targets");
+
         await expect(t.expectTrace(payment, ["order"])).rejects.toThrow(
           "the trace of payment p1 is invoice; expected order",
         );

@@ -157,6 +157,7 @@ describe("createContracts", () => {
     expect((await contracts.fromQuote({ quoteId: "q1" }).orThrow()).id).toBe(
       "k2",
     );
+
     await contracts
       .fromQuote({ quoteId: "q1", input: { title: "NDA", noticeDays: 30 } })
       .orThrow();
@@ -391,6 +392,7 @@ describe("createContracts", () => {
       renewed: 2,
       expired: 1,
     });
+
     await contracts
       .runRenewals(Temporal.PlainDate.from("2026-12-31"))
       .orThrow();

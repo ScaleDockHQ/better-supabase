@@ -37,6 +37,7 @@ describe("createFlags", () => {
     };
 
     const admin = createFlags({ transport, schema: "app" });
+
     expect((await admin.list().orThrow())[0]).toMatchObject({
       key: "beta",
       rolloutBps: 1000,
@@ -61,6 +62,7 @@ describe("createFlags", () => {
         .override({ key: "beta", target: { userId: "u1" }, variant: null })
         .orThrow(),
     ).toBe(true);
+
     await admin
       .override({
         key: "beta",
@@ -68,6 +70,7 @@ describe("createFlags", () => {
         variant: "on",
       })
       .orThrow();
+
     expect(calls.slice(1)).toEqual([
       [
         "app",
@@ -155,12 +158,14 @@ describe("createFlags", () => {
     await admin
       .upsert({ key: "beta", input: { enabled: true }, message: "Ship it" })
       .orThrow();
+
     expect(calls[0]).toEqual([
       "upsert_flag",
       { key: "beta", definition: { enabled: true }, message: "Ship it" },
     ]);
 
     const history = await admin.history("beta").orThrow();
+
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({
       revision: 2,

@@ -146,6 +146,7 @@ describe.skipIf(!live)("hiring", () => {
           card: { rating: 4, recommendation: "strong_yes" },
         })
         .orThrow();
+
       expect(
         hint(
           await hiring.score({
@@ -166,11 +167,13 @@ describe.skipIf(!live)("hiring", () => {
         })
         .orThrow();
       const detail = await hiring.detail(application.id).orThrow();
+
       expect(detail.scorecards).toHaveLength(2);
       expect(detail.averageRating).toBe(3);
       expect(detail.interviews).toHaveLength(1);
 
       const hired = await hiring.hire(application.id).orThrow();
+
       expect(hired.state).toBe("hired");
       expect(hired.hiredAt).toBeDefined();
 
@@ -211,7 +214,9 @@ describe.skipIf(!live)("hiring", () => {
         .orThrow();
 
       expect(closed.closedAt).toBeDefined();
+
       await s.as(interviewer);
+
       expect(
         hint(
           await hiring.saveJob({ organizationId: org, job: { title: "x" } }),

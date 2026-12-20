@@ -89,6 +89,7 @@ describe("createLegalEntities", () => {
     await entities
       .update({ id: "le1", input: { registrationScheme: null } })
       .orThrow();
+
     expect(t.calls[1]?.[1]).toEqual({
       legal_entity_id: "le1",
       patch: { registration_scheme: null },

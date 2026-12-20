@@ -121,6 +121,7 @@ describe("publicVulnerabilityFeed osv", () => {
     );
 
     const found = await feed.osv("A/1");
+
     expect(found.data?.id).toBe("A/1");
     expect(urls[0]).toContain("A%2F1");
     expect((await feed.osv("MISSING")).data).toBeUndefined();

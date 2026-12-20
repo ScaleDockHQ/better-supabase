@@ -38,8 +38,11 @@ const token = { token: "tok-1", headers: { authorization: "Bearer tok-1" } };
 describe("cloudEvents", () => {
   it("writes a structured event, or a batch for a batch endpoint", async () => {
     const encoder = cloudEvents();
+
     expect(encoder.signed).toBe(true);
+
     const one = await encoder.encode([event()], target);
+
     expect(one.headers["content-type"]).toBe("application/cloudevents+json");
     expect(JSON.parse(one.body)).toMatchObject({ id: "del-1" });
 
@@ -58,8 +61,11 @@ describe("cloudEvents", () => {
 describe("standardEnvelope", () => {
   it("writes the 0.8 body, or an array of them for a batch endpoint", async () => {
     const encoder = standardEnvelope();
+
     expect(encoder.signed).toBe(true);
+
     const one = await encoder.encode([event()], target);
+
     expect(one.headers["content-type"]).toBe("application/json");
     expect(JSON.parse(one.body)).toEqual({
       type: "invoice.paid",
@@ -108,8 +114,10 @@ describe("otlpLogs", () => {
     );
 
     expect(encoded.headers["content-type"]).toBe("application/json");
+
     const request = JSON.parse(encoded.body);
     const [resourceLogs] = request.resourceLogs;
+
     expect(resourceLogs.resource.attributes).toEqual([
       { key: "service.name", value: { stringValue: "billing" } },
       {
@@ -117,7 +125,9 @@ describe("otlpLogs", () => {
         value: { stringValue: "production" },
       },
     ]);
+
     const [first, second] = resourceLogs.scopeLogs[0].logRecords;
+
     expect(first).toMatchObject({
       timeUnixNano: "1791021600000000000",
       severityNumber: 9,
@@ -164,7 +174,9 @@ describe("otlpLogs", () => {
     expect(records[0].body).toEqual({ stringValue: "plain" });
     expect(records[0].severityText).toBe("TRACE");
     expect(records[1].body).toEqual({ stringValue: "Symbol(x)" });
+
     const defaults = await otlpLogs().encode([event()], target);
+
     expect(
       JSON.parse(defaults.body).resourceLogs[0].resource.attributes,
     ).toEqual([
@@ -249,7 +261,9 @@ describe("splunkHec", () => {
       event: event(),
     });
     expect(second.time).toBeGreaterThan(0);
+
     const defaults = await splunkHec().encode([event()], target);
+
     expect(JSON.parse(defaults.body)).toMatchObject({
       source: "https://app.example.com/webhooks",
       sourcetype: "_json",
@@ -281,6 +295,7 @@ describe("splunkHec", () => {
 describe("securityEvents", () => {
   it("sends data.set as an RFC 8935 body, unsigned", async () => {
     const encoder = securityEvents();
+
     expect(encoder).toMatchObject({ name: "set", signed: false });
 
     const encoded = await encoder.encode(
@@ -334,6 +349,7 @@ describe("encoderRegistry", () => {
     };
 
     const registry = encoderRegistry([custom]);
+
     expect([...registry.keys()]).toEqual([
       "cloudevents",
       "standard",

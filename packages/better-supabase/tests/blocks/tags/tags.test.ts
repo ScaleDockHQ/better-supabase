@@ -67,7 +67,9 @@ describe("createTags", () => {
     });
     expect(fake.calls).toHaveLength(0);
     expect(await tags.delete("g1").orThrow()).toBe(true);
+
     session.tenant = "org-2";
+
     expect(await tags.list({ kind: "deal" }).orThrow()).toEqual([]);
     expect(fake.calls.at(-1)).toEqual([
       "list_tags",

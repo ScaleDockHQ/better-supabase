@@ -81,6 +81,7 @@ describe("watcherSink", () => {
         authorId: "u1",
       }),
     ]);
+
     expect(sent).toEqual([
       expect.objectContaining({
         type: "comment.posted",
@@ -115,6 +116,7 @@ describe("watcherSink", () => {
       event("comment.created", { subjectType: "task", subjectId: "42" }),
       event("comment.created", "not an object"),
     ]);
+
     expect(sent).toEqual([]);
   });
 
@@ -148,6 +150,7 @@ describe("watcherSink", () => {
         { partitionkey: "org_2" },
       ),
     ]);
+
     expect(sent[0]).toMatchObject({
       type: "reminder.due",
       tenant: "org_2",
@@ -200,6 +203,7 @@ describe("watcherHandler", () => {
         null,
       ),
     ]);
+
     expect(
       sent.map((n) => [n["key"], n["tenant"], n["actor"] ?? null]),
     ).toEqual([

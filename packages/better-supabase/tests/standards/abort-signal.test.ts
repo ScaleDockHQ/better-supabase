@@ -72,9 +72,12 @@ describe("AbortSignal", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
+
     expect(seen.at(-1)).toBeDefined();
+
     controller.abort(new DOMException("stop", "AbortError"));
     const result = await pending;
+
     expect(!result.ok && result.error.kind).toBe("aborted");
   });
 

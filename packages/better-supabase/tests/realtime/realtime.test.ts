@@ -172,6 +172,7 @@ describe("defineTopic", () => {
 
   it("generates policies with tenant and owner checks", () => {
     const sql = notifications.sql();
+
     expect(sql).toContain(
       'create policy "bsb_topic_organization_notifications_receive" on realtime.messages for select to authenticated',
     );
@@ -187,7 +188,9 @@ describe("defineTopic", () => {
     expect(sql).toContain(
       "split_part((select realtime.topic()), ':', 4) = (select auth.uid())::text",
     );
+
     const open = defineTopic("room:{roomId}").sql();
+
     expect(open).not.toContain("split_part");
     expect(open).not.toContain("for insert");
   });
@@ -276,11 +279,13 @@ describe("defineTopic", () => {
       );
 
       await subscription.ready;
+
       expect(raw.realtime.setAuth).toHaveBeenCalledWith();
       expect(raw.channel).toHaveBeenCalledWith(
         "organization:o1:notifications:u1",
         { config: { private: true, broadcast: { self: false } } },
       );
+
       emit("created", { title: "Hi", extra: 1 });
       emit("created", { nope: true });
       emit("deleted", { id: 1 });
@@ -303,7 +308,9 @@ describe("defineTopic", () => {
       { id: 1 },
       expect.objectContaining({ event: "deleted" }),
     );
+
     await flush();
+
     expect(removed).toHaveLength(1);
   });
 
@@ -324,20 +331,29 @@ describe("defineTopic", () => {
     );
 
     await b.ready;
+
     expect(raw.channel).toHaveBeenCalledOnce();
     expect(channel.subscribe).toHaveBeenCalledOnce();
     expect(statuses).toEqual(["joining", "subscribed"]);
+
     emit("deleted", { id: 1 });
     await flush();
+
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
+
     await a.unsubscribe();
+
     expect(removed).toHaveLength(0);
+
     emit("deleted", { id: 2 });
     await flush();
+
     expect(second).toHaveBeenCalledTimes(2);
     expect(first).toHaveBeenCalledOnce();
+
     await b.unsubscribe();
+
     expect(removed).toHaveLength(1);
     expect(() =>
       notifications.subscribe(client, values, {}, { self: true }),
@@ -348,6 +364,7 @@ describe("defineTopic", () => {
     const { client } = fakeClient();
     const values = { organizationId: "o1", userId: "u1" };
     using first = notifications.subscribe(client, values, {});
+
     expect(first.topic).toBe("organization:o1:notifications:u1");
     expect(() =>
       notifications.subscribe(client, values, {}, { self: true }),
@@ -358,9 +375,12 @@ describe("defineTopic", () => {
     const { client, raw, removed } = fakeClient("TIMED_OUT");
     const values = { organizationId: "o1", userId: "u1" };
     const failed = notifications.subscribe(client, values, {});
+
     await expect(failed.ready).rejects.toThrow("Unauthorized");
     expect(removed).toHaveLength(1);
+
     const again = notifications.subscribe(client, values, {});
+
     await expect(again.ready).rejects.toThrow("Unauthorized");
     expect(raw.channel).toHaveBeenCalledTimes(2);
   });
@@ -392,11 +412,13 @@ describe("defineTopic", () => {
 
     expect(invalid.error?.kind).toBe("validation");
     expect(channel.httpSend).not.toHaveBeenCalled();
+
     await notifications
       .send(client, { organizationId: "o1", userId: "u1" }, "created", {
         title: "Hi",
       })
       .orThrow();
+
     expect(channel.httpSend).toHaveBeenCalledWith("created", { title: "Hi" });
   });
 
@@ -417,9 +439,12 @@ describe("defineTopic", () => {
         title: "Hi",
       })
       .orThrow();
+
     expect(raw.removeChannel).not.toHaveBeenCalled();
     expect(raw.realtime.setAuth).not.toHaveBeenCalled();
+
     await subscription.unsubscribe();
+
     expect(raw.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -443,6 +468,7 @@ describe("defineTopic", () => {
         error: `failed ${status}`,
       });
       const result = await room.send(client, { roomId: "r1" }, "ping", {});
+
       expect(result.error).toMatchObject({ kind, message: `failed ${status}` });
       expect((result.error as { status?: number } | null)?.status).toBe(
         reported,
@@ -467,6 +493,7 @@ describe("defineTopic", () => {
     );
 
     await subscription.ready;
+
     expect(channel.subscribe).toHaveBeenCalledOnce();
     expect(raw.realtime.setAuth).not.toHaveBeenCalled();
     expect(raw.channel).toHaveBeenCalledWith("room:r1", {
@@ -488,6 +515,7 @@ describe("defineTopic", () => {
     emit("deleted", { id: 1 });
     emit("created", { title: "Yo" });
     await flush();
+
     expect(created).toHaveBeenCalledExactlyOnceWith(
       { title: "Yo" },
       expect.anything(),
@@ -521,10 +549,12 @@ describe("defineTopic", () => {
     emit("msg", "flat");
     emit("msg", "deep");
     await flush();
+
     expect(onInvalid.mock.calls.map((call) => call[1])).toEqual([
       [{ message: "flat issue" }],
       [{ message: "deep issue", path: [0, "x"] }],
     ]);
+
     // Without onInvalid an invalid payload is dropped.
     const quiet = topic.subscribe(client, { roomId: "r1" }, { msg: vi.fn() });
     await quiet.ready;
@@ -544,9 +574,11 @@ describe("defineTopic", () => {
     );
 
     await subscription.ready;
+
     expect(statuses).toEqual(["joining", "closed"]);
 
     const timedOut = fakeClient("TIMED_OUT", null);
+
     await expect(
       notifications.subscribe(
         timedOut.client,
@@ -556,6 +588,7 @@ describe("defineTopic", () => {
     ).rejects.toThrow("Realtime timed_out on organization:o1:notifications:u1");
 
     const weird = fakeClient("WEIRD", null);
+
     await expect(
       notifications.subscribe(
         weird.client,
@@ -588,6 +621,7 @@ describe("defineTopic", () => {
     await subscription.unsubscribe();
     release();
     await subscription.ready;
+
     expect(channel.subscribe).not.toHaveBeenCalled();
     expect(raw.removeChannel).toHaveBeenCalledOnce();
   });
@@ -628,6 +662,7 @@ describe("presence", () => {
     const { client, channel } = fakeClient();
     using plain = defineTopic("plain:{roomId}").subscribe(client, values, {});
     await plain.ready;
+
     expect(channel.on).not.toHaveBeenCalledWith(
       "presence",
       expect.anything(),
@@ -655,6 +690,7 @@ describe("presence", () => {
       b: [{ presence_ref: "2", nope: 1 }],
     });
     await flush();
+
     expect(onPresence).toHaveBeenCalledWith([
       { key: "a", state: { name: "Ada" } },
     ]);
@@ -675,6 +711,7 @@ describe("presence", () => {
     const onPresence = vi.fn();
     using second = room.subscribe(client, values, {}, { onPresence });
     await flush();
+
     expect(onPresence).toHaveBeenCalledWith([
       { key: "a", state: { name: "Ada" } },
     ]);
@@ -712,6 +749,7 @@ describe("presence", () => {
     await flush();
     release?.();
     await flush();
+
     expect(onPresence).toHaveBeenCalledOnce();
     expect(subscription.members()).toEqual([{ key: "b", state: {} }]);
   });
@@ -720,6 +758,7 @@ describe("presence", () => {
     const { client, channel } = fakeClient();
     using subscription = room.subscribe(client, values, {});
     const bad = await subscription.track({ name: 1 });
+
     expect(bad.ok ? null : bad.error.kind).toBe("validation");
     expect(channel.track).not.toHaveBeenCalled();
     expect((await subscription.track({ name: "Ada" })).ok).toBe(true);
@@ -739,6 +778,7 @@ describe("presence", () => {
     using subscription = small.subscribe(client, values, {});
 
     const big = await subscription.track({ name: "x".repeat(64) });
+
     expect(big.ok ? null : big.error).toMatchObject({
       kind: "validation",
       hint: "REALTIME_PRESENCE_TOO_LARGE",
@@ -761,6 +801,7 @@ describe("presence", () => {
 
     // 128,000 two-byte characters are 256,000 bytes, plus the JSON around them.
     const wide = await subscription.track({ name: "é".repeat(128_000) });
+
     expect(wide.ok ? null : wide.error.hint).toBe(
       "REALTIME_PRESENCE_TOO_LARGE",
     );
@@ -783,21 +824,26 @@ describe("presence", () => {
     const failed = room.subscribe(refused.client, values, {});
     await failed.ready.catch(() => undefined);
     const join = await failed.track({ name: "Ada" });
+
     expect(join.ok ? null : join.error).toMatchObject({
       kind: "network",
       details: "Unauthorized",
     });
+
     await failed.unsubscribe();
 
     const { client, channel } = fakeClient();
     const subscription = room.subscribe(client, values, {});
     channel.track.mockResolvedValueOnce("timed out");
     const timedOut = await subscription.track({ name: "Ada" });
+
     expect(timedOut.ok ? null : timedOut.error.message).toBe(
       "Presence track timed out on room:r1",
     );
+
     await subscription.unsubscribe();
     const closed = await subscription.untrack();
+
     expect(closed.ok ? null : closed.error.kind).toBe("invalid_request");
   });
 
@@ -807,17 +853,23 @@ describe("presence", () => {
     const other = room.subscribe(client, values, {});
     await tracker.track({ name: "Ada" });
     await other.unsubscribe();
+
     expect(channel.untrack).not.toHaveBeenCalled();
+
     const again = room.subscribe(client, values, {}, { lingerMs: 0 });
     await tracker.unsubscribe();
+
     expect(channel.untrack).toHaveBeenCalledOnce();
+
     await again.unsubscribe();
+
     expect(removed).toHaveLength(1);
   });
 
   it("refuses to share a topic between presence and plain definitions", async () => {
     const { client } = fakeClient();
     using subscription = room.subscribe(client, values, {});
+
     expect(subscription.topic).toBe("room:r1");
     expect(() =>
       defineTopic("room:{roomId}").subscribe(client, values, {}),
@@ -833,9 +885,12 @@ describe("presence", () => {
     }).subscribe(client, values, {}, { onPresence });
 
     await subscription.track({ anything: 1 });
+
     expect(channel.track).toHaveBeenCalledWith({ anything: 1 });
+
     sync({ k: [{ presence_ref: "1", anything: 1 }] });
     await flush();
+
     expect(onPresence).toHaveBeenCalledWith([
       { key: "k", state: { anything: 1 } },
     ]);
@@ -911,6 +966,7 @@ describe("defineTopic policies", () => {
 
   it("authorizes presence and adds a send policy for it", () => {
     const sql = defineTopic("room:{roomId}", { presence: true }).sql();
+
     expect(sql).toContain(
       "realtime.messages.extension in ('broadcast', 'presence')",
     );
@@ -1392,6 +1448,7 @@ describe("rowKeys", () => {
 describe("trigger", () => {
   it("calls broadcast_topic with the placeholders and their columns", () => {
     const quotes = defineTopic("organization:{organizationId}:quotes");
+
     expect(quotes.trigger("quotes", { event: "quote.changed" })).toBe(
       [
         "-- better-supabase: broadcast public.quotes changes to organization:{organizationId}:quotes",
@@ -1517,6 +1574,7 @@ describe("trigger", () => {
 
   it("rejects a value for no placeholder and a column with braces", () => {
     const board = defineTopic("board:{boardId}");
+
     expect(() =>
       // @ts-expect-error not a placeholder
       board.trigger("cards", { values: { cardId: "id" } }),

@@ -130,6 +130,7 @@ function setup(options: { exclusive?: boolean } = {}) {
 describe("sqliteEngine on expo-sqlite", () => {
   it("conforms to the executor contract", () => {
     const { executor } = setup();
+
     expect(executor.name).toBe("sqlite");
 
     return testExecutor(executor, {
@@ -212,16 +213,21 @@ describe("expoSqliteDatabase", () => {
       });
 
       await vi.advanceTimersByTimeAsync(0);
+
       expect(list.getSnapshot().data).toEqual([]);
+
       await client.tags.create({ organizationId: ORG, name: "a" }).orThrow();
       await client.tags.create({ organizationId: ORG, name: "b" }).orThrow();
       await client.customers
         .create({ organizationId: ORG, name: "ignored" })
         .orThrow();
       await vi.advanceTimersByTimeAsync(30);
+
       expect(list.getSnapshot().data).toHaveLength(2);
       expect(lengths.at(-1)).toBe(2);
+
       stop();
+
       expect(listeners.size).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -243,8 +249,11 @@ describe("expoSqliteDatabase", () => {
       }
 
       vi.advanceTimersByTime(50);
+
       expect(onChange).not.toHaveBeenCalled();
+
       controller.abort();
+
       expect(listeners.size).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -253,6 +262,7 @@ describe("expoSqliteDatabase", () => {
 
   it("has no onChange without a change listener", () => {
     const { db } = setup();
+
     expect("onChange" in expoSqliteDatabase(db)).toBe(false);
   });
 });

@@ -226,6 +226,7 @@ describe("createAttachments", () => {
     });
 
     const read = await clean.read("a1").orThrow();
+
     expect(await read.file.text()).toBe("hello");
 
     const noUpload = createAttachments({
@@ -398,14 +399,18 @@ describe("createAttachments", () => {
       60,
       { download: "plan.pdf" },
     ]);
+
     await clean.download({ id: "a1" }).orThrow();
+
     expect(storage.calls[1]).toEqual([
       "createSignedUrl",
       "org-1/attachments/a1",
       60,
       { download: "plan.pdf" },
     ]);
+
     await clean.download({ id: "a1", options: { inline: true } }).orThrow();
+
     expect(storage.calls[2]).toEqual([
       "createSignedUrl",
       "org-1/attachments/a1",
@@ -479,6 +484,7 @@ describe("createAttachments", () => {
     });
 
     const missing = await attachments.get("a1");
+
     expect(missing.ok ? undefined : missing.error).toMatchObject({
       kind: "not_found",
       hint: "ATTACHMENT_NOT_FOUND",
@@ -599,6 +605,7 @@ describe("createAttachments", () => {
     expect((await down.attachments.confirm("a1")).ok).toBe(false);
 
     const thrown = refusing(new Error("offline"));
+
     expect((await thrown.attachments.confirm("a1")).ok).toBe(false);
     expect(thrown.calls.map(([fn]) => fn)).toEqual(["get_attachment"]);
 
@@ -666,6 +673,7 @@ describe("createAttachments", () => {
     expect((await attachments.confirm("a1").orThrow()).id).toBe("a1");
 
     await attachments.list().orThrow();
+
     expect(calls.at(-1)).toEqual([
       "list_attachments",
       { tenant: "org-1", subject_type: undefined, subject_id: undefined },
@@ -737,7 +745,9 @@ describe("createAttachments", () => {
       .orThrow();
 
     expect(upload.attachment.organizationId).toBeUndefined();
+
     await attachments.list(note).orThrow();
+
     expect(calls.map(([fn, args]) => [fn, args["tenant"]])).toEqual([
       ["create_attachment", null],
       ["list_attachments", null],
@@ -781,6 +791,7 @@ describe("createAttachmentScanner", () => {
     );
 
     const result = await s.scan({ id: "a1" }).orThrow();
+
     expect(result).toMatchObject({ status: "infected", scanDetail: "eicar" });
     expect(storage.calls).toEqual([["download", "org-1/attachments/a1"]]);
     expect(calls.at(-1)).toEqual([
@@ -817,6 +828,7 @@ describe("createAttachmentScanner", () => {
     });
 
     await s.scan({ id: "a1" }).orThrow();
+
     expect(transport.calls.at(-1)?.[1]).toMatchObject({
       status: "failed",
       detail:
@@ -841,6 +853,7 @@ describe("createAttachmentScanner", () => {
     );
 
     const result = await early.scanner.scan({ id: "a1" });
+
     expect(result.ok ? undefined : result.error.hint).toBe(
       "ATTACHMENT_NOT_UPLOADED",
     );
@@ -856,6 +869,7 @@ describe("createAttachmentScanner", () => {
     );
 
     const result = await s.scan({ id: "a1" });
+
     expect(result.ok ? undefined : result.error).toMatchObject({
       kind: "raised",
       hint: "ATTACHMENT_SCAN_FAILED",
@@ -881,6 +895,7 @@ describe("createAttachmentScanner", () => {
     );
 
     const missing = await lost.scanner.scan({ id: "a1" });
+
     expect(missing.ok ? undefined : missing.error.hint).toBe(
       "ATTACHMENT_NOT_FOUND",
     );
@@ -924,6 +939,7 @@ describe("createAttachmentScanner", () => {
         type: "attachment.uploaded",
       },
     ]);
+
     expect(calls.map(([fn]) => fn)).toEqual([
       "get_attachment",
       "set_attachment_status",
@@ -959,6 +975,7 @@ describe("createAttachmentScanner", () => {
         data: { attachmentId: "a2" },
       },
     ]);
+
     expect(calls).toEqual([
       ["get_attachment", { id: "gone" }],
       ["get_attachment", { id: "a2" }],
@@ -1052,6 +1069,7 @@ describe("createObjectScanner", () => {
 
   it("scans an object once and records the verdict", async () => {
     const fresh = scan(null);
+
     expect(
       await fresh.scanner.scan({ bucket: "files", path: "a/b.pdf" }).orThrow(),
     ).toMatchObject({ bucket: "files", path: "a/b.pdf", status: "clean" });
@@ -1088,6 +1106,7 @@ describe("createObjectScanner", () => {
     expect(result.ok ? undefined : result.error.hint).toBe(
       "ATTACHMENT_SCAN_FAILED",
     );
+
     const fresh = scan(null);
     await fresh.scanner.sink().send([
       {
@@ -1110,6 +1129,7 @@ describe("createObjectScanner", () => {
       {} as never,
       new AbortController().signal,
     );
+
     expect(fresh.seen).toEqual(["files/a/b.pdf", "files/c.pdf"]);
   });
 
@@ -1167,6 +1187,7 @@ describe("createObjectScanner", () => {
         data: { bucket: "files", path: "kept.pdf" },
       },
     ]);
+
     expect(seen).toEqual(["kept.pdf"]);
     await expect(
       scanner.job(
@@ -1175,7 +1196,9 @@ describe("createObjectScanner", () => {
         new AbortController().signal,
       ),
     ).resolves.toBeUndefined();
+
     const direct = await scanner.scan({ bucket: "files", path: "gone.pdf" });
+
     expect(direct.ok ? undefined : direct.error).toMatchObject({
       kind: "not_found",
       code: "NoSuchKey",
@@ -1415,6 +1438,7 @@ describe("createAttachments on another file store", () => {
     expect(new URL(download.signedUrl).searchParams.get("download")).toBe("1");
 
     const read = await attachments.read("a1").orThrow();
+
     expect(new Uint8Array(await read.file.arrayBuffer())).toEqual(
       new Uint8Array([1, 2, 3]),
     );
@@ -1497,9 +1521,11 @@ describe("createAttachments on another file store", () => {
     });
 
     const plain = await attachments.images().signedUrl(image);
+
     expect(plain.ok).toBe(true);
 
     const url = attachments.publicUrl({ attachment: image });
+
     expect(url.ok ? undefined : url.error.hint).toBe(
       "ATTACHMENT_STORE_UNSUPPORTED",
     );
@@ -1524,6 +1550,7 @@ describe("createAttachments on another file store", () => {
     );
 
     const read = await attachments.read("a1");
+
     expect(read.ok ? undefined : read.error.hint).toBe(
       "ATTACHMENT_STORAGE_CLIENT",
     );

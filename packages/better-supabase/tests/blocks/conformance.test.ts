@@ -385,6 +385,7 @@ describe("block manifests", () => {
 
   it("names every block once", () => {
     const names = BLOCK_MANIFESTS.map((block) => block.name);
+
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 
@@ -565,6 +566,7 @@ describe("the block contract", () => {
 
   it("creates no sibling block's client", () => {
     const creators = withCreator.map((block) => block.create?.name ?? "");
+
     expect(
       failing(withCreator, (block) => {
         // One pass over the source, not one per creator.

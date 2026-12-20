@@ -40,7 +40,9 @@ describe("mapLimit", () => {
     });
 
     await expect(run).rejects.toThrow("one");
+
     await tick(5);
+
     expect(started).toEqual([0, 1, 2]);
   });
 

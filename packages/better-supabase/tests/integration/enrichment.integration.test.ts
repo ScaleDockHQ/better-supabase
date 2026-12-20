@@ -145,6 +145,7 @@ describe.skipIf(!live)("enrichment", () => {
       // whatever is due: at least the test's own, and none is found.
       const companies = { limit: 50, subjectType: "company" };
       const report = await enrichment.enrichDue(companies).orThrow();
+
       expect(report.checked).toBeGreaterThanOrEqual(1);
       expect(report).toEqual({
         checked: report.checked,
@@ -152,7 +153,9 @@ describe.skipIf(!live)("enrichment", () => {
         notFound: report.checked,
         failed: 0,
       });
+
       const again = await enrichment.enrichDue(companies).orThrow();
+
       expect(again.checked).toBe(0);
     } finally {
       await s.close();

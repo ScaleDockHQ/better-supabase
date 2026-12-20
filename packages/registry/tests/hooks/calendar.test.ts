@@ -96,7 +96,9 @@ describe("useCalendar", () => {
     );
 
     expect(view.result.loading).toBe(true);
+
     await settle(view);
+
     expect(view.result.occurrences).toHaveLength(4);
     expect(view.result.events[0]).toMatchObject({
       title: "Stand-up",
@@ -108,6 +110,7 @@ describe("useCalendar", () => {
       fn: "list_calendar_events",
       args: { calendar_ids: ["c1"] },
     });
+
     view.unmount();
   });
 
@@ -129,6 +132,7 @@ describe("useCalendar", () => {
 
     await settle(view);
     const [, second, third] = view.result.occurrences!;
+
     expect(
       await view.result.editOccurrence({
         occurrence: second!,
@@ -152,6 +156,7 @@ describe("useCalendar", () => {
       "list_calendar_events",
     ]);
     expect(view.result.loading).toBe(false);
+
     view.unmount();
   });
 
@@ -159,18 +164,23 @@ describe("useCalendar", () => {
     rpc.results.set("list_calendar_events", fail("calendar not found"));
     const view = renderHook(useCalendar, { calendarIds: [], range }, provide);
     await settle(view);
+
     expect(view.result.occurrences).toBeUndefined();
     expect(view.result.error?.message).toBe("calendar not found");
     expect(rpc.calls[0]?.args).toMatchObject({ calendar_ids: [] });
 
     rpc.results.set("list_calendar_events", [SERIES]);
     await view.result.refresh();
+
     expect(view.result.error).toBeUndefined();
+
     rpc.results.set("cancel_calendar_occurrence", fail("event not found"));
+
     expect(
       await view.result.cancelOccurrence(view.result.occurrences![0]!),
     ).toBe(false);
     expect(view.result.error?.message).toBe("event not found");
+
     view.unmount();
   });
 
@@ -188,7 +198,9 @@ describe("useCalendar", () => {
       range: { start: range.start, end: new Date("2026-03-24T00:00:00Z") },
     });
     await settle(view);
+
     expect(view.result.occurrences).toHaveLength(1);
+
     view.unmount();
   });
 });

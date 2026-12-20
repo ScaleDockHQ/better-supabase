@@ -51,6 +51,7 @@ describe("run", () => {
 
   it("rejects unknown commands and config files that do not exist", async () => {
     const unknown = await run(["nope"]);
+
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toMatch(
       /^Unknown command "nope"\.\n\nbetter-supabase v/,
@@ -85,6 +86,7 @@ describe("run", () => {
 
   it("runs the codemod command over the project", async () => {
     await writeFile(join(dir, "a.ts"), "export const a = 1;\n");
+
     expect(
       await run(["codemod", "read-many", "--dry-run", "--cwd", dir]),
     ).toMatchObject({ code: 0 });
@@ -98,6 +100,7 @@ describe("run", () => {
     );
 
     const before = await run(["blocks", "list", "--installed", "--cwd", dir]);
+
     expect(before.code).toBe(2);
     expect(before.stderr).toContain("sql: Invalid key");
   });
@@ -132,12 +135,14 @@ describe("run", () => {
           }),
       }),
     );
+
     expect(
       await run(["greet", "--name", "ada", "--loud", "--cwd", dir]),
     ).toEqual({ code: 0, stdout: `HELLO ada in ${dir}\n`, stderr: "" });
     expect((await run(["help"])).stdout).toMatch(/greet +Says hello/);
 
     const missing = await run(["greet", "--cwd", dir]);
+
     expect(missing.code).toBe(2);
     expect(missing.stderr).toMatch(
       /^Missing required argument: --name\n\nUsage: better-supabase greet/s,
@@ -159,7 +164,9 @@ describe("run", () => {
       /^Unknown command "skills remove"/,
     );
     expect((await run(["gen", "--tasks", "types", "--cwd", dir])).code).toBe(2);
+
     const skills = await run(["skills", "list", "--cwd", dir]);
+
     expect(skills.code).toBe(0);
     expect(skills.stdout).toMatch(/^better-supabase\n {2}\S/m);
     expect(
@@ -190,6 +197,7 @@ describe("run", () => {
         run: () => Promise.resolve(undefined as unknown as { code: number }),
       }),
     );
+
     expect(await run(["quiet", "--cwd", dir])).toEqual({
       code: 0,
       stdout: "",
@@ -255,6 +263,7 @@ describe("run", () => {
 
     const path = join(dir, "supabase/snapshot.json");
     await writeFile(path, `${await readFile(path, "utf-8")} `);
+
     expect(await introspect("--check")).toMatchObject({
       code: 1,
       stderr: expect.stringContaining(
@@ -543,8 +552,11 @@ describe("run", () => {
       `generator "flaky" failed: flaky failed\n`,
     ]);
     expect(stdout[0]).toContain("Generated 0 tables");
+
     const counter = globalThis as { flakyGeneratorRuns?: number };
+
     expect(counter.flakyGeneratorRuns).toBe(3);
+
     delete counter.flakyGeneratorRuns;
   });
 
@@ -632,6 +644,7 @@ describe("run", () => {
 
   it("suggests the closest command for a typo", async () => {
     const typo = await run(["genn"]);
+
     expect(typo.code).toBe(2);
     expect(typo.stderr).toMatch(
       /^Unknown command "genn"\. Did you mean "gen"\?\n\n/,
@@ -644,6 +657,7 @@ describe("run", () => {
 
   it("prints one JSON document on stdout under --json, errors included", async () => {
     const unknown = await run(["genn", "--json"]);
+
     expect(unknown).toMatchObject({ code: 2, stdout: "" });
     expect(errorDoc(unknown)).toMatchObject({
       type: "https://bettersupabase.com/docs/cli/errors#unknown_command",
@@ -719,9 +733,12 @@ describe("run", () => {
       }),
     );
     const synced = await run(["upgrade", "--cwd", dir]);
+
     expect(synced).toMatchObject({ code: 0, stderr: "" });
+
     const path = /Created (\S+) \(grants\)/.exec(synced.stdout)?.[1];
     const grants = await readFile(join(dir, path!), "utf-8");
+
     expect(grants).toContain(
       'grant select, update ("username", "first_name") on table "public"."profiles" to authenticated;',
     );
@@ -896,11 +913,13 @@ describe("run", () => {
       });
 
     const plain = await talk([]);
+
     expect(plain.stdout).toBe("done\n");
     expect(plain.stderr).toBe("note\nWarning: careful\n");
     expect(spun).toEqual(["Working", "done: Working"]);
 
     const colored = await talk([], { color: true, stderrColor: false });
+
     expect(colored.stdout).not.toBe("done\n");
     expect(colored.stderr).toBe("note\nWarning: careful\n");
 
@@ -913,6 +932,7 @@ describe("run", () => {
     expect(noColor.stderr).toBe("note\nWarning: careful\n");
 
     const debug = await talk(["--debug"]);
+
     expect(debug.stdout).toBe("done\n");
     expect(debug.stderr).toMatch(
       /^note\nWarning: careful\ndebug details\ndebug Working: \d+ms\ndebug exit 0 after \d+ms\n$/,

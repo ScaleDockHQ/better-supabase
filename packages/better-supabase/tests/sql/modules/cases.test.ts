@@ -206,11 +206,16 @@ describe("cases module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { cases: { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(CASES.build(context, {})).toBe("");
+
     const [contract] = customContracts(["cases"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "open_case",

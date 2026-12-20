@@ -126,6 +126,7 @@ describe("drive documents", () => {
       .orThrow();
 
     expect(submitted.document?.status).toBe("in_review");
+
     await drive.submitDocument({ id: "n1" }).orThrow();
 
     const released = await drive

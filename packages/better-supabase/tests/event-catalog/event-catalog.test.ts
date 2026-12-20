@@ -157,6 +157,7 @@ describe("eventCatalog", () => {
     expect(catalog.get("task.created")).toBeUndefined();
 
     const entry = catalog.get("ticket.created");
+
     expect(entry).toMatchObject({ subject: "tickets", blocks: ["tasks"] });
     // The published schema has the former names.
     expect(entry?.dataschema).toBeUndefined();
@@ -216,6 +217,7 @@ describe("eventCatalog", () => {
     validator.addSchema(document);
 
     const uri = eventDataschema(id)({ type: "ticket.created" });
+
     expect(uri).toBe(`${id}#/$defs/ticket.created.v1`);
     expect(validator.getSchema(uri ?? "")).toBeTypeOf("function");
   });

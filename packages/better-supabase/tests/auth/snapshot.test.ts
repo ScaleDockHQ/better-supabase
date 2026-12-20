@@ -40,6 +40,7 @@ describe("sessionMemo", () => {
     expect(second.stats()).toEqual({ hits: 1, misses: 2, size: 1 });
 
     first.clear();
+
     expect(counters).toEqual({ hits: 0, misses: 0 });
   });
 
@@ -81,10 +82,12 @@ describe("sessionMemo", () => {
 
     const reloaded = vi.fn(load("b"));
     await memo.get("b", reloaded);
+
     expect(reloaded).toHaveBeenCalledOnce();
 
     const kept = vi.fn(load("c"));
     await memo.get("c", kept);
+
     expect(kept).not.toHaveBeenCalled();
   });
 
@@ -96,16 +99,19 @@ describe("sessionMemo", () => {
     await memo.get("token", load);
     now.ms = 1_009_000;
     await memo.get("token", load);
+
     expect(load).toHaveBeenCalledOnce();
 
     now.ms = 1_010_000;
     await memo.get("token", load);
+
     expect(load).toHaveBeenCalledTimes(2);
 
     const lasting = vi.fn(async () => ({ user: "b", exp: null }));
     await memo.get("other", lasting);
     now.ms += 60_000;
     await memo.get("other", lasting);
+
     expect(lasting).toHaveBeenCalledTimes(2);
   });
 
@@ -114,7 +120,9 @@ describe("sessionMemo", () => {
     const empty = vi.fn(async () => null);
 
     expect(await memo.get("none", empty)).toBeNull();
+
     await memo.get("none", empty);
+
     expect(empty).toHaveBeenCalledTimes(2);
 
     const failing = vi.fn(async (): Promise<Value> => {
@@ -134,10 +142,12 @@ describe("sessionMemo", () => {
 
     const load = vi.fn(async () => ({ user: "a", exp: null }));
     await memo.get("seeded", load);
+
     expect(load).not.toHaveBeenCalled();
 
     memo.evict((value) => value.user === "a");
     await memo.get("seeded", load);
+
     expect(load).toHaveBeenCalledOnce();
     expect(memo.stats().size).toBe(2);
   });
@@ -152,6 +162,7 @@ describe("sessionMemo", () => {
     await pending;
 
     const load = vi.fn(async () => ({ user: "fresh", exp: null }));
+
     expect(await memo.get("token", load)).toEqual({ user: "fresh", exp: null });
     expect(load).toHaveBeenCalledOnce();
   });
@@ -178,6 +189,7 @@ describe("processSessionMemo", () => {
 
     expect(await custom.get("token", load)).toEqual({ user: "a", exp: null });
     expect(load).toHaveBeenCalledOnce();
+
     clearProcessSessionMemo();
   });
 });
@@ -249,6 +261,7 @@ describe("processSessionMemo counters", () => {
 
     expect(load).not.toHaveBeenCalled();
     expect(counters).toEqual({ hits: 1, misses: 0 });
+
     clearProcessSessionMemo();
   });
 });

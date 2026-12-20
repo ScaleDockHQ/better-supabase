@@ -21,6 +21,7 @@ const withOptions = (options: Record<string, unknown>): Layout => ({
 describe("documents module", () => {
   it("keeps an update log and a snapshot per document", () => {
     const sql = sqlOf(["documents"], "documents");
+
     expect(sql).toContain(`create table "better_supabase"."documents"`);
     expect(sql).toContain(`create table "better_supabase"."document_updates"`);
     expect(sql).toContain(
@@ -35,6 +36,7 @@ describe("documents module", () => {
 
   it("guards the private topic with the document's read and write rules", () => {
     const sql = sqlOf(["documents"], "documents");
+
     expect(sql).toContain("like 'documents:%'");
     expect(sql).toContain(
       `"better_supabase"."document_topic_access"((select realtime.topic()), true)`,
@@ -71,7 +73,9 @@ describe("documents module", () => {
     expect(sqlOf(["documents"], "documents")).not.toContain(
       "upsert_document_version",
     );
+
     const sql = sqlOf(["documents", "versions"], "documents");
+
     expect(sql).toContain(`"better_supabase"."version_insert"(`);
     expect(sql).toContain("list_document_versions");
     expect(sql).toContain("get_document_version");

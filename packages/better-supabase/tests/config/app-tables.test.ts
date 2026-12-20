@@ -134,6 +134,7 @@ describe("appTablesOf", () => {
       "workspace_id",
       "workspace",
     );
+
     expect(
       appTablesOf(
         { a: { columns: { organization_id: { type: "uuid" } } } },

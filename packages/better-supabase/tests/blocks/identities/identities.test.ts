@@ -40,6 +40,7 @@ describe("identityResolver", () => {
     );
 
     const resolve = identityResolver(t);
+
     expect(await resolve(slack)).toEqual({ kind: "user", userId: "user-1" });
     expect(await resolve({ kind: "email", value: "a@example.test" })).toEqual({
       kind: "contact",
@@ -100,6 +101,7 @@ describe("link flow", () => {
     );
 
     const code = await beginLink(t, "chat", "slack").orThrow();
+
     expect(code.code).toBe("ABC123DEF456");
     expect(code.expiresAt.toString()).toBe("2026-10-14T07:00:00Z");
     expect(call).toHaveBeenLastCalledWith(
@@ -116,9 +118,11 @@ describe("link flow", () => {
       "redeem_identity_link",
       { code: "ABC123DEF456", ...slack },
     );
+
     await createIdentities({ transport: t })
       .beginLink({ kind: "email" })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "begin_identity_link",
@@ -178,6 +182,7 @@ describe("createIdentities", () => {
     });
 
     const identities = createIdentities({ transport: t });
+
     expect(await identities.list().orThrow()).toMatchObject([
       {
         id: "link-1",

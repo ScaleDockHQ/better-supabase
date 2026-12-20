@@ -56,6 +56,8 @@ import { OrderStatusBadge } from "./order-status-badge";
 import { OrderTransitions, PlaceOrderButton } from "./order-transitions";
 import { PromotionCodeField } from "./promotion-code-field";
 
+const ZERO = 0n;
+
 // #region recipe:order-detail
 // oxlint-disable-next-line typescript/require-await -- a Server Action must be async, and refresh() returns nothing to await
 async function retry() {
@@ -158,13 +160,13 @@ export async function OrderDetail({ id, tab }: { id: string; tab: string }) {
 
   const totals: readonly (readonly [string, Money])[] = [
     [t("Subtotal"), view.subtotal],
-    ...(view.discountTotal.amount > 0n
+    ...(view.discountTotal.amount > ZERO
       ? [[t("Discount"), negateMoney(view.discountTotal)] as const]
       : []),
-    ...(view.shippingTotal.amount > 0n
+    ...(view.shippingTotal.amount > ZERO
       ? [[t("Shipping"), view.shippingTotal] as const]
       : []),
-    ...(view.kind === "order" && view.taxTotal.amount > 0n
+    ...(view.kind === "order" && view.taxTotal.amount > ZERO
       ? [[t("Tax"), view.taxTotal] as const]
       : []),
   ];

@@ -273,6 +273,7 @@ describe("AuthorizationProvider", () => {
     } as const satisfies AuthorizationProvider;
 
     expectTypeOf(minimal).toExtend<AuthorizationProvider>();
+
     const accepts = (provider: AuthorizationProvider) => provider;
     // @ts-expect-error a provider needs the two caller templates
     accepts({ ...minimal, functions: {} });
@@ -365,6 +366,7 @@ describe("Authorizer", () => {
       "export" | "invite"
     >();
     expectTypeOf<PermissionRef<undefined>>().toEqualTypeOf<string>();
+
     // @ts-expect-error a role lists only known permissions
     staticAuthorizer<"export">({ roles: { authenticated: ["delete"] } });
   });
@@ -408,6 +410,7 @@ describe("DocumentFormat", () => {
     expectTypeOf(testDocumentFormat<typeof text>)
       .parameter(1)
       .toEqualTypeOf<TestDocumentFormatOptions<"1" | "2-draft"> | undefined>();
+
     defineDocumentFormat({
       id: "bad",
       versions: { "1": { pin: "1.0.0", status: "stable" } },
@@ -429,6 +432,7 @@ describe("CredentialProvider", () => {
       provider: "vault";
       secret: "x";
     }>().toExtend<CredentialRef>();
+
     const accepts = (provider: CredentialProvider) => provider;
     // @ts-expect-error a provider resolves tokens and revokes them
     accepts({ apiVersion: 1, name: "partial", capabilities: () => ({}) });
@@ -449,6 +453,7 @@ describe("block injectables", () => {
     expectTypeOf(async () => undefined).toExtend<AiTaskRunner>();
     expectTypeOf(async () => "run_1").toExtend<BuilderStarter>();
     expectTypeOf(() => ({})).toExtend<GraphCompiler>();
+
     const accepts = (embedder: Embedder) => embedder;
     // @ts-expect-error only API 1 exists
     accepts({ apiVersion: 2, model: "m", embed: async () => [] });

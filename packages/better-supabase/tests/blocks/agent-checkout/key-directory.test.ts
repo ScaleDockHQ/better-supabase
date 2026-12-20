@@ -60,8 +60,10 @@ describe("createKeyDirectory", () => {
       },
     });
     expect(second).toEqual(first);
+
     clock.now += 4 * 60_000;
     await resolve(DIRECTORY, kid);
+
     expect(fetched.mock.calls).toEqual([
       [`${AGENT}/.well-known/http-message-signatures-directory`],
     ]);
@@ -123,6 +125,7 @@ describe("createKeyDirectory", () => {
       "https://10.1.2.3",
     ]) {
       const resolve = createKeyDirectory({ fetch: fetched });
+
       expect((await resolve({ url, type: "directory" }, kid)).ok).toBe(false);
     }
 
@@ -201,9 +204,13 @@ describe("createKeyDirectory", () => {
     );
 
     expect((await resolve(DIRECTORY, kid)).ok).toBe(false);
+
     clock.now += 10_000;
+
     expect((await resolve(DIRECTORY, kid)).ok).toBe(true);
+
     clock.now += 20_000;
+
     expect((await resolve(DIRECTORY, kid)).ok).toBe(false);
   });
 
@@ -245,13 +252,17 @@ describe("createKeyDirectory", () => {
     );
 
     expect((await resolve(DIRECTORY, kid)).ok).toBe(true);
+
     up = false;
     clock.now += 121_000;
+
     expect((await resolve(DIRECTORY, kid)).ok).toBe(true);
     expect((await resolve(DIRECTORY, kid)).ok).toBe(true);
     // One failed read a minute.
     expect(fetched).toHaveBeenCalledTimes(2);
+
     clock.now += 60 * 60_000;
+
     expect((await resolve(DIRECTORY, kid)).ok).toBe(false);
   });
 
@@ -260,8 +271,10 @@ describe("createKeyDirectory", () => {
     const { resolve, clock } = resolver(() => answer(keys));
 
     expect((await resolve(DIRECTORY, kid)).ok).toBe(true);
+
     keys.length = 0;
     clock.now += 5 * 60_000;
+
     expect((await resolve(DIRECTORY, kid)).ok).toBe(false);
   });
 
@@ -270,10 +283,13 @@ describe("createKeyDirectory", () => {
 
     await resolve(DIRECTORY, kid);
     await resolve(DIRECTORY, "unknown");
+
     expect(fetched).toHaveBeenCalledOnce();
+
     clock.now += 60_000;
     await resolve(DIRECTORY, "unknown");
     await resolve(DIRECTORY, "unknown");
+
     expect(fetched).toHaveBeenCalledTimes(2);
   });
 

@@ -165,6 +165,7 @@ describe.skipIf(!live)("conversation read performance", () => {
       const nodes = flatten(query.Plan);
 
       console.info(`count execution: ${query["Execution Time"].toFixed(1)} ms`);
+
       expect(query["Execution Time"]).toBeLessThan(300);
 
       const conversations = nodes.find(

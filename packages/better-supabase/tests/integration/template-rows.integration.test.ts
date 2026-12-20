@@ -116,6 +116,7 @@ describe.skipIf(!live)("template rows", () => {
       expect(log).toEqual([{ created: applied[0]!.id, source: forked[0]!.id }]);
 
       await s.as(outsider);
+
       expect(
         await raises(
           s,
@@ -130,9 +131,11 @@ describe.skipIf(!live)("template rows", () => {
       ).toBe("TEMPLATE_FORBIDDEN");
 
       await s.asRole(member);
+
       expect(await templates.pack(fork.id).then(hint)).toBe(
         "TEMPLATE_FORBIDDEN",
       );
+
       await s.asRole(member);
 
       const seen = await s.client.query(

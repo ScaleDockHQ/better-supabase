@@ -25,6 +25,7 @@ const preset = (
 describe("resolvePreset", () => {
   it("adds what comments requires, with a reason per block", () => {
     const resolved = resolvePreset(preset(["comments"]));
+
     expect(resolved.blocks.map((block) => [block.name, block.reason])).toEqual([
       ["updated-at", "required by memberships"],
       ["memberships", "required by permissions, comments and messaging"],
@@ -52,6 +53,7 @@ describe("resolvePreset", () => {
 
   it("lists the soft integrations active between blocks in the set", () => {
     const resolved = resolvePreset(preset(["comments", "notifications"]));
+
     expect(resolved.integrations).toContainEqual({
       from: "comments",
       to: "notifications",
@@ -67,6 +69,7 @@ describe("resolvePreset", () => {
 
   it("takes access requires from the permissions model", () => {
     const roles = resolvePreset(preset(["permissions"]));
+
     expect(roles.blocks.map((block) => block.name)).toEqual([
       "updated-at",
       "memberships",
@@ -117,7 +120,9 @@ describe("resolvePreset", () => {
           reason: `it needs tenants, and scope "${scope}" has none`,
         },
       ]);
+
       const names = resolved.blocks.map((block) => block.name);
+
       expect(names).toEqual(expect.arrayContaining(["tags", "notifications"]));
       expect(names).not.toContain("memberships");
       expect(names).not.toContain("permissions");
@@ -267,7 +272,9 @@ describe("named presets", () => {
     "%s resolves without conflicts and renders",
     (name) => {
       const resolved = resolvePreset(namedPreset(name));
+
       expect(resolved.conflicts).toEqual([]);
+
       const names = resolved.blocks.map((block) => block.name);
       // The resolver agrees with the SQL registry on the full set.
       const { instances = {} } = PRESETS[name];

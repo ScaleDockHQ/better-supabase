@@ -42,13 +42,18 @@ describe("createAssistant", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("x-vercel-ai-ui-message-stream")).toBe("v1");
+
     const body = await response.text();
+
     expect(body).toContain('"delta":"Hello there"');
     expect(body).toContain("data: [DONE]");
+
     await Promise.all(pending);
 
     expect(run).toHaveBeenCalledOnce();
+
     const args = run.mock.calls[0]?.[0];
+
     expect(args?.model).toBe("openai/gpt-5");
     expect(args?.providerOptions).toEqual({
       gateway: { user: "user", tags: ["org:org", "chat:c1", "feature:chat"] },
@@ -117,8 +122,10 @@ describe("createAssistant", () => {
     const live = await first.text();
     await Promise.all(pending);
     const replay = await assistant.resume("c1", context);
+
     expect(replay.status).toBe(200);
     expect(await replay.text()).toBe(live);
+
     const chat = fake.raw.get("c1");
 
     if (chat) {
@@ -127,7 +134,9 @@ describe("createAssistant", () => {
 
     expect((await assistant.resume("c1", context)).status).toBe(204);
     expect((await assistant.resume("nope", context)).status).toBe(204);
+
     const done = await assistant.resume("c1", context, { fromIdx: 0 });
+
     expect(done.status).toBe(204);
   });
 
@@ -166,6 +175,7 @@ describe("createAssistant", () => {
       )
     ).text();
     await Promise.all(pending);
+
     expect(run.mock.calls[1]?.[0].uiMessages.map((m) => m.id)).toEqual([
       "u1",
       "id2",
@@ -196,6 +206,7 @@ describe("createAssistant", () => {
 
     await response.text();
     await Promise.all(pending);
+
     expect(fake.saved).toHaveLength(2);
   });
 
@@ -229,6 +240,7 @@ describe("createAssistant", () => {
     );
 
     expect(refused.status).toBe(403);
+
     await (
       await assistant.respond(
         post({ id: "c2", message: userMessage(), model: "anthropic/claude" }),
@@ -236,6 +248,7 @@ describe("createAssistant", () => {
       )
     ).text();
     await Promise.all(pending);
+
     expect(run.mock.calls[0]?.[0].model).toBe("anthropic/claude");
 
     const other = fakeChats({ models: ["anthropic/claude"] });
@@ -246,6 +259,7 @@ describe("createAssistant", () => {
         second.context,
       )
     ).text();
+
     expect(second.run.mock.calls[0]?.[0].model).toBe("anthropic/claude");
   });
 
@@ -259,7 +273,9 @@ describe("createAssistant", () => {
         context,
       )
     ).text();
+
     expect(run.mock.calls[0]?.[0].model).toBe("a/two");
+
     const empty = fakeChats({ models: [] });
     empty.raw.set("c9", record("c9", { model: "z/any" }));
     const free = setup({}, empty);
@@ -269,6 +285,7 @@ describe("createAssistant", () => {
         free.context,
       )
     ).text();
+
     expect(free.run.mock.calls[0]?.[0].model).toBe("z/any");
   });
 
@@ -281,6 +298,7 @@ describe("createAssistant", () => {
         context,
       )
     ).text();
+
     expect(run.mock.calls[0]?.[0].model).toBe("a/only");
   });
 
@@ -309,6 +327,7 @@ describe("createAssistant", () => {
     );
 
     expect(flagged.status).toBe(200);
+
     await flagged.text();
 
     const allowed = await assistant.respond(
@@ -317,6 +336,7 @@ describe("createAssistant", () => {
     );
 
     await allowed.text();
+
     expect(fake.moderated).toEqual([
       expect.objectContaining({ action: "block", score: 0.9, stage: "input" }),
       expect.objectContaining({ action: "flag", category: "tone" }),
@@ -337,7 +357,9 @@ describe("createAssistant", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("9");
     expect(run).not.toHaveBeenCalled();
+
     const open = setup({ quota: async () => undefined });
+
     expect(
       (
         await open.assistant.respond(
@@ -470,8 +492,10 @@ describe("createAssistant", () => {
     );
 
     expect(response.status).toBe(200);
+
     await response.text();
     await Promise.all(pending);
+
     expect(quota).not.toHaveBeenCalled();
     expect(fake.raw.get("c1")?.organizationId).toBeUndefined();
     expect(run.mock.calls[0]?.[0].providerOptions).toEqual({
@@ -568,6 +592,7 @@ describe("createAssistant", () => {
 
   it("stops the running answer", async () => {
     const { assistant, context, fake } = setup();
+
     expect((await assistant.stop("c1", context)).status).toBe(204);
     expect((await assistant.stop("missing", context)).status).toBe(403);
     expect(fake.stops).toEqual(["c1", "missing"]);
@@ -593,7 +618,9 @@ describe("createAssistant", () => {
     ]);
     expect(run).not.toHaveBeenCalled();
     expect(fake.released).toEqual([]);
+
     const bad = await assistant.prepare({ id: 1 }, context);
+
     expect(bad instanceof Response && bad.status).toBe(400);
   });
 
@@ -807,6 +834,7 @@ describe("createAssistant", () => {
       );
 
       expect(response.status).toBe(200);
+
       await response.text();
       await Promise.all(pending);
 

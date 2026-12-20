@@ -175,6 +175,7 @@ begin
 end;
 $$;`),
     ).rejects.toThrow(/not allowed to record VAT filings/);
+
     await connection?.driver.exec(ALLOW);
   });
 });

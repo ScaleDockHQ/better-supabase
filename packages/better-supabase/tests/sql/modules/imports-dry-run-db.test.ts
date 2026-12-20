@@ -161,6 +161,7 @@ describe("import runs", { timeout: 60_000 }, () => {
     ).toBe(0);
 
     await query(`select better_supabase.cancel_import_run($1::uuid)`, [run]);
+
     expect(await issues(run)).toBe(0);
   });
 
@@ -247,6 +248,7 @@ describe("import runs", { timeout: 60_000 }, () => {
     ]);
 
     await query(`select better_supabase.finish_import_run($1::uuid)`, [dry]);
+
     expect(
       (
         await query<{ n: number }>(

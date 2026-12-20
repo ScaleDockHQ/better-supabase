@@ -12,6 +12,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -55,21 +56,27 @@ describe("reactions client", () => {
     expect(
       await reactions.react({ subject: C1, emoji: "👍" }).orThrow(),
     ).toEqual([COUNT]);
+
     await reactions
       .react({ subject: C1, emoji: "👍", present: false, actor: "bot" })
       .orThrow();
+
     expect(
       await reactions
         .summary([C1, { type: "comment", id: "c2" }, C1])
         .orThrow(),
     ).toEqual({ "comment:c1": [COUNT], "comment:c2": [] });
+
     const [listed] = await reactions.customEmoji().orThrow();
+
     expect(listed).toMatchObject({ id: "e1", url: EMOJI.url });
     expect(listed).not.toHaveProperty("attachmentId");
     expect(listed?.createdAt.toString()).toBe("2026-10-01T00:00:00Z");
+
     await reactions
       .saveCustomEmoji({ shortcode: "ship-it", url: EMOJI.url })
       .orThrow();
+
     expect(await reactions.deleteCustomEmoji("e1").orThrow()).toBe(true);
     expect(fake.calls).toEqual([
       [
@@ -156,7 +163,9 @@ describe("reactions client", () => {
       down: 1,
       vote: -1,
     });
+
     await reactions.vote({ subject: C1, value: 0, actor: "bot" }).orThrow();
+
     expect(
       await reactions.votes([C1, { type: "task", id: "t1" }]).orThrow(),
     ).toEqual({
@@ -233,7 +242,9 @@ describe("reactions client", () => {
     });
     expect(await reactions.customEmoji()).toMatchObject({ ok: false });
     expect(fake.calls).toHaveLength(0);
+
     session.tenant = "o";
+
     expect(
       await reactions.react({ subject: C1, emoji: "👍" }).orThrow(),
     ).toEqual([COUNT]);

@@ -20,6 +20,7 @@ describe.skipIf(!live)("queue leases", () => {
       const leases = createLeases(s.sql);
 
       const first = await leases.claim({ scope: "drain", key: "t1" }).orThrow();
+
       expect(first.status).toBe("claimed");
 
       if (first.status !== "claimed") {
@@ -39,6 +40,7 @@ describe.skipIf(!live)("queue leases", () => {
       );
 
       const taken = await leases.claim({ scope: "drain", key: "t1" }).orThrow();
+
       expect(taken.status).toBe("claimed");
 
       expect(await first.lease.extend().orThrow()).toBe(false);

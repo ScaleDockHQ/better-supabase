@@ -29,6 +29,7 @@ describe.skipIf(!live)("memory module", () => {
       });
 
       await s.asRole(member);
+
       expect(
         await memory
           .run({
@@ -49,6 +50,7 @@ describe.skipIf(!live)("memory module", () => {
           })
           .orThrow(),
       ).toBe("File created successfully at: /memories/prefs.md");
+
       await memory
         .run({
           organizationId: tenant,
@@ -71,6 +73,7 @@ describe.skipIf(!live)("memory module", () => {
           },
         })
         .orThrow();
+
       expect(
         await memory
           .run({
@@ -154,21 +157,25 @@ describe.skipIf(!live)("memory module", () => {
       expect(rendered).toContain(
         '<memory path="/memories/me/prefs.md" origin="agent" trust="untrusted">',
       );
+
       await memory.core.write({
         organizationId: tenant,
         path: "/memories/long.md",
         content: "x".repeat(200),
       });
+
       expect(
         await memory.render({ organizationId: tenant }).orThrow(),
       ).toContain("the rest is cut");
 
       await s.asRole(owner);
+
       expect(
         await memory.core
           .view({ organizationId: tenant, path: "/memories/me" })
           .orThrow(),
       ).toBeUndefined();
+
       await memory.core
         .write({
           organizationId: tenant,
@@ -178,6 +185,7 @@ describe.skipIf(!live)("memory module", () => {
         })
         .orThrow();
       await s.asRole(member);
+
       expect(
         await memory.core
           .view({
@@ -280,16 +288,19 @@ describe.skipIf(!live)("memory module", () => {
       expect(saved.map((record) => record.content)).toEqual([
         "The user lives in Utrecht.",
       ]);
+
       await s.client.query(
         "update better_supabase.memories set embedding = null where id = $1",
         [fact.id],
       );
+
       expect(await memory.embedPending().orThrow()).toBe(1);
 
       await s.client.query("set local hnsw.iterative_scan = 'strict_order'");
       await memory.archival
         .search({ organizationId: tenant, query: "dog", ns })
         .orThrow();
+
       expect(
         await s.value<string>("current_setting('hnsw.iterative_scan')"),
       ).toBe("strict_order");
@@ -396,12 +407,14 @@ describe.skipIf(!live)("memory module", () => {
       const memory = createMemory({ transport: sqlTransport(s.sql) });
 
       await s.asRole(owner);
+
       expect(
         (await memory.documents.read({ scopeKey: "scope", path: "/a.md" }))
           .error?.kind,
       ).toBeDefined();
 
       await s.service();
+
       expect(
         await memory.documents
           .read({ scopeKey: "scope", path: "/a.md" })
@@ -464,6 +477,7 @@ describe.skipIf(!live)("memory module", () => {
       await s.client.query(
         "update better_supabase.memory_documents set expires_at = now() - interval '1 second' where path = '/tmp.md'",
       );
+
       expect(
         await memory.documents
           .read({ scopeKey: "scope", path: "/tmp.md" })
@@ -479,9 +493,11 @@ describe.skipIf(!live)("memory module", () => {
           })
           .orThrow(),
       ).toEqual({ content: "back", version: "1" });
+
       await s.client.query(
         "update better_supabase.memory_documents set expires_at = now() - interval '1 second' where path = '/tmp.md'",
       );
+
       expect(await memory.documents.purge().orThrow()).toBe(1);
     } finally {
       await s.close();

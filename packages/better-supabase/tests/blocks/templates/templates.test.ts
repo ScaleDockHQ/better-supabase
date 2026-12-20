@@ -18,6 +18,7 @@ function transport(
     calls,
     call(schema: string, fn: string, args: Record<string, unknown>) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -286,6 +287,7 @@ describe("templates client", () => {
 
     const templates = createTemplates({ transport: fake, types: { project } });
     const [row] = await templates.list({ organizationId: "o" }).orThrow();
+
     expect(row).toMatchObject({ scope: "brand", brand: "acme" });
 
     await templates
@@ -389,7 +391,9 @@ describe("templates client", () => {
         .detach({ template: "t1", definition: "d1" })
         .orThrow(),
     ).toBe(true);
+
     const [workflow] = await templates.workflows.list("t1").orThrow();
+
     expect(workflow?.enabled).toBe(false);
 
     const [application] = await templates.applications
@@ -455,6 +459,7 @@ describe("templates.apply step", () => {
         project: defineTemplateType({
           apply: (call) => {
             keys.push(call.key);
+
             expect(call.values).toEqual({ month: "October" });
 
             return { subject: { type: "project", id: "p1" } };

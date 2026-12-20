@@ -37,6 +37,7 @@ describe("sqlBackend", () => {
 
     expect(await backend.selectEntry("k")).toEqual({ key: "k" });
     expect(await backend.callGet("k", ["t"], 1)).toEqual({ key: "k" });
+
     await backend.upsertEntry({
       key: "k",
       value: "v",
@@ -48,10 +49,14 @@ describe("sqlBackend", () => {
     });
     await backend.deleteWhere("path", "/p");
     await backend.deleteExpired(3);
+
     expect(await backend.selectTags(["t"])).toEqual([{ key: "k" }]);
+
     await backend.upsertTags([{ tag: "t", stale_at: 1, expired_at: 2 }]);
+
     expect(await backend.callMarkTags(["t"], "stale", 0, 4)).toBe(true);
     expect(await backend.callLease("k", "h", 10, 5)).toBe(true);
+
     await backend.deleteLease("k", "h");
 
     expect(calls.map((call) => call.text.split("\n")[0])).toEqual([

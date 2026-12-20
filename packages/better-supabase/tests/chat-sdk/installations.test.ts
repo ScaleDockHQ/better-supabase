@@ -99,6 +99,7 @@ describe("createChatInstallations", () => {
     await installations
       .install({ adapter: "slack", externalId: "T1" })
       .orThrow();
+
     expect(credentials.revoke).not.toHaveBeenCalled();
   });
 
@@ -120,7 +121,9 @@ describe("createChatInstallations", () => {
 
     expect(await installations.uninstall("slack", "T1").orThrow()).toBe(true);
     expect(credentials.revoke).toHaveBeenCalledOnce();
+
     const none = setup({ chat_uninstall: null });
+
     expect(await none.installations.uninstall("slack", "T1").orThrow()).toBe(
       false,
     );
@@ -150,6 +153,7 @@ describe("createChatInstallations", () => {
     });
 
     const found = await installations.get("slack", "T1").orThrow();
+
     expect(found).toMatchObject({
       tenant: null,
       credentialRef: null,

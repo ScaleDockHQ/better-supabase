@@ -224,6 +224,7 @@ describe.skipIf(!live)("mail-sync", () => {
       const open = /src="([^"]+\/o\/[^"]+)"/u.exec(html)?.[1];
 
       await s.service();
+
       expect(
         (await mail.track(new Request(open!)).orThrow()).headers.get(
           "content-type",
@@ -240,6 +241,7 @@ describe.skipIf(!live)("mail-sync", () => {
       ).toBe(404);
 
       await s.asRole(rep);
+
       expect(
         (await mail.getThread(thread!.id).orThrow()).messages.at(-1),
       ).toMatchObject({ openCount: 1, clickCount: 1 });
@@ -256,6 +258,7 @@ describe.skipIf(!live)("mail-sync", () => {
       ]);
 
       await s.asRole(stranger);
+
       expect(await mail.getThread(thread!.id).orNull()).toBeNull();
 
       // A private mailbox keeps its threads to its owner.
@@ -264,6 +267,7 @@ describe.skipIf(!live)("mail-sync", () => {
         .update({ accountId: account.id, input: { share: "private" } })
         .orThrow();
       await s.asRole(owner);
+
       expect(await mail.threadsOf({ subject: person }).orThrow()).toEqual([]);
 
       await s.service();

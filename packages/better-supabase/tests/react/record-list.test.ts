@@ -103,6 +103,7 @@ describe("useRecordListState", () => {
     expect(view.result.query.facets).toEqual({ status: ["active", "lead"] });
 
     view.result.set({ status: ["lead"] });
+
     expect(writes.at(-1)).toEqual({
       status: ["lead"],
       page: null,
@@ -111,6 +112,7 @@ describe("useRecordListState", () => {
     expect(view.result.query.facets).toEqual({ status: ["lead"] });
 
     view.result.set({ status: null });
+
     expect(view.result.query.facets).toEqual({});
   });
 
@@ -142,13 +144,16 @@ describe("useRecordListState", () => {
     );
 
     view.result.set({ sort: "newest" });
+
     expect(writes.at(-1)).toEqual({ sort: "newest", page: null, after: null });
     expect(view.result.searchParams.toString()).toBe("sort=newest");
 
     view.result.setPage(4);
+
     expect(writes.at(-1)).toEqual({ page: 4, after: null });
 
     view.result.reset();
+
     expect(
       Object.values(writes.at(-1) ?? {}).every((value) => value === null),
     ).toBe(true);
@@ -168,9 +173,11 @@ describe("useRecordListState", () => {
     );
 
     view.result.setPage("abc");
+
     expect(writes.at(-1)).toEqual({ page: null, after: "abc" });
 
     view.result.set({ q: "x" });
+
     expect(writes.at(-1)).toEqual({ q: "x", page: null, after: null });
   });
 });

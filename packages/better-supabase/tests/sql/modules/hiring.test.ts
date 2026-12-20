@@ -52,6 +52,7 @@ describe("hiring module", () => {
   it("binds applications to a pipeline per job before pipelines renders", () => {
     const files = renderBlocks(["hiring"]);
     const modules = files.map((file) => file.module);
+
     expect(modules.indexOf("hiring")).toBeLessThan(
       modules.indexOf("pipelines"),
     );

@@ -21,6 +21,7 @@ describe("rank block", () => {
   it("moves a subject between two rows and into a group", async () => {
     const { calls, transport } = recorder("VV");
     const rank = createRank({ transport });
+
     expect(
       await rank
         .move({
@@ -73,11 +74,13 @@ describe("rank block", () => {
         .rebalance({ subjectType: "deal", tenant: "org", group: "won" })
         .orThrow(),
     ).toBe(3);
+
     await rank.job(
       { subjectType: "note", tenant: null, group: null },
       undefined as never,
       new AbortController().signal,
     );
+
     expect(member.calls).toEqual([]);
     expect(service.calls).toEqual([
       {
@@ -93,6 +96,7 @@ describe("rank block", () => {
 
   it("rejects a job payload that is not an object", async () => {
     const rank = createRank({ transport: recorder(0).transport });
+
     await expect(
       Promise.resolve(
         rank.job("deal", undefined as never, new AbortController().signal),

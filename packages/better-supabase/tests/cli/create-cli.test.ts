@@ -58,13 +58,16 @@ describe("createCli", () => {
     expect((await cli.run(["ping", "--cwd", dir])).stdout).toBe(
       `pong ${dir}\n`,
     );
+
     const unknown = await cli.run(["gen"]);
+
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain('Unknown command "gen"');
   });
 
   it("keeps added commands out of other instances", () => {
     const first = createCli({ commands: { ping } });
+
     expect(first.commandNames()).toContain("ping");
     expect(createCli().commandNames()).not.toContain("ping");
     expect(commandNames()).not.toContain("ping");
@@ -73,11 +76,13 @@ describe("createCli", () => {
   it("skips the value of a global option when it looks for the command", async () => {
     const cli = createCli({ commands: { ping } });
     const result = await cli.run(["--cwd", dir, "ping"]);
+
     expect(result.stdout).toBe(`pong ${dir}\n`);
   });
 
   it("lists added commands next to the built-in ones", async () => {
     const cli = createCli({ commands: { ping } });
+
     expect(cli.commandNames()).toContain("gen");
     expect(await cli.help()).toMatch(/Other commands\n {2}ping +Answers pong/);
   });
@@ -91,6 +96,7 @@ describe("createCli", () => {
     const raw = defineCommand({ meta: { name: "raw" }, run: () => undefined });
     // SAFETY: the type rules this out; a JavaScript caller can still pass it.
     const commands = { raw } as unknown as Record<string, CliCommand>;
+
     expect(() => createCli({ commands })).toThrow(/defineCliCommand/);
   });
 });

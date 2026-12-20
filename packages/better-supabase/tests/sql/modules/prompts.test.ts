@@ -10,6 +10,7 @@ const body = (modules: AnyBlocksConfig = {}) =>
 describe("prompts module", () => {
   it("owns the version and label tables, service role only", () => {
     const sql = body();
+
     expect(sql).toContain('create table "better_supabase"."prompt_versions" (');
     expect(sql).toContain('create table "better_supabase"."prompt_labels" (');
     expect(sql).not.toMatch(/to authenticated/);
@@ -45,6 +46,7 @@ describe("prompts module", () => {
 describe("prompts config and label events", () => {
   it("stores a config object per version", () => {
     const sql = body();
+
     expect(sql).toMatch(/"config" jsonb not null default '\{\}'::jsonb/);
     expect(sql).toContain("config jsonb default null, actor uuid default null");
   });
@@ -56,6 +58,7 @@ describe("prompts config and label events", () => {
 
   it("records prompt_label.changed with the actor when a label moves", () => {
     const sql = rendered(["outbox", "prompts"]);
+
     expect(sql).toContain("'prompt_label.changed'");
     expect(sql).toContain("'previousVersion', v_previous");
     expect(sql).toContain("'actorId', set_prompt_label.actor::text");

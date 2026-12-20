@@ -45,6 +45,7 @@ const result = (structuredContent: unknown, more: Message = {}): Message => ({
 describe("the view bridge", () => {
   it("initializes before it sends anything else", async () => {
     const view = hostView(invoiceView().html);
+
     expect(view.posted.map((message) => message["method"])).toEqual([
       "ui/initialize",
     ]);
@@ -149,6 +150,7 @@ describe("invoiceView", () => {
     await view.result(result(invoice));
 
     const text = view.root.textContent;
+
     expect(text).toContain("Invoice INV-2026-0042");
     expect(text).toContain("<img src=x onerror=alert(1)>");
     expect(text).toContain("<script>alert(1)</script>");
@@ -182,6 +184,7 @@ describe("invoiceView", () => {
     );
 
     const text = view.root.textContent.replaceAll(/\s/g, " ");
+
     expect(text).toContain("-1.500 ¥");
     expect(text).toContain("1,500 KWD");
   });
@@ -233,6 +236,7 @@ describe("invoiceView", () => {
 
     await view.ready;
     await view.result(result(invoice));
+
     expect(view.root.textContent).toContain("Deels betaald, te laat");
 
     await view.send({
@@ -354,7 +358,9 @@ describe("bookingPickerView", () => {
     await view.ready;
     await view.result(result(slots));
     const buttons = view.root.all("button");
+
     expect(buttons).toHaveLength(3);
+
     await buttons[2]?.click();
 
     expect(view.root.textContent).toContain("Ask the assistant");

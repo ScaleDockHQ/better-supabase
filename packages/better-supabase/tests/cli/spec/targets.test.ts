@@ -54,6 +54,7 @@ describe("resolveTargets", () => {
 
   it("narrows by format and renders an unconfigured format on its own", () => {
     const outputs = [{ format: "openapi" }, { format: "events" }];
+
     expect(
       resolveTargets(outputs, registry, { format: "events" }),
     ).toHaveLength(1);
@@ -111,7 +112,9 @@ describe("resolveTargets", () => {
         resolveTargets([{ format: "openapi", version: "9" }], registry, {}),
       ).code,
     ).toBe("version-unknown");
+
     const both = [{ format: "openapi" }, { format: "events" }];
+
     expect(
       error(() => resolveTargets(both, registry, { version: "2.0" })).code,
     ).toBe("usage");

@@ -125,6 +125,7 @@ describe.skipIf(!live)("payroll-export module in Postgres", () => {
       .orThrow();
 
     await payroll().delete(draft.id).orThrow();
+
     expect(await payroll().get(draft.id).orThrow()).toBeUndefined();
 
     expect(
@@ -137,6 +138,7 @@ describe.skipIf(!live)("payroll-export module in Postgres", () => {
     ).toBe("PAYROLL_RUN_INVALID");
 
     await s.as(member);
+
     expect(
       hint(
         await payroll().create({

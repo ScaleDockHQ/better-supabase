@@ -161,6 +161,7 @@ describe.skipIf(!live)("invoice collections", () => {
         .orThrow();
 
       await s.asRole(owner);
+
       expect(hint(await invoices.runDunning())).not.toBe("ok");
 
       await s.service();
@@ -195,6 +196,7 @@ describe.skipIf(!live)("invoice collections", () => {
       expect(charged.balance).toEqual(eur(1500n));
 
       await s.as(outsider);
+
       expect(hint(await invoices.dunningLevels(org))).toBe("INVOICE_FORBIDDEN");
     } finally {
       await s.close();

@@ -65,6 +65,7 @@ describe("observations module", () => {
 
   it("maps form submissions only with forms installed", () => {
     const sql = sqlOf(ALL);
+
     expect(sql).toContain("observations_from_submission");
     expect(sql).toMatch(
       /after insert or update of "status" on "better_supabase"\."form_submissions"/,
@@ -74,6 +75,7 @@ describe("observations module", () => {
     );
 
     const bare = sqlOf();
+
     expect(bare).not.toContain("observations_from_submission");
     expect(bare).not.toContain("form_submissions");
   });
@@ -86,6 +88,7 @@ describe("observations module", () => {
 
   it("partitions by month and drops the keys a partition can't hold", () => {
     const plain = sqlOf();
+
     expect(plain).toMatch(/"replaces_id" uuid references/);
     expect(plain).toMatch(/create unique index "observations_external_key"/);
 
@@ -119,12 +122,17 @@ describe("observations module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { observations: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(OBSERVATIONS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["observations"], custom);
     const names = contract?.functions.map((fn) => fn.name) ?? [];
+
     expect(names).toEqual(
       expect.arrayContaining(["record_observation", "observation_series"]),
     );

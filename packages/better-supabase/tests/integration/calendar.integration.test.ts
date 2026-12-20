@@ -67,6 +67,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     expect(refused.ok ? undefined : refused.error.hint).toBe(
       "CALENDAR_FORBIDDEN",
     );
+
     await session.as(owner);
 
     const bad = await calendar.createCalendar({
@@ -76,6 +77,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     });
 
     expect(bad.ok ? undefined : bad.error.hint).toBe("CALENDAR_TZ_INVALID");
+
     ({ id: calendarId } = await calendar
       .createCalendar({
         organizationId: org,
@@ -83,6 +85,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
         options: { tz: "Europe/Amsterdam" },
       })
       .orThrow());
+
     expect(
       (await calendar.pageCalendars({ organizationId: org }).orThrow()).items,
     ).toEqual([{ id: calendarId, name: "Team", tz: "Europe/Amsterdam" }]);
@@ -105,6 +108,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
       .orThrow();
 
     seriesId = saved.id;
+
     expect(saved).toMatchObject({ uid: saved.id, created: true });
 
     const found = await calendar
@@ -137,6 +141,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     expect(refused.ok ? undefined : refused.error.hint).toBe(
       "CALENDAR_NOT_FOUND",
     );
+
     await session.as(member);
 
     const backwards = await calendar.upsert({
@@ -180,9 +185,11 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
 
     expect(override.uid).toBe(seriesId);
     expect(await calendar.cancelOccurrence(found[2]!).orThrow()).toBe(true);
+
     found = await calendar
       .occurrences({ calendarIds: [calendarId], range })
       .orThrow();
+
     expect(
       found.map((item) => [item.event.title, item.start.toString()]),
     ).toEqual([
@@ -200,6 +207,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     found = await calendar
       .occurrences({ calendarIds: [calendarId], range })
       .orThrow();
+
     expect(
       found.map((item) => [item.event.title, item.start.toString()]),
     ).toEqual([
@@ -277,11 +285,13 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
       })
       .orThrow();
     await session.as(viewer);
+
     expect(
       await calendar
         .respond({ eventId: seriesId, response: "accepted" })
         .orThrow(),
     ).toBe(true);
+
     await session.as(outsider);
 
     const stranger = await calendar.respond({
@@ -292,6 +302,7 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     expect(stranger.ok ? undefined : stranger.error.hint).toBe(
       "CALENDAR_ATTENDEE_NOT_FOUND",
     );
+
     await session.as(member);
 
     const [event] = await calendar
@@ -404,15 +415,19 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
 
     await session.as("anon");
     const feed = await calendar.feed(link.token).orThrow();
+
     expect(feed).toContain("X-WR-CALNAME:Team\r\n");
     expect(feed).toContain(`UID:${seriesId}\r\n`);
     expect(feed).toContain("BEGIN:VTIMEZONE\r\n");
     expect(await calendar.feed(foreign.token).orThrow()).toBeNull();
     expect(await calendar.feed("short").orThrow()).toBeNull();
+
     await session.as(owner);
     await session.value("better_supabase.revoke_share_link($1)", [link.id]);
     await session.as("anon");
+
     expect(await calendar.feed(link.token).orThrow()).toBeNull();
+
     await session.as(owner);
 
     const locked = await session.value<{ token: string }>(
@@ -421,11 +436,13 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
     );
 
     await session.as("anon");
+
     expect(await calendar.feed(locked.token).orThrow()).toBeNull();
   });
 
   it("deletes an event with its overrides and its reminders rule", async () => {
     await session.as(member);
+
     expect(await calendar.purge(seriesId).orThrow()).toBe(true);
     expect(
       await session.value<number>(

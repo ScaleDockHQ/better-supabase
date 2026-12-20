@@ -46,9 +46,13 @@ describe("AI SDK UI message stream protocol", () => {
     }
 
     const text = await response.clone().text();
+
     expect(text.trimEnd().endsWith("data: [DONE]")).toBe(true);
+
     const body = response.body;
+
     expect(body).not.toBeNull();
+
     let last;
 
     // SAFETY: the protocol's frames are UI message chunks; readUIMessageStream validates them.
@@ -64,6 +68,7 @@ describe("AI SDK UI message stream protocol", () => {
     }
 
     await Promise.all(pending);
+
     expect(last).toMatchObject({
       role: "assistant",
       parts: expect.arrayContaining([
@@ -84,6 +89,7 @@ describe("AI SDK UI message stream protocol", () => {
 
     await Promise.all(pending);
     const replay = await assistant.resume("c1", context);
+
     expect(replay.headers.get("x-vercel-ai-ui-message-stream")).toBe(
       SPEC_PINS.aiSdkUiMessageStream,
     );

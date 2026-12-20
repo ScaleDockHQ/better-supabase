@@ -278,6 +278,7 @@ describe.skipIf(!live)("rules module", () => {
       const submitted = group([rule("status", "is", "submitted")]);
 
       await s.as(owner);
+
       expect(
         (
           await rules.upsert({
@@ -402,6 +403,7 @@ describe.skipIf(!live)("rules module", () => {
 
       await s.as(member);
       const listed = await rules.list({ organizationId: tenant }).orThrow();
+
       expect(
         listed.filter((r) => r.defaultKey === undefined).map((r) => r.id),
       ).toEqual([large.id, all.id]);
@@ -429,6 +431,7 @@ describe.skipIf(!live)("rules module", () => {
       ).toBe("AUTOMATION_FORBIDDEN");
 
       await s.as(rival);
+
       expect(await rules.get(large.id).orThrow()).toBeUndefined();
       expect((await rules.list({ organizationId: tenant })).error?.hint).toBe(
         "AUTOMATION_FORBIDDEN",
@@ -452,12 +455,14 @@ describe.skipIf(!live)("rules module", () => {
       expect((await rules.remove(shipped.id)).error?.hint).toBe(
         "AUTOMATION_DEFAULT",
       );
+
       await rules
         .upsert({
           organizationId: tenant,
           input: { id: shipped.id, name: "Renamed" },
         })
         .orThrow();
+
       expect((await rules.resetDefault(shipped.id).orThrow()).name).toBe(
         shipped.name,
       );
@@ -573,8 +578,11 @@ describe.skipIf(!live)("rules module", () => {
       );
 
       await s.as(editor);
+
       expect(await rules.remove(all.id).orThrow()).toBe(true);
+
       await s.as(member);
+
       expect(await rules.remove(large.id).orThrow()).toBe(false);
     } finally {
       await s.close();

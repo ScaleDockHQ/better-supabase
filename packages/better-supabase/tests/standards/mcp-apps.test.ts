@@ -166,6 +166,7 @@ const toolNames = (answer: Answer): unknown[] =>
 describe(`MCP Apps ${SPEC_PINS.mcpApps}`, () => {
   it("advertises resources and the extension", async () => {
     const { result } = await call("server/discover");
+
     expect(problems(ofMcp("DiscoverResult"), result)).toEqual([]);
     expect(result?.["capabilities"]).toEqual({
       tools: { listChanged: false },
@@ -226,9 +227,11 @@ describe(`MCP Apps ${SPEC_PINS.mcpApps}`, () => {
   it("answers an unknown view with the revision's error", async () => {
     const uri = "ui://crm/nothing";
     const current = await call("resources/read", { uri });
+
     expect(current.error).toMatchObject({ code: -32_602, data: { uri } });
 
     const older = await legacy("resources/read", { uri });
+
     expect(older.error).toMatchObject({ code: -32_002, data: { uri } });
   });
 
@@ -261,13 +264,16 @@ describe(`MCP Apps ${SPEC_PINS.mcpApps}`, () => {
 
   it("links a tool to its view and still answers with text", async () => {
     const listed = await call("tools/list");
+
     expect(problems(ofMcp("ListToolsResult"), listed.result)).toEqual([]);
 
     const [tool] = entriesOf(listed, "tools");
+
     expect(problems(ofApps("McpUiToolMeta"), uiOf(tool))).toEqual([]);
     expect(uiOf(tool)).toEqual({ resourceUri: "ui://crm/invoice" });
 
     const called = await call("tools/call", { name: "show_invoice" });
+
     expect(problems(ofMcp("CallToolResult"), called.result)).toEqual([]);
     expect(called.result?.["structuredContent"]).toEqual(invoice);
     expect(JSON.stringify(called.result?.["content"])).toContain("March");
@@ -352,10 +358,12 @@ describe(`MCP Apps ${SPEC_PINS.mcpApps}`, () => {
     });
 
     const { result } = await call("server/discover", {}, { server: plain });
+
     expect(result?.["capabilities"]).toEqual({ tools: { listChanged: false } });
 
     for (const method of ["resources/list", "resources/read"]) {
       const { error } = await call(method, {}, { server: plain });
+
       expect(error?.code).toBe(-32_601);
     }
   });

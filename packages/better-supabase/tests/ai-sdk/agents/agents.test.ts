@@ -158,9 +158,13 @@ describe("createAgentRuntime", () => {
 
     expect(runtime.id).toBe("a1");
     expect(Object.keys(runtime.tools)).toEqual(["a", "search_knowledge"]);
+
     const result = await runtime.generate({ prompt: "Hi" });
+
     expect(result.text).toBe("Done");
+
     const call = vi.mocked(pick).mock.results[0]?.value as MockLanguageModelV4;
+
     expect(call.doGenerateCalls[0]?.prompt[0]).toEqual({
       role: "system",
       content: "Follow the rules\n\nBe brief",
@@ -203,6 +207,7 @@ describe("createAgentRuntime", () => {
     });
 
     await runtime.generate({ prompt: "Hi" });
+
     expect(steps).toEqual(["app"]);
     expect(mock.doGenerateCalls[0]?.providerOptions).toMatchObject({
       gateway: {
@@ -248,6 +253,7 @@ describe("createAgentRuntime", () => {
     });
 
     const result = await runtime.generate({ prompt: "Hi" });
+
     expect(result.content.map((part) => part.type)).toContain(
       "tool-approval-request",
     );
@@ -330,6 +336,7 @@ describe("createAgentRuntime", () => {
     it("runs the app's check and lets it approve", async () => {
       const approve = vi.fn(() => "approved" as const);
       const { execute } = await run(approve);
+
       expect(approve).toHaveBeenCalledWith(
         expect.objectContaining({
           toolCall: expect.objectContaining({ toolName: "a" }),
@@ -357,12 +364,14 @@ describe("createAgentRuntime", () => {
       });
 
       await runtime.generate({ prompt: "Hi" });
+
       expect(approve).not.toHaveBeenCalled();
       expect(execute).not.toHaveBeenCalled();
     });
 
     it("keeps the tenant's ask over the app's approval", async () => {
       const { execute, types } = await run(() => "approved", { a: "ask" });
+
       expect(types).toContain("tool-approval-request");
       expect(execute).not.toHaveBeenCalled();
     });
@@ -375,6 +384,7 @@ describe("createAgentRuntime", () => {
         },
       ]) {
         const { execute, responses } = await run(approve, { a: "ask" });
+
         expect(responses).toEqual([
           expect.objectContaining({ approved: false }),
         ]);
@@ -471,6 +481,7 @@ describe("moderationMiddleware", () => {
     );
 
     const wrapped = wrapLanguageModel({ model: model("ok"), middleware });
+
     await expect(
       generateText({ model: wrapped, prompt: "bad" }),
     ).rejects.toBeInstanceOf(ModerationBlockedError);
@@ -534,6 +545,7 @@ describe("moderationMiddleware", () => {
     });
 
     await result.consumeStream();
+
     expect(errors[0]).toBeInstanceOf(ModerationBlockedError);
 
     const clean = streamText({

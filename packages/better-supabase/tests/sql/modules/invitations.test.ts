@@ -30,6 +30,7 @@ const overApp = (
 describe("invitations module", () => {
   it("keeps the 0.4 table and create_invitation signature", () => {
     const sql = body({});
+
     expect(sql).toContain('create table "better_supabase"."invitations" (');
     expect(sql).toContain('"declined_at" timestamptz,');
     expect(sql).toContain('"tenant_id" uuid not null,');
@@ -358,13 +359,16 @@ describe("platform invitations under the provider model", () => {
       );
 
     const tenantScope = "{row}.scope = 'organization'";
+
     expect(() => sql(undefined, tenantScope)).toThrow(
       /platformRoles\.through\.where/,
     );
     expect(() => sql("scope = 'system'", tenantScope)).toThrow(
       /where\?: "<condition on \{row\}>"/,
     );
+
     const scoped = sql("{row}.scope = 'system'", tenantScope);
+
     expect(scoped).toContain(
       `(select r."id" from "public"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"public"."roles")."id") or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by`,
     );
@@ -408,8 +412,10 @@ describe("platform invitations under the provider model", () => {
     expect(() => overMemberships(modules("scope = 'organization'"))).toThrow(
       /where\?: "<condition on \{row\}>"/,
     );
+
     const scoped = modules("{row}.scope = 'organization'");
     const tenantOnly = `or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by`;
+
     expect(overMemberships(scoped)).toContain(tenantOnly);
     expect(overMemberships(scoped)).toMatch(
       /if \(select r\."id" from "public"\."roles" r where \(r\."id" = better_supabase\.try_column_type\(\(invite\."role"\)::text, \(null::"public"\."roles"\)\."id"\) or r\."key"::text = \(invite\."role"\)::text\) and \(r\.scope = 'organization'\)[^\n]* is null then\n\s*raise exception 'Unknown role %'/,
@@ -467,6 +473,7 @@ describe("platform invitations under the provider model", () => {
       })!;
 
     const tenant = memberships(modules(true));
+
     expect(tenant).toContain(
       `where r."id"::text = new."role_id"::text and (r.scope = 'organization')`,
     );
@@ -474,7 +481,9 @@ describe("platform invitations under the provider model", () => {
     expect(tenant).toContain(
       `create trigger "bsb_role_scope" before insert or update of "role_id" on "public"."team_members"`,
     );
+
     const platform = overApp(modules(true), ["memberships"]);
+
     expect(platform).toContain(
       `where r."id" = better_supabase.try_column_type(new."role_id"::text, (null::"public"."platform_roles")."id") and (r.scope = 'system')`,
     );
@@ -482,9 +491,13 @@ describe("platform invitations under the provider model", () => {
     expect(platform).toContain(
       `create trigger "bsb_role_scope" before insert or update of "role_id" on "public"."user_roles"`,
     );
+
     const unscoped = memberships(modules(false));
+
     expect(unscoped).not.toContain('create trigger "bsb_role_scope"');
+
     const unscopedPlatform = overApp(modules(false), ["memberships"]);
+
     expect(unscopedPlatform).not.toContain("PLATFORM_ROLE_SCOPE");
     expect(moduleBody("memberships", { modules: {} })).not.toContain(
       "bsb_role_scope",
@@ -530,6 +543,7 @@ describe("platform invitations under the provider model", () => {
 describe("update_invitation", () => {
   it("edits an open invitation with the invite checks and keeps the token", () => {
     const sql = body({ invitations: { options: { prefill: true } } });
+
     expect(sql).toContain(
       'create or replace function "better_supabase"."update_invitation"(\n  invitation_id uuid,\n  invitee_email text default null,\n  invitee_role text default null,\n  prefill jsonb default null\n)',
     );
@@ -537,18 +551,23 @@ describe("update_invitation", () => {
       'grant execute on function "better_supabase"."update_invitation"(uuid, text, text, jsonb) to authenticated, service_role;',
     );
     expect(sql).toContain('updated."prefill" := prefill;');
+
     const fn = sql.slice(sql.indexOf('"update_invitation"('));
+
     expect(fn.slice(0, fn.indexOf("$$;"))).not.toContain("token_hash");
     expect(body({})).not.toContain('updated."prefill" := prefill;');
   });
 
   it("refuses an expired invitation", () => {
     const fn = body({}).slice(body({}).indexOf('"update_invitation"('));
+
     expect(fn).toMatch(
       /if current_invite\."expires_at" < now\(\) then\n\s*raise exception 'The invitation has expired; resend it to renew it' using errcode = '[0-9A-Z]{5}', hint = 'INVITATION_EXPIRED';/,
     );
     expect(fn).not.toMatch(/expired[^\n]*\n[^\n]*INVITATION_INVALID/);
+
     const accept = body({}).slice(body({}).indexOf('"accept_invitation"('));
+
     expect(accept).toMatch(
       /if invite\."expires_at" < now\(\) then\n\s*raise exception 'The invitation has expired; ask for a new one' using errcode = 'P0002', hint = 'INVITATION_EXPIRED';/,
     );
@@ -571,6 +590,7 @@ describe("invitation_preview_extra", () => {
 
   it("returns the hook's keys and the inviter's profile with every invitation", () => {
     const sql = body({});
+
     expect(sql).toContain(
       'revoke execute on function "better_supabase"."invitation_extra"(uuid) from public, anon, authenticated;',
     );

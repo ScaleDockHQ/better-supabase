@@ -32,6 +32,7 @@ describe.skipIf(!live)("support sessions and audit on the app's tables", () => {
       );
 
       await s.as("member");
+
       expect(
         await s.hint("better_supabase.start_support_session($1, 'curious')", [
           USERS.owner,
@@ -92,6 +93,7 @@ describe.skipIf(!live)("support sessions and audit on the app's tables", () => {
         );
 
       const first = await record();
+
       expect(await record()).toBe(first);
       expect(
         await s.rows(
@@ -117,11 +119,17 @@ describe.skipIf(!live)("support sessions and audit on the app's tables", () => {
         );
 
       await s.as("owner");
+
       expect(await visible()).toBe(1);
+
       await s.as("member");
+
       expect(await visible()).toBe(0);
+
       await s.as("support");
+
       expect(await visible()).toBe(1);
+
       await s.client.query("reset role");
     });
   });

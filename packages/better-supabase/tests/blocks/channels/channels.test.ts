@@ -72,6 +72,7 @@ describe("createChannels", () => {
     expect(created.lastMessageAt?.equals(Temporal.Instant.from(AT))).toBe(true);
 
     await channels.create({ name: "plain" }).orThrow();
+
     expect(
       (
         await channels
@@ -80,7 +81,9 @@ describe("createChannels", () => {
       ).topic,
     ).toBeUndefined();
     expect(await channels.archive({ channelId: "c1" }).orThrow()).toBe(true);
+
     await channels.archive({ channelId: "c1", archived: false }).orThrow();
+
     expect(await channels.restore("c1").orThrow()).toBe(true);
     expect(await channels.join("c1").orThrow()).toBe(true);
     expect(await channels.leave("c1").orThrow()).toBe(false);
@@ -90,7 +93,9 @@ describe("createChannels", () => {
         .orThrow(),
     ).toBe(2);
     expect(await channels.list().orThrow()).toHaveLength(1);
+
     await channels.list({ browse: true, includeArchived: true }).orThrow();
+
     expect((await channels.getChannel("c1").orThrow()).name).toBe("general");
     expect((await channels.getChannel("nope")).error?.kind).toBe("not_found");
     expect(await channels.find("General").orThrow()).toBeUndefined();
@@ -153,6 +158,7 @@ describe("createChannels", () => {
     });
 
     await channels.join("c1").orThrow();
+
     expect(seen).toEqual(["join"]);
   });
 });

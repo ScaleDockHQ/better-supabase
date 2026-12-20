@@ -49,7 +49,9 @@ describe("block hooks (Solid)", () => {
     );
 
     await flush();
+
     expect(value.state().data).toEqual(["open"]);
+
     unmount();
   });
 
@@ -59,6 +61,7 @@ describe("block hooks (Solid)", () => {
     const renamed = await value.actions.mutate("t1", "Ship");
 
     expect(renamed.ok && renamed.data).toBe("t1:Ship");
+
     unmount();
   });
 
@@ -84,6 +87,7 @@ describe("block hooks (Solid)", () => {
     emitBlockEvent<OrganizationsEvents>(events, "invitation.revoked", {
       invitationId: "i1",
     });
+
     expect(seen).toEqual(["invitation.accepted"]);
   });
 });

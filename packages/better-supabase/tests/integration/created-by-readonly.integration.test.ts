@@ -79,6 +79,7 @@ describe.skipIf(!live)("read-only actors", () => {
         { id: crypto.randomUUID(), email: "reader@example.test" },
         { act: { kind: "support" } },
       );
+
       await expect(
         session.client.query(
           "select better_supabase.create_team($1::uuid, $2::text, $3::text)",

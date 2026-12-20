@@ -139,7 +139,7 @@ rollouts edit their living record (1290 to 1294), not a new ADR. `scripts/check-
 | `@supabase/pg-delta`              | 1.0.0-alpha.66 | `db diff` plans with its library (ADR 1171)                 |
 | `@supabase/pg-topo`               | 1.0.0-alpha.10 | pg-delta's peer (ADR 1171)                                  |
 | `@supabase/pg-parser`             | 0.1.7          | reads SQL, 0.x (ADR 1171)                                   |
-| `oxc-parser`                      | 0.161.0        | reads TypeScript, 0.x (ADR 1171)                            |
+| `oxc-parser`                      | 0.163.0        | reads TypeScript, 0.x (ADR 1171)                            |
 
 Move each to its stable release when it ships, and update this list.
 

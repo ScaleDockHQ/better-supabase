@@ -35,10 +35,12 @@ describe("rules()", () => {
     const db = createSupabase(schema).use(plugin).connect(client, context);
 
     const unbounded = await db.customers.list();
+
     expect(unbounded.error).toMatchObject({
       kind: "invalid_request",
       message: expect.stringContaining("noUnboundedList"),
     });
+
     await db.customers.list({ limit: 5000, orderBy: { name: "asc" } });
     await db.customers.list({
       limit: 1,
@@ -50,6 +52,7 @@ describe("rules()", () => {
         },
       },
     });
+
     expect(violations.map((v) => v.rule)).toEqual([
       "noUnboundedList",
       "maxLimit",
@@ -63,8 +66,10 @@ describe("rules()", () => {
     });
 
     expect(fine.error).toBeNull();
+
     await db.customers.get("c1");
     await db.customers.count();
+
     expect(violations).toHaveLength(3);
   });
 
@@ -77,11 +82,13 @@ describe("rules()", () => {
       .connect(client, context);
 
     const result = await db.customers.list();
+
     expect(result.error).toBeNull();
     expect(requests).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining("noUnboundedList (customers)"),
     );
+
     warn.mockRestore();
   });
 
@@ -95,6 +102,7 @@ describe("rules()", () => {
       .connect(client);
 
     const result = await db.customers.list({ limit: 1 });
+
     expect(result.error?.message).toContain("requireTenantContext");
     expect(violations[0]).toMatchObject({
       rule: "requireTenantContext",
@@ -103,6 +111,7 @@ describe("rules()", () => {
     });
 
     const claims = db.$with({ claims: { tenant_id: "org-1" } });
+
     expect((await claims.customers.list({ limit: 1 })).error).toBeNull();
 
     const service = db.$with({ actor: { id: "service", kind: "service" } });
@@ -121,6 +130,7 @@ describe("rules()", () => {
       .connect(client, { actor: { id: "service", kind: "service" } });
 
     const result = await db.tags.list({ limit: 1 });
+
     expect(result.error?.message).toContain("noAdminInBrowser");
   });
 
@@ -150,10 +160,15 @@ describe("rules()", () => {
       .connect(client, context);
 
     const denied = await db.contacts.list({ limit: 1 });
+
     expect(denied.error?.message).toContain("contacts.email");
+
     const named = await db.contacts.list({ select: ["id"], limit: 1 });
+
     expect(named.error).toBeNull();
+
     const allowed = await db.contacts.list({ limit: 1, sensitive: true });
+
     expect(allowed.error).toBeNull();
 
     const { client: writes, last } = capturingClient(() => ({
@@ -167,7 +182,9 @@ describe("rules()", () => {
       .contacts.create({ organizationId: "org-1", email: "a@b.c" });
 
     expect(written.error).toBeNull();
+
     const select = last().params.get("select") ?? "";
+
     expect(select.split(",")).not.toContain("email");
     expect(select.split(",")).toContain("id");
   });
@@ -180,6 +197,7 @@ describe("rules()", () => {
 
     const { client } = capturingClient();
     const db = createSupabase(schema).use(plugin).connect(client, context);
+
     expect(
       (await db.customers.aggregate({ groupBy: ["status"], _count: true }))
         .error,
@@ -215,6 +233,7 @@ describe("rules()", () => {
       .use(plugin)
       .connect(client, context)
       .customers.list({ limit: 1 });
+
     expect(violations).toEqual([]);
   });
 
@@ -281,6 +300,7 @@ describe("rules()", () => {
       name: "Acme",
       bannerUrl: "o1/banner.png",
     } as never);
+
     expect(
       violations.map((v) => [v.rule, v.level, v.operation, v.message]),
     ).toEqual([
@@ -343,6 +363,7 @@ describe("rules()", () => {
     await db.customers.update("c1", { fileUrl: "o1/exports/e1.zip" } as never);
     await db.customers.update("c1", { fileUrl: "o1/archive/a/b.pdf" } as never);
     await db.customers.update("c1", { fileUrl: "o1/other/b.pdf" } as never);
+
     expect(violations.map((v) => v.rule)).toEqual([
       "storagePathColumns",
       "storagePathColumns",
@@ -355,16 +376,19 @@ describe("rules()", () => {
     const db = createSupabase(schema).use(plugin).connect(client, context);
 
     const unbounded = await db.tags.delete({ where: { color: "red" } });
+
     expect(unbounded.error).toMatchObject({
       kind: "invalid_request",
       message:
         "requireMaxAffected: delete by filter without maxAffected can change every row its where matches",
     });
+
     await db.tags.update(
       { where: { color: "red" } },
       { color: "blue" },
       { maxAffected: 5000 },
     );
+
     expect(violations.map((v) => v.message)).toEqual([
       "delete by filter without maxAffected can change every row its where matches",
       "maxAffected 5000 is above the maximum of 1000",
@@ -375,6 +399,7 @@ describe("rules()", () => {
     await db.tags.update("t1", { color: "blue" });
     await db.tags.delete("t1");
     await db.tags.delete({ where: { id: "t1" } });
+
     expect(violations).toHaveLength(2);
     expect(requests).toHaveLength(4);
   });
@@ -395,6 +420,7 @@ describe("rules()", () => {
         )
       ).error?.kind,
     ).toBe("invalid_request");
+
     const loose = withReport(recommendedGuards());
 
     const db = createSupabase(schema)
@@ -402,6 +428,7 @@ describe("rules()", () => {
       .connect(client, context);
 
     await db.tags.delete({ where: { color: "red" } });
+
     expect(loose.violations).toEqual([]);
   });
 
@@ -410,6 +437,7 @@ describe("rules()", () => {
     const { client } = capturingClient();
     const db = createSupabase(schema).use(plugin).connect(client, context);
     const result = await db.tags.delete({ where: {} });
+
     expect(result.error?.kind).toBe("invalid_request");
     expect(violations.map((v) => v.rule)).toEqual([]);
   });
@@ -419,6 +447,7 @@ describe("db.$table and db.$withoutPlugins", () => {
   it("looks repositories up by name", async () => {
     const { client } = capturingClient();
     const db = createSupabase(schema).connect(client);
+
     expect(db.$table("tags")).toBe(db.tags);
     expect(() => db.$table("nope" as "tags")).toThrow('unknown table "nope"');
   });
@@ -445,7 +474,9 @@ describe("db.$table and db.$withoutPlugins", () => {
       .connect(client, context);
 
     expect((await db.tags.list()).error?.kind).toBe("invalid_request");
+
     const raw = db.$withoutPlugins();
+
     expect((await raw.tags.list()).error).toBeNull();
     expect(wrapped).not.toHaveBeenCalled();
     expect(requests).toHaveLength(1);

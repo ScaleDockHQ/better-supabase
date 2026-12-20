@@ -92,7 +92,9 @@ describe("applyOverlay", () => {
     );
 
     expect(diagnostics).toEqual([]);
+
     const get = document.paths["/customers"].get;
+
     expect(get.tags).toEqual(["customers", "crm"]);
     expect(get.parameters.map((p) => p.name)).toEqual(["limit", "cursor"]);
     expect(get.summary).toBe("New");
@@ -293,8 +295,10 @@ describe("applyOverlay", () => {
     expect(diagnostics).toEqual([]);
     expect(document.info).toHaveProperty("x-v", 1);
     expect(document).not.toHaveProperty("tags");
+
     // SAFETY: the type lists x.y.0 versions; tooling ignores the patch (Overlay § 4.1).
     const patched = { ...overlay, overlay: "1.0.3" } as unknown as Overlay;
+
     expect(applyOverlay(base(), patched, { jsonpath }).diagnostics).toEqual([]);
   });
 
@@ -309,6 +313,7 @@ describe("applyOverlay", () => {
     ];
 
     const strict = applyOverlay(base(), overlay11(actions), { jsonpath });
+
     expect(strict.diagnostics).toEqual([
       {
         code: "overlay-no-match",
@@ -405,6 +410,7 @@ describe("applyOverlay", () => {
     // SAFETY: the test feeds a malformed overlay on purpose.
     const malformed = overlay as unknown as Overlay;
     const { diagnostics } = applyOverlay(base(), malformed, { jsonpath });
+
     expect(diagnostics.map((d) => [d.code, d.severity, d.pointer])).toEqual([
       ["overlay-empty-action", "warning", "/actions/0"],
       ["overlay-invalid-action", "error", "/actions/1"],
@@ -422,6 +428,7 @@ describe("applyOverlay", () => {
 
     // SAFETY: as above.
     const noActions = { overlay: "1.1.0", info } as unknown as Overlay;
+
     expect(
       applyOverlay(base(), wrongVersion, { jsonpath }).diagnostics,
     ).toEqual([
@@ -450,13 +457,16 @@ describe("applyOverlay", () => {
 
     const first = applyOverlay(input, overlay, { jsonpath });
     const second = applyOverlay(input, overlay, { jsonpath });
+
     expect(input).toEqual(snapshot);
     expect(update).toEqual({ tags: ["new"] });
     expect(JSON.stringify(first.document)).toBe(
       JSON.stringify(second.document),
     );
+
     // Each target gets its own copy of the update value.
     first.document.paths["/customers"].get.tags.push("mutated");
+
     expect(first.document.paths["/orders"].get.tags).toEqual(["orders", "new"]);
   });
 
@@ -479,6 +489,7 @@ describe("applyOverlay", () => {
       ]),
       { jsonpath: counting },
     );
+
     expect(calls).toBe(3);
   });
 });
@@ -548,11 +559,14 @@ describe("reusable actions (1.2)", () => {
     // SAFETY: the second reference is malformed on purpose.
     const malformed = { ...overlay12, actions } as unknown as Overlay12;
     const { diagnostics } = applyOverlay(base(), malformed, { jsonpath });
+
     expect(diagnostics.map((d) => [d.code, d.pointer])).toEqual([
       ["overlay-ref-unresolved", "/actions/0"],
       ["overlay-ref-unresolved", "/actions/1"],
     ]);
+
     const { components: _, ...withoutComponents } = overlay12;
+
     expect(
       applyOverlay(base(), withoutComponents, { jsonpath }).diagnostics.map(
         (d) => d.code,
@@ -568,6 +582,7 @@ describe("reusable actions (1.2)", () => {
     const actions = [{ $ref: "#/components/actions/audited" }];
     // SAFETY: the reference has no target on purpose.
     const malformed = { ...overlay12, actions } as unknown as Overlay12;
+
     expect(
       applyOverlay(base(), malformed, { jsonpath }).diagnostics.map(
         (d) => d.code,
@@ -616,6 +631,7 @@ describe("applyOverlays", () => {
   it("returns an equal copy for an empty list", () => {
     const input = base();
     const { document } = applyOverlays(input, [], { jsonpath });
+
     expect(document).toEqual(input);
     expect(document).not.toBe(input);
   });

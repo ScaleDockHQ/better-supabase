@@ -55,6 +55,7 @@ describe("cacheRoute", () => {
   it("answers 405 to other methods", async () => {
     const { route } = setup();
     const response = await route(new Request(ROUTE_URL));
+
     expect(response.status).toBe(405);
   });
 
@@ -84,6 +85,7 @@ describe("cacheRoute", () => {
   it("does not take the bearer when only a secret is set", async () => {
     const { route } = setup({ bearer: undefined });
     const response = await route(withBearer({ table: "notes" }));
+
     expect(response.status).toBe(401);
   });
 
@@ -156,6 +158,7 @@ describe("cacheRoute", () => {
     );
 
     const [target] = cache.invalidated;
+
     expect(target?.tables).toContain("customers");
     expect(target?.tables.length).toBeGreaterThan(1);
   });

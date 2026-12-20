@@ -80,8 +80,11 @@ describe("watchAuthIdentity", () => {
     });
 
     set(user("u1", { role: "admin" }));
+
     expect(events).toEqual([]);
+
     set(user("u1", { role: "member" }));
+
     expect(events.map((event) => event.change)).toEqual(["claims_changed"]);
 
     const other = fakeAuth(user("u2"));

@@ -445,13 +445,16 @@ describe("pontoProvider transactions", () => {
     const tokenCalls = () => h.urls.filter((u) => u.endsWith("/oauth2/token"));
 
     await Promise.all([read(h), read(h)]);
+
     expect(tokenCalls()).toHaveLength(1);
 
     await read(h);
+
     expect(tokenCalls()).toHaveLength(1);
 
     h.clock.now += 61_000;
     await read(h);
+
     expect(tokenCalls()).toHaveLength(2);
   });
 });

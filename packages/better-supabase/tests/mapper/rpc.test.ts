@@ -18,8 +18,11 @@ describe("frameReader", () => {
 
     read(one.subarray(0, 5));
     read(one.subarray(5, 20));
+
     expect(seen).toEqual([]);
+
     read(Buffer.concat([one.subarray(20), two]));
+
     expect(seen).toEqual([{ id: 1, text: "é" }, { id: 2 }]);
   });
 

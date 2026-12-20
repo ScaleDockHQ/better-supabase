@@ -37,6 +37,7 @@ describe("createSafeFetch", () => {
   it("fetches public HTTPS URLs and refuses private, plain-HTTP and credentialed ones", async () => {
     const { fetch, hops } = fakeFetch(() => new Response("ok"));
     const safe = createSafeFetch({ fetch, resolve });
+
     expect(await (await safe("https://example.com/a")).text()).toBe("ok");
 
     for (const url of [
@@ -72,6 +73,7 @@ describe("createSafeFetch", () => {
     });
 
     const safe = createSafeFetch({ fetch, resolve });
+
     await expect(
       safe("https://example.com/start", {
         method: "POST",
@@ -114,6 +116,7 @@ describe("createSafeFetch", () => {
     await safe("https://example.com/start", {
       headers: { "x-api-key": "k", cookie: "c", accept: "text/plain" },
     });
+
     expect(
       hops.map((hop) => [
         hop.headers.get("x-api-key"),
@@ -142,6 +145,7 @@ describe("createSafeFetch", () => {
       method: "PUT",
       body: "data",
     });
+
     expect(hops[1]).toMatchObject({ method: "PUT", body: "data" });
 
     const loop = fakeFetch(
@@ -153,7 +157,9 @@ describe("createSafeFetch", () => {
         "https://example.com/",
       ),
     ).rejects.toThrow(/More than 1 redirects/);
+
     const bare = fakeFetch(() => new Response(null, { status: 302 }));
+
     await expect(
       createSafeFetch({ fetch: bare.fetch, resolve })("https://example.com/"),
     ).rejects.toThrow(/without a location/);

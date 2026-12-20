@@ -56,14 +56,17 @@ describe("the AGENTS.md block", () => {
 
   it("plans nothing for a project without agent files, and a write for one with them", async () => {
     const bare = await project();
+
     expect(await agentsBlockFile(bare)).toBeUndefined();
 
     const cursor = await project();
     await mkdir(join(cursor, ".cursor"));
+
     expect(await agentsBlockFile(cursor)).toMatchObject({ path: "AGENTS.md" });
 
     const claude = await project();
     await writeFile(join(claude, "CLAUDE.md"), "@AGENTS.md\n");
+
     expect((await agentsBlockFile(claude))?.contents).toContain(
       "better-supabase-agent-rules",
     );

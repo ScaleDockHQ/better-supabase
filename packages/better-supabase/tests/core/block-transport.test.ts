@@ -39,6 +39,7 @@ describe("sqlTransport", () => {
   it("sends objects and arrays of objects as JSON, other arrays as they are", async () => {
     const queryRaw = vi.fn(() => Promise.resolve([{ value: true }]));
     const transport = sqlTransport({ queryRaw } as never);
+
     expect(
       await transport.call("s", "f", {
         lines: [{ lineId: "l1", quantity: 1 }],
@@ -60,6 +61,7 @@ describe("withCause", () => {
 
   it("returns the transport when nothing caused the work", () => {
     const transport = { call: vi.fn() };
+
     expect(withCause(transport, undefined)).toBe(transport);
     expect(withCause(transport, {})).toBe(transport);
   });
@@ -67,6 +69,7 @@ describe("withCause", () => {
   it("sets the cause in the same statement as a SQL call", async () => {
     const queryRaw = vi.fn(() => Promise.resolve([{ value: "e2" }]));
     const transport = withCause(sqlTransport({ queryRaw } as never), cause);
+
     expect(await transport.call("s", "f", { a: 1 })).toBe("e2");
     expect(queryRaw).toHaveBeenCalledExactlyOnceWith(
       `select v.value from (select pg_catalog.set_config('better_supabase.causation_id', $2, true) as a, pg_catalog.set_config('better_supabase.correlation_id', $3, true) as b) c cross join lateral (select "s"."f"("a" => $1) as value where c.a is not null and c.b is not null) v`,
@@ -85,10 +88,12 @@ describe("withCause", () => {
 
     const client = { schema: () => ({ rpc }) };
     await withCause(rpcTransport(client), cause).call("s", "f", {});
+
     expect(setHeader.mock.calls).toEqual([
       ["x-bsb-causation-id", "e1"],
       ["x-bsb-correlation-id", "c1"],
     ]);
+
     setHeader.mockClear();
 
     await withCause(rpcTransport(client), { causationId: "e1" }).call(
@@ -96,16 +101,19 @@ describe("withCause", () => {
       "f",
       {},
     );
+
     expect(setHeader.mock.calls).toEqual([["x-bsb-causation-id", "e1"]]);
   });
 
   it("sets the cause around a call a Db's Postgres executor makes", async () => {
     const { fake, db } = overPostgres(() => [{ value: "e2" }]);
+
     expect(
       await withCause(dbTransport(db), cause).call("s", "f", { a: 1 }),
     ).toBe("e2");
 
     const call = fake.calls.find((entry) => entry.text.includes("bsb_call"));
+
     expect(call?.text).toContain("set_config('better_supabase.causation_id'");
     expect(call?.values).toEqual([1, "e1", "c1"]);
   });
@@ -115,13 +123,16 @@ describe("dbTransport over Postgres", () => {
   it("calls the function with named arguments and returns its value", async () => {
     const { fake, db } = overPostgres(() => [{ value: { id: "org-1" } }]);
     const transport = dbTransport(db);
+
     expect(
       await transport.call("better_supabase", "create_organization", {
         attrs: { name: "Acme" },
         skipped: undefined,
       }),
     ).toEqual({ id: "org-1" });
+
     const call = fake.calls.find((entry) => entry.text.includes("bsb_call"));
+
     expect(call?.text).toBe(
       'select to_json(bsb_call) as value from "better_supabase"."create_organization"("attrs" => $1) as bsb_call',
     );
@@ -135,6 +146,7 @@ describe("dbTransport over Postgres", () => {
       "mark_used",
       {},
     );
+
     expect(fake.texts().at(-1)).toContain('"api"."mark_used"()');
   });
 
@@ -144,6 +156,7 @@ describe("dbTransport over Postgres", () => {
     });
 
     const organizations = createOrganizations({ transport: dbTransport(db) });
+
     expect(await organizations.leave("organization")).toMatchObject({
       ok: false,
       error: {
@@ -180,6 +193,7 @@ describe("dbTransport over Postgres", () => {
 describe("dbTransport over PostgREST", () => {
   it("calls rpc on the module schema without undefined arguments", async () => {
     const { db, rpc, schema } = overPostgrest({ data: 3, error: null });
+
     expect(
       await dbTransport(db).call("better_supabase", "mark_used", {
         organization: "o",
@@ -193,6 +207,7 @@ describe("dbTransport over PostgREST", () => {
   it("sends every call to the API schema when one is given", async () => {
     const { db, schema } = overPostgrest({ data: 1, error: null });
     await dbTransport(db, { schema: "api" }).call("better_supabase", "f", {});
+
     expect(schema).toHaveBeenCalledWith("api");
   });
 
@@ -203,6 +218,7 @@ describe("dbTransport over PostgREST", () => {
     });
 
     const organizations = createOrganizations({ transport: dbTransport(db) });
+
     expect(await organizations.leave("organization")).toMatchObject({
       ok: false,
       error: { kind: "forbidden", hint: "ORGANIZATION_FORBIDDEN" },
@@ -246,6 +262,7 @@ describe("dbTransport errors without a database error", () => {
 
   it("returns a DbError a transport rejected with as it is", () => {
     const error = dbError("timeout", "slow", { code: "57014" });
+
     expect(toBlockError(error)).toBe(error);
   });
 });

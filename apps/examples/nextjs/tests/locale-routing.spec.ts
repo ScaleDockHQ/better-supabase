@@ -16,9 +16,11 @@ test("sends a signed-out visitor to the sign-in page of their locale", async ({
   page,
 }) => {
   await page.goto("/projects");
+
   expect(new URL(page.url()).pathname).toBe("/login");
 
   await page.goto("/nl/projects");
+
   expect(new URL(page.url()).pathname).toBe("/nl/login");
 });
 
@@ -46,9 +48,11 @@ test("moves between /projects and /nl/projects with the language switcher", asyn
   await page.waitForURL((url) => !url.pathname.endsWith("/login"));
 
   await page.goto("/projects");
+
   expect(new URL(page.url()).pathname).toBe("/projects");
 
   await page.goto("/nl/projects");
+
   expect(new URL(page.url()).pathname).toBe("/nl/projects");
 });
 
@@ -73,6 +77,7 @@ test("prefetches the home links by their own route after sign-in (EX-1511)", asy
   // path segment is the locale, and the next prefetch of `/my-work` asks for
   // the root page.
   expect(new URL(page.url()).pathname).toBe("/");
+
   await page.waitForLoadState("networkidle");
 
   expect(failed).toStrictEqual([]);

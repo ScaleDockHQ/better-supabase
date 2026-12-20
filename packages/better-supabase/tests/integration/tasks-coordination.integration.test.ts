@@ -152,6 +152,7 @@ describe.skipIf(!live)("task coordination", () => {
       );
 
       await tasks.complete({ taskId: schema.id }).orThrow();
+
       expect((await tasks.getTask(api.id).orThrow()).waitingOn).toBe(0);
       expect(await ready()).toEqual(["Build API", "seed"]);
       expect(await waiting()).toEqual(["Build UI"]);
@@ -160,6 +161,7 @@ describe.skipIf(!live)("task coordination", () => {
       await tasks
         .cancel({ taskId: api.id, stageId: stage("canceled") })
         .orThrow();
+
       expect((await tasks.getTask(ui.id).orThrow()).waitingOn).toBe(0);
       expect(await waiting()).toEqual([]);
 
@@ -201,17 +203,21 @@ describe.skipIf(!live)("task coordination", () => {
         "better_supabase.add_task_blocker($1, 'parts', 'order', 'o-1')",
         [last.id],
       );
+
       expect(await waitingOn(last.id)).toBe(3);
 
       await tasks.complete({ taskId: first.id }).orThrow();
+
       expect(await waitingOn(last.id)).toBe(2);
 
       await tasks
         .cancel({ taskId: second.id, stageId: stage("canceled") })
         .orThrow();
+
       expect(await waitingOn(last.id)).toBe(1);
 
       await s.value("better_supabase.release_task_blockers('order', 'o-1')");
+
       expect(await waitingOn(last.id)).toBe(0);
 
       await s.service();
@@ -222,6 +228,7 @@ describe.skipIf(!live)("task coordination", () => {
       );
 
       await s.as(env.owner);
+
       expect(await waitingOn(last.id)).toBe(1);
 
       await s.service();
@@ -230,6 +237,7 @@ describe.skipIf(!live)("task coordination", () => {
         [blocker!.id],
       );
       await s.as(env.owner);
+
       expect(await waitingOn(last.id)).toBe(0);
 
       const unblocked = await s.rows<{ n: number }>(
@@ -272,6 +280,7 @@ describe.skipIf(!live)("task coordination", () => {
       await tasks
         .cancel({ taskId: first.id, stageId: stage("canceled") })
         .orThrow();
+
       expect((await tasks.getTask(last.id).orThrow()).waitingOn).toBe(1);
 
       // A closed task leaves the waiting list even while it still waits.
@@ -350,15 +359,18 @@ describe.skipIf(!live)("task coordination", () => {
       expect(mine.task.claim?.holderId).toBe(alice.id);
 
       await s.as(bob);
+
       expect(hint(await tasks.claim({ taskId: one.id }))).toBe("TASK_CLAIMED");
 
       const next = await tasks.claimNext({ organizationId: org }).orThrow();
+
       expect(next?.task.id).not.toBe(one.id);
       expect(next?.claim.holderId).toBe(bob.id);
 
       // Nothing is left that bob or alice could claim except finished work.
       await tasks.claimNext({ organizationId: org }).orThrow();
       await tasks.claimNext({ organizationId: org }).orThrow();
+
       expect(
         await tasks.claimNext({ organizationId: org }).orThrow(),
       ).toBeUndefined();
@@ -399,6 +411,7 @@ describe.skipIf(!live)("task coordination", () => {
 
       await s.as(bob);
       const taken = await tasks.claim({ taskId: one.id }).orThrow();
+
       expect(taken.claim.epoch).toBeGreaterThan(mine.claim.epoch);
 
       const delegated = await tasks
@@ -485,6 +498,7 @@ describe.skipIf(!live)("task coordination", () => {
 
       await tasks.complete({ taskId: a.id, note: "shipped" }).orThrow();
       const closed = await tasks.getTask(a.id).orThrow();
+
       expect(closed).toMatchObject({
         state: "completed",
         closeReason: "completed",
@@ -492,6 +506,7 @@ describe.skipIf(!live)("task coordination", () => {
       });
 
       await tasks.fail({ taskId: b.id, note: "no network" }).orThrow();
+
       expect(await tasks.getTask(b.id).orThrow()).toMatchObject({
         state: "canceled",
         closeReason: "failed",
@@ -499,6 +514,7 @@ describe.skipIf(!live)("task coordination", () => {
       });
 
       await tasks.reopen({ taskId: b.id, stageId: stage("todo") }).orThrow();
+
       expect((await tasks.getTask(b.id).orThrow()).closeNote).toBeUndefined();
 
       await tasks
@@ -510,6 +526,7 @@ describe.skipIf(!live)("task coordination", () => {
         .orThrow();
 
       const ranks = new Map(lane.items.map((task) => [task.id, task.rank]));
+
       expect(ranks.get(c.id)! < ranks.get(b.id)!).toBe(true);
 
       const moved = await tasks
@@ -525,6 +542,7 @@ describe.skipIf(!live)("task coordination", () => {
       expect(moved.rejected).toHaveLength(1);
 
       const times = await tasks.stageTimes(b.id).orThrow();
+
       expect(times.length).toBeGreaterThan(0);
     } finally {
       await env.s.close();
@@ -557,6 +575,7 @@ describe.skipIf(!live)("task coordination", () => {
       expect(hint(await tasks.claim({ taskId: task.id }))).toBe("TASK_HELD");
 
       const released = await tasks.releaseHold({ taskId: task.id }).orThrow();
+
       expect(released.heldAt).toBeUndefined();
     } finally {
       await env.s.close();
@@ -579,6 +598,7 @@ describe.skipIf(!live)("task coordination", () => {
         .orThrow();
 
       const claimed = await tasks.claim({ taskId: task.id }).orThrow();
+
       expect(claimed.task.stageId).toBe(stage("in_progress"));
 
       const held = await tasks
@@ -640,6 +660,7 @@ describe.skipIf(!live)("task coordination", () => {
         .orThrow();
 
       const taken = await tasks.claim({ taskId: two.id }).orThrow();
+
       expect(taken.task.delegateProfile).toBeUndefined();
 
       // Delegating again without a profile clears it.
@@ -732,6 +753,7 @@ describe.skipIf(!live)("task coordination", () => {
       await s.as(alice);
 
       const refused = await tasks.cancel({ taskId: four.id, note: "refuse" });
+
       expect(refused.ok).toBe(false);
       expect((await tasks.getTask(four.id).orThrow()).closedAt).toBeUndefined();
     } finally {
@@ -821,6 +843,7 @@ describe.skipIf(!live)("task coordination", () => {
       const free = await make("Free", undefined);
 
       const first = await tasks.claimNext({ organizationId: org }).orThrow();
+
       expect(first?.task.id).toBe(forAlice.id);
 
       // Alice has nothing else assigned: the unassigned task stays out of reach.
@@ -839,10 +862,12 @@ describe.skipIf(!live)("task coordination", () => {
 
       await s.as(bob);
       const second = await tasks.claimNext({ organizationId: org }).orThrow();
+
       expect(second?.task.id).toBe(forBob.id);
 
       // A person still claims an unassigned task by id.
       const byId = await tasks.claim({ taskId: free.id }).orThrow();
+
       expect(byId.claim.holderId).toBe(bob.id);
     } finally {
       await env.s.close();

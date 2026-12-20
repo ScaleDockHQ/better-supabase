@@ -24,6 +24,7 @@ const sqlOf = (
 describe("segments module", () => {
   it("evaluates each registered subject type over its live rows", () => {
     const sql = sqlOf("segments");
+
     expect(sql).toContain('function "better_supabase"."evaluate_segment"(');
     expect(sql).toContain('from "public"."deals" s');
     expect(sql).toContain('s."archived_at" is null');
@@ -41,10 +42,13 @@ describe("segments module", () => {
 
   it("renders without subjects or subject permissions", () => {
     const none = sqlOf("segments", {}, {});
+
     expect(none).toContain("(null)");
     expect(none).toContain("SEGMENT_SUBJECT_UNKNOWN");
     expect(none).not.toContain('from "public".');
+
     const open = sqlOf("segments", {}, { deal: { table: "public.deals" } });
+
     expect(open).not.toContain("'leads.read'");
   });
 });
@@ -52,6 +56,7 @@ describe("segments module", () => {
 describe("assignment module", () => {
   it("assigns by round robin or weight within a territory", () => {
     const sql = sqlOf("assignment");
+
     expect(sql).toContain('function "better_supabase"."assign_subject"(');
     expect(sql).toContain("'weighted'");
     expect(sql).toContain('"better_supabase"."rule_matches"(');

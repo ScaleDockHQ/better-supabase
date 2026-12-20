@@ -120,6 +120,7 @@ describe("block CloudEvents", () => {
     emitBlockEvent(events, "organization.switched", { organizationId: "o1" });
     stop();
     emitBlockEvent(events, "organization.created", { organizationId: "o2" });
+
     expect(sent.map((batch) => batch.map((event) => event.type))).toEqual([
       ["dev.better-supabase.support_session.started"],
       ["dev.better-supabase.organization.created"],
@@ -142,6 +143,7 @@ describe("block CloudEvents", () => {
     );
     emitBlockEvent(events, "webhook_endpoint.failed", { endpointId: "e1" });
     await events.settled();
+
     expect(onError.mock.calls.map(([error]) => String(error))).toEqual([
       "Error: sync",
       "Error: down",
@@ -165,6 +167,7 @@ describe("block CloudEvents", () => {
     );
     emitBlockEvent(events, "organization.created", { organizationId: "o1" });
     await events.settled();
+
     expect(error).toHaveBeenCalledWith("event sink failed", {
       cause: expect.any(Error),
     });

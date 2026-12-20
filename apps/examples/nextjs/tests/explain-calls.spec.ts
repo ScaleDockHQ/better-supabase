@@ -26,11 +26,13 @@ for (const entry of openableRoutes(ROUTES).filter((candidate) =>
   test(`${entry.route} call trace as ${user}`, async ({ page }) => {
     const heading = page.getByRole("heading", { level: 1 }).first();
     await page.goto(entry.url);
+
     await expect(heading).toBeVisible({ timeout: 20_000 });
 
     const renders = await expectDbBudget(page, {
       during: async () => {
         await page.goto(entry.url);
+
         await expect(heading).toBeVisible({ timeout: 20_000 });
       },
       requireRequest: false,

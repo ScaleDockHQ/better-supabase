@@ -64,6 +64,7 @@ function functions(sql: string): Map<string, string[]> {
 describe("the fields parameter of writes with extra columns", () => {
   it("finds the writes of the modules that take fields", () => {
     const extra = render("tags", { app_note: "text" });
+
     expect(
       [...functions(extra)]
         .filter(([, list]) => list.at(-1) === "fields jsonb default null")

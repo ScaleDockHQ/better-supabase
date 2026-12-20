@@ -137,6 +137,7 @@ describe.skipIf(!live)("lead-scoring module in Postgres", () => {
 
   it("reads a person's lead fields and scores them", async () => {
     await session.service();
+
     expect(await stale(dee)).toBe(true);
 
     await session.as(owner);
@@ -161,6 +162,7 @@ describe.skipIf(!live)("lead-scoring module in Postgres", () => {
     });
 
     await session.service();
+
     expect(await stale(dee)).toBe(false);
   });
 
@@ -170,6 +172,7 @@ describe.skipIf(!live)("lead-scoring module in Postgres", () => {
       "update better_supabase.people set lifecycle = 'customer' where id = $1",
       [dee],
     );
+
     expect(await stale(dee)).toBe(true);
     expect(await leadsFor(tenant).scoreDue().orThrow()).toBe(1);
     expect(await stale(dee)).toBe(false);
@@ -196,6 +199,7 @@ describe.skipIf(!live)("lead-scoring module in Postgres", () => {
     ).toBe("LEAD_SCORING_NOT_FOUND");
 
     await session.as(member);
+
     expect(
       (await leadsFor(tenant).score({ type: "person", id: dee })).error?.hint,
     ).toBe("LEAD_SCORING_FORBIDDEN");
@@ -204,11 +208,13 @@ describe.skipIf(!live)("lead-scoring module in Postgres", () => {
     );
 
     await session.as(outsider);
+
     expect(
       (await leadsFor(tenant).fields({ type: "person", id: dee })).error?.hint,
     ).toBe("LEAD_SCORING_FORBIDDEN");
 
     await session.asRole(outsider);
+
     expect(
       await session.rows(
         "select 1 from better_supabase.lead_score_checks where tenant_id = $1",

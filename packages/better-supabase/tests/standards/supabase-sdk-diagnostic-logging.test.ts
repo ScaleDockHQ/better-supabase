@@ -46,9 +46,12 @@ describe("Supabase SDK diagnostic logging", () => {
   it("emits nothing and registers no handler unless diagnostics is on", async () => {
     const logger = recording();
     const betterSupabase = createSupabase(schema, { logger });
+
     expect(betterSupabase.events.has("query")).toBe(false);
+
     const db = betterSupabase.connect(conflict().client);
     await db.contacts.list({ select: ["id"], where: { email: SECRET } });
+
     expect(logger.debug).not.toHaveBeenCalled();
     expect(logger.info).not.toHaveBeenCalled();
   });
@@ -101,7 +104,9 @@ describe("Supabase SDK diagnostic logging", () => {
       status: 409,
       code: "23505",
     });
+
     const logged = JSON.stringify(logger.debug.mock.calls);
+
     expect(logged).not.toContain(SECRET);
     expect(logged).not.toContain("contacts_email_key");
     expect(logged).not.toContain("sb_publishable_test");
@@ -125,6 +130,7 @@ describe("Supabase SDK diagnostic logging", () => {
       ok: true,
       userId: "8c5a3d3e-0000-4000-8000-000000000001",
     });
+
     expect(logger.debug.mock.calls).toEqual([
       [
         "session refresh ok in 12ms",
@@ -146,6 +152,7 @@ describe("Supabase SDK diagnostic logging", () => {
     );
 
     const found = await db.contacts.list({ select: ["id"] });
+
     expect(found.data).toEqual([{ id: "c1" }, { id: "c2" }]);
   });
 
@@ -158,6 +165,7 @@ describe("Supabase SDK diagnostic logging", () => {
     }).mapError((error) => new Error(error.message));
 
     derived.events.emit("refresh", { ok: false, shared: true, durationMs: 1 });
+
     expect(logger.debug).toHaveBeenCalledOnce();
   });
 });

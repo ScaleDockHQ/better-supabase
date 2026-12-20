@@ -132,6 +132,7 @@ describe("OfflineBoundary", () => {
 
     expect(calls).toEqual(["tickets"]);
     expect(view.result).toMatchObject({ offline: false, data: [{ id: "t1" }] });
+
     view.unmount();
   });
 
@@ -162,11 +163,13 @@ describe("OfflineBoundary", () => {
     view.rerender(undefined);
 
     await expect(first).resolves.toMatchObject({ ok: true, data: { id: "b" } });
+
     await flush();
 
     expect(calls).toContain("add:b");
     expect(calls).not.toContain("add:a");
     expect(view.result.state.offline).toBe(false);
+
     view.unmount();
   });
 

@@ -103,7 +103,9 @@ describe("createRuleBuilderController", () => {
     const { view, fields, get, unmount } = setup();
 
     expect(view().loading).toBe(true);
+
     await flush();
+
     expect(fields).toHaveBeenCalledWith("expense");
     expect(get).toHaveBeenCalledWith("rule-1");
     expect(view()).toMatchObject({
@@ -115,6 +117,7 @@ describe("createRuleBuilderController", () => {
       error: undefined,
     });
     expect(view().fields).toHaveLength(2);
+
     unmount();
   });
 
@@ -122,10 +125,12 @@ describe("createRuleBuilderController", () => {
     const { view, get, unmount } = setup({ rule: null, initial: conditions });
 
     await flush();
+
     expect(get).not.toHaveBeenCalled();
     expect(view().rule).toBeUndefined();
     expect(view().conditions).toBe(conditions);
     expect(view().dirty).toBe(false);
+
     unmount();
   });
 
@@ -135,6 +140,7 @@ describe("createRuleBuilderController", () => {
 
     const group = view().addGroup({ combinator: "or" });
     const added = view().addRule({ group, field: "note" });
+
     expect([group, added]).toEqual(["n1", "n2"]);
     expect(view().dirty).toBe(true);
     expect(view().conditions.rules[1]).toMatchObject({
@@ -146,17 +152,21 @@ describe("createRuleBuilderController", () => {
     view().setValue({ id: "n2", value: "taxi" });
     view().setOperator({ id: "n2", operator: "starts_with" });
     view().setNegated({ id: "n2", negated: true });
+
     expect(view().conditions.rules[1]).toMatchObject({
       rules: [{ operator: "starts_with", value: "taxi", negated: true }],
     });
 
     view().setField({ id: "n2", field: "amount" });
+
     expect(view().conditions.rules[1]).toMatchObject({
       rules: [{ path: ["amount"], operator: "eq" }],
     });
+
     view().setField({ id: "n2", field: "missing" });
     view().setCombinator({ group, combinator: "and" });
     view().move({ id: "n2", group: "root", index: 0 });
+
     expect(view().conditions.rules.map((node) => node.id)).toEqual([
       "n2",
       "r1",
@@ -164,19 +174,25 @@ describe("createRuleBuilderController", () => {
     ]);
 
     view().addRule({ field: "unknown" });
+
     expect(view().issues.length).toBeGreaterThan(0);
 
     view().reset();
+
     expect(view()).toMatchObject({ conditions, dirty: false, issues: [] });
 
     view().setName("Renamed");
     view().setStopProcessing(true);
     view().setActions([]);
+
     expect(view().dirty).toBe(true);
+
     view().setName("Large expenses");
     view().setStopProcessing(false);
     view().setActions([{ kind: "approvals.request" }]);
+
     expect(view().dirty).toBe(false);
+
     unmount();
   });
 
@@ -188,20 +204,28 @@ describe("createRuleBuilderController", () => {
     view().remove("r1");
     view().remove("root");
     view().move({ id: "r1", group: "root", index: 1 });
+
     expect(view().conditions).toBe(conditions);
 
     view().unlock("r1");
     view().lock("root");
     view().lock("root");
+
     expect(view().locked).toEqual(["root"]);
+
     view().setCombinator({ group: "root", combinator: "or" });
+
     expect(view().conditions.combinator).toBe("and");
+
     view().remove("r1");
+
     expect(view().conditions.rules).toEqual([]);
 
     view().unlock("root");
     view().setCombinator({ group: "root", combinator: "or" });
+
     expect(view().conditions.combinator).toBe("or");
+
     unmount();
   });
 
@@ -227,6 +251,7 @@ describe("createRuleBuilderController", () => {
     expect(saved?.version).toBe(2);
     expect(view()).toMatchObject({ saving: false, dirty: false });
     expect(view().rule?.version).toBe(2);
+
     unmount();
   });
 
@@ -235,6 +260,7 @@ describe("createRuleBuilderController", () => {
     await flush();
 
     await view().save();
+
     expect(save).toHaveBeenCalledWith({
       organizationId: "org-1",
       input: expect.objectContaining({
@@ -243,6 +269,7 @@ describe("createRuleBuilderController", () => {
       }),
     });
     expect(save.mock.calls[0]?.[0]?.input).not.toHaveProperty("id");
+
     unmount();
   });
 
@@ -251,6 +278,7 @@ describe("createRuleBuilderController", () => {
     await flush();
 
     view().setName("Huge expenses");
+
     expect(await view().save()).toBeUndefined();
     expect(view()).toMatchObject({
       saving: false,
@@ -258,6 +286,7 @@ describe("createRuleBuilderController", () => {
       name: "Huge expenses",
     });
     expect(view().error?.message).toBe("conflict");
+
     unmount();
   });
 
@@ -267,13 +296,16 @@ describe("createRuleBuilderController", () => {
 
     get.mockReturnValue(failed("gone"));
     await view().refresh();
+
     expect(view().error?.message).toBe("gone");
     expect(view().name).toBe("Large expenses");
 
     fields.mockReturnValue(failed("no fields"));
     await view().refresh();
+
     expect(view().error?.message).toBe("no fields");
     expect(view().fields).toHaveLength(2);
+
     unmount();
 
     const answer = held(FIELDS);
@@ -282,6 +314,7 @@ describe("createRuleBuilderController", () => {
     late.unmount();
     answer.release();
     await flush();
+
     expect(late.controller.getSnapshot().fields).toBeUndefined();
   });
 });

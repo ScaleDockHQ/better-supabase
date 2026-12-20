@@ -98,17 +98,20 @@ describe.skipIf(!live)("organizations on the app's tables", () => {
           .orThrow();
 
       const adminInvite = await invite("admin", "admin");
+
       expect(
         await s.value(
           "(select role_id::text from large_app.organization_invitations where token = $1)",
           [adminInvite.token],
         ),
       ).toBe(ROLES.admin);
+
       const memberInvite = await invite("member", ROLES.member);
       await s.as("admin");
       await organizations.acceptInvitation(adminInvite.token).orThrow();
       await s.as("member");
       await organizations.acceptInvitation(memberInvite.token).orThrow();
+
       expect(await roleOf(organization, USERS.member)).toBe(ROLES.member);
 
       // The member's permissions come from the provider, never from the role name.
@@ -139,6 +142,7 @@ describe.skipIf(!live)("organizations on the app's tables", () => {
       // Admins invite, but the roles table's system roles are not
       // organization roles (roleThrough.where).
       await s.as("admin");
+
       expect(
         await s.value(
           "better_supabase.can('organization', $1, 'members.invite')",
@@ -158,6 +162,7 @@ describe.skipIf(!live)("organizations on the app's tables", () => {
       // The active organization lives in profiles.active_organization_id.
       await s.as("member");
       await organizations.switch(organization).orThrow();
+
       expect(
         await s.value(
           "(select active_organization_id::text from large_app.profiles where user_id = $1)",
@@ -175,8 +180,10 @@ describe.skipIf(!live)("organizations on the app's tables", () => {
           newOwnerId: USERS.admin,
         })
         .orThrow();
+
       expect(await roleOf(organization, USERS.admin)).toBe(ROLES.owner);
       expect(await roleOf(organization, USERS.owner)).toBe(ROLES.admin);
+
       await s.client.query("set constraints all immediate");
 
       // Disabling the organization takes every permission away.
@@ -185,6 +192,7 @@ describe.skipIf(!live)("organizations on the app's tables", () => {
         [organization],
       );
       await s.as("admin");
+
       expect(
         await s.value(
           "better_supabase.can('organization', $1, 'organization.update')",

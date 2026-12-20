@@ -152,12 +152,15 @@ describe("block fields", () => {
     });
 
     const teams = createTeams({ transport: fake.transport, fields: Fields });
+
     expect(await teams.list("o")).toMatchObject({
       ok: false,
       error: { kind: "validation" },
     });
+
     const trash = createTrash({ transport: fake.transport, fields: Fields });
     const [item] = await trash.list({ organizationId: "o" }).orThrow();
+
     expect(item?.fields).toEqual({ priority: "low", points: 2 });
   });
 
@@ -209,12 +212,14 @@ describe("block fields", () => {
     expect(fake.calls[0]?.args["attrs"]).toMatchObject({
       fields: { priority: "high", points: 1 },
     });
+
     await createGoals({ transport: fake.transport })
       .upsert({
         organizationId: "o",
         target: { name: "Q4", fields: { budget: 3 } },
       })
       .orThrow();
+
     expect(fake.calls[1]?.args["attrs"]).toMatchObject({
       fields: { budget: 3 },
     });
@@ -441,11 +446,14 @@ describe("block fields", () => {
     await inbox
       .store({ id: "m1", payload: {}, fields: { priority: "high", points: 4 } })
       .orThrow();
+
     expect(fake.calls[0]?.args["fields"]).toEqual({
       priority: "high",
       points: 4,
     });
+
     const seen: unknown[] = [];
+
     expect(
       await inbox.process({
         handler: (message) => {

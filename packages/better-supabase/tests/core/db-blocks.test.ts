@@ -243,8 +243,10 @@ describe("block instances on db", () => {
     expectTypeOf(db.leadScoring.tenant).returns.toEqualTypeOf<
       string | undefined
     >();
+
     // @ts-expect-error not an instance
     Object.is(db.leadscoring, undefined);
+
     expectTypeOf(db.$api("ping")).toEqualTypeOf<AsyncResult<unknown>>();
     expectTypeOf(db.$api("ping", {}, { returns: VALUE })).toEqualTypeOf<
       AsyncResult<{ readonly rows: readonly unknown[] }>
@@ -252,6 +254,7 @@ describe("block instances on db", () => {
     expectTypeOf(blockSet.call(db, "ping", {})).toEqualTypeOf<
       AsyncResult<unknown>
     >();
+
     // @ts-expect-error a definition without blocks has no $api
     Object.is(createSupabase(schema).connect(executor, {}).$api, undefined);
   });
@@ -397,6 +400,7 @@ describe("block instances and the Db's storage", () => {
       .connect(files, {}, { storage });
 
     expect(db.probe.bucket).toBeDefined();
+
     expectTypeOf<UsingOptions<{}>["storage"]>().toEqualTypeOf<
       StorageApi | undefined
     >();

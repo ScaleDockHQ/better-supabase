@@ -26,12 +26,14 @@ describe("cronRoute", () => {
 
   it("answers other methods with 405", async () => {
     const response = await call("DELETE", "Bearer s3cret");
+
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe("GET, POST");
   });
 
   it("answers 401 without the bearer secret", async () => {
     const response = await call("GET", "Bearer nope");
+
     expect(response.status).toBe(401);
     expect(await response.text()).toContain("The drain route");
   });
@@ -39,6 +41,7 @@ describe("cronRoute", () => {
   it("calls the handler with the request path for GET and POST", async () => {
     for (const method of ["GET", "POST"]) {
       const response = await call(method, "Bearer s3cret");
+
       expect(await response.json()).toEqual({ instance: "/api/cron" });
     }
   });

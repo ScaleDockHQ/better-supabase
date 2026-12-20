@@ -328,6 +328,7 @@ describe("createAgentCheckout reads and writes", () => {
         expiresAt,
       })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]["input"]).toMatchObject({
       buyer: null,
       status: "ready",
@@ -336,9 +337,11 @@ describe("createAgentCheckout reads and writes", () => {
     await checkout
       .updateSession({ sessionId: "s1", expiresAt: null })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]["input"]).toEqual({ expiresAt: null });
 
     await checkout.cancelSession("s1").orThrow();
+
     expect(t.calls.at(-1)?.[1]["input"]).toEqual({ status: "canceled" });
   });
 

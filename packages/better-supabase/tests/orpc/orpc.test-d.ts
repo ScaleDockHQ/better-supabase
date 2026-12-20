@@ -97,6 +97,7 @@ describe("betterSupabase.buckets() in oRPC", () => {
     type Logos = BucketClient<"{userId}/logo.webp", "logos">;
 
     expectTypeOf(withBuckets.admin().$buckets.logos).toEqualTypeOf<Logos>();
+
     withBuckets.authed().handler(({ context }) => {
       expectTypeOf(context.db.$buckets.logos).toEqualTypeOf<Logos>();
 

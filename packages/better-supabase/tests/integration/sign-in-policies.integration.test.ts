@@ -183,9 +183,11 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
         .orThrow();
 
       await s.as(member, AAL2);
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(false);
 
       await s.as(member, passkey);
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(true);
     } finally {
       await s.close();
@@ -212,16 +214,20 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
         .orThrow();
 
       await s.as(member);
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(false);
 
       await s.as(member, saml(theirs));
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(false);
 
       await s.as(member, saml(ours));
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(true);
 
       // Nothing the owner does from a password session turns it off.
       await s.as(owner);
+
       expect(
         (
           await mfa.updateSignInPolicy({
@@ -245,6 +251,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
         .orThrow();
 
       await s.as(member, { api_key: { id: "k", scopes: ["members.read"] } });
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(true);
 
       await s.service();
@@ -253,6 +260,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
         [member.id],
       );
       await s.as(member);
+
       expect((await mfa.signInPolicy(first).orThrow())?.satisfied).toBe(true);
     } finally {
       await s.close();
@@ -264,6 +272,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
 
     try {
       await s.as(member, AAL2);
+
       expect(
         (
           await mfa.updateSignInPolicy({
@@ -274,6 +283,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
       ).toBe("SIGN_IN_POLICY_FORBIDDEN");
 
       await s.as(owner, { ...AAL2, act: { kind: "agent", sub: "a" } });
+
       expect(
         (
           await mfa.updateSignInPolicy({
@@ -285,6 +295,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
 
       const outsider = await s.user("outsider");
       await s.as(outsider);
+
       expect(await mfa.signInPolicy(first).orThrow()).toBeUndefined();
     } finally {
       await s.close();
@@ -314,6 +325,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
       const read = "select id from public.sign_in_probe order by id";
 
       await s.asRole(member);
+
       expect(await s.rows(read)).toEqual([{ id: 2 }, { id: 3 }]);
       expect(
         await s.hint("insert into public.sign_in_probe values (4, $1)", [
@@ -322,6 +334,7 @@ describe.skipIf(!live)("sign-in policies per organization", () => {
       ).toMatch(/row-level security/);
 
       await s.asRole(member, AAL2);
+
       expect(await s.rows(read)).toHaveLength(3);
     } finally {
       await s.close();

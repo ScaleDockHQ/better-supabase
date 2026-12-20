@@ -64,6 +64,7 @@ describe.skipIf(!live)(
           .orThrow();
 
         await builder.versions.publish({ version: published.id }).orThrow();
+
         expect(draft.status).toBe("draft");
 
         // A transaction gives every row the same now(); the updatedAt and

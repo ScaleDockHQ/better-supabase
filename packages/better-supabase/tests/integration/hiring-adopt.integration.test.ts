@@ -272,6 +272,7 @@ describe.skipIf(!live)("hiring over the app's tables", () => {
 
       await s.as(owner);
       const detail = await hiring.detail(application.id).orThrow();
+
       expect(detail.scorecards).toHaveLength(1);
       expect(detail.scorecards[0]?.scores).toEqual([
         { criterion: "craft", score: 5 },
@@ -279,6 +280,7 @@ describe.skipIf(!live)("hiring over the app's tables", () => {
       expect(detail.interviews[0]?.interviewerIds).toEqual([interviewer.id]);
 
       const hired = await hiring.hire(application.id).orThrow();
+
       expect(hired).toMatchObject({ state: "hired", stageId: stage("Hired") });
 
       const second = await hiring

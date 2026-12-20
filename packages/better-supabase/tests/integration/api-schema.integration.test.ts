@@ -64,6 +64,7 @@ describe.skipIf(!live)("api wrappers", () => {
       }
 
       await s.asRole("anon");
+
       expect(
         await s.hint(`${schema}.list_incoming_webhooks(gen_random_uuid())`),
       ).toMatch(/permission denied/);

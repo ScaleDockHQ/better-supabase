@@ -48,6 +48,7 @@ describe("liteDriverOf", () => {
     });
 
     const toml = await readSupabaseConfig(wrong);
+
     expect(() => liteDriverOf(toml)).toThrow(CliError);
   });
 });
@@ -67,11 +68,13 @@ describe("liteSource", { timeout: 30_000 }, () => {
 
     const toml = await readSupabaseConfig(root);
     const source = await liteSource(root, toml, "sqlite-postgres");
+
     expect(source.replay).toMatch(/replayed into an in-memory PGlite/);
 
     try {
       const snapshot = await introspect(source.queryable, ["public"]);
       const notes = snapshot.generator.tables.find((t) => t.name === "notes");
+
       expect(notes?.rls_enabled).toBe(true);
       expect(
         snapshot.generator.columns
@@ -104,6 +107,7 @@ describe("liteSource", { timeout: 30_000 }, () => {
     });
 
     const toml = await readSupabaseConfig(root);
+
     await expect(liteSource(root, toml, "postgres")).rejects.toThrow(
       /\[db\] url/,
     );
@@ -149,6 +153,7 @@ describe("liteSource", { timeout: 30_000 }, () => {
 
     try {
       const snapshot = await introspect(source.queryable, ["public"]);
+
       expect(snapshot.generator.tables).toEqual([]);
     } finally {
       await source.close();

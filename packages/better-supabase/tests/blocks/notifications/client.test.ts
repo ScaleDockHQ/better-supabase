@@ -42,8 +42,10 @@ describe("createNotificationsController", () => {
     });
 
     expect(controller.getSnapshot().items).toBeUndefined();
+
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().items?.map((each) => each.id)).toEqual(["a", "b", "c"]);
     expect(view().count).toBe(2);
     expect(view().status).toBe("subscribed");
@@ -51,14 +53,18 @@ describe("createNotificationsController", () => {
     rows = [item("d")];
     topic.emit("notifications:u1", "notification_created", { id: "d" });
     await flush();
+
     expect(onMessage).toHaveBeenCalledWith("notification_created", { id: "d" });
     expect(view().items?.map((each) => each.id)).toEqual(["c", "d"]);
+
     rows = [];
     topic.rejoin("notifications:u1");
     await flush();
+
     expect(view().items).toHaveLength(1);
 
     unmount();
+
     expect(topic.open()).toEqual([]);
     expect(view().status).toBe("closed");
   });
@@ -82,14 +88,20 @@ describe("createNotificationsController", () => {
     );
 
     await flush();
+
     expect(load).not.toHaveBeenCalled();
+
     auth.set(signedIn(OTHER));
     await flush();
+
     expect(view().error).toEqual(new Error("offline"));
     expect(topic.joined).toEqual([]);
+
     load.mockResolvedValue([item("x")]);
     await view().refresh();
+
     expect(view()).toMatchObject({ count: 10, error: undefined });
+
     unmount();
   });
 

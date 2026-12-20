@@ -26,6 +26,7 @@ describe("vercelRuntimeCache", () => {
     expect(getCache).not.toHaveBeenCalled();
 
     await store.set("k", { a: 1 }, { ttl: 60 });
+
     expect(await store.get("k")).toEqual({ a: 1 });
     expect(getCache).toHaveBeenCalledExactlyOnceWith({
       namespace: "better-supabase-jwks",

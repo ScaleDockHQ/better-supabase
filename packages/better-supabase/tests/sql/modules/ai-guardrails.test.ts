@@ -10,6 +10,7 @@ const body = (modules: AnyBlocksConfig = {}) =>
 describe("ai-guardrails module", () => {
   it("owns the policy and decision tables, service role only", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."guardrail_policies" (',
     );
@@ -35,12 +36,14 @@ describe("ai-guardrails module", () => {
 
   it("keeps a hash of the content, never the content", () => {
     const sql = body();
+
     expect(sql).toContain("content_hash");
     expect(sql).not.toMatch(/\bcontent text\b/);
   });
 
   it("takes every stage and outcome and logs the deciding policy", () => {
     const sql = body();
+
     expect(sql).toContain(
       `check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval'))`,
     );

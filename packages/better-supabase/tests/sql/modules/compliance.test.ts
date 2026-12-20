@@ -23,6 +23,7 @@ const sqlOf = (
 describe("compliance module", () => {
   it("links evidence to an attachment only when attachments owns its table", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toMatch(
       /"attachment_id" uuid references "better_supabase"\."attachments"/,
     );
@@ -31,10 +32,12 @@ describe("compliance module", () => {
     );
 
     const bare = sqlOf({}, ["versions", "compliance"]);
+
     expect(bare).not.toMatch(/"attachment_id" uuid references/);
     expect(bare).toContain("evidence files need the attachments module");
 
     const custom = sqlOf({ modules: { attachments: { mode: "custom" } } });
+
     expect(custom).toContain("evidence files need the attachments module");
   });
 
@@ -64,11 +67,16 @@ describe("compliance module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { compliance: { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(COMPLIANCE.build(context, {})).toBe("");
+
     const [contract] = customContracts(["compliance"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "upsert_control",
@@ -117,6 +125,7 @@ describe("compliance module", () => {
 
   it("keeps a framework's kind and a control's source and jurisdiction", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       `"kind" text not null default 'standard' check ("kind" in ('standard', 'legal', 'internal', 'contract'))`,
     );

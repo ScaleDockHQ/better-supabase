@@ -130,6 +130,7 @@ describe.skipIf(!live)("concurrent bookings for the last seat", () => {
       const error = await blocked;
 
       expect(hintOf(error)).toBe("BOOKING_SLOT_UNAVAILABLE");
+
       await second.query("rollback");
 
       const { rows } = await pool.query<{ seats: string }>(

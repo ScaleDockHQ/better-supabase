@@ -33,6 +33,7 @@ describe("createFakePostgrest", () => {
     const supabase = client(api);
 
     const inserted = await supabase.from("notes").insert({ a: 1 });
+
     expect(inserted.error).toBeNull();
     expect(api.requests[0]).toMatchObject({ method: "POST", body: { a: 1 } });
 
@@ -43,6 +44,7 @@ describe("createFakePostgrest", () => {
     expect(counted.count).toBe(7);
 
     const single = await supabase.from("notes").select().single();
+
     expect(single.error?.code).toBe("PGRST116");
   });
 
@@ -68,10 +70,12 @@ describe("createFakePostgrest", () => {
 
     const supabase = api.client();
     const locked = await supabase.from("locked").insert({ a: 1 });
+
     expect(locked.status).toBe(409);
     expect(locked.error?.code).toBe("23505");
 
     const down = await supabase.from("notes").select();
+
     expect(down.status).toBe(500);
   });
 
@@ -80,6 +84,7 @@ describe("createFakePostgrest", () => {
     const supabase = api.client({ accessToken: "user-token" });
 
     await supabase.from("notes").select("id").gte("n", 1).lte("n", 5);
+
     expect(api.requests[0]?.params?.getAll("n")).toEqual(["gte.1", "lte.5"]);
     expect(api.requests[0]?.headers?.["authorization"]).toBe(
       "Bearer user-token",

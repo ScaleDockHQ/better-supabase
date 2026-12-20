@@ -62,11 +62,15 @@ describe("Stripe signatures", () => {
     expect(
       await check({ "stripe-signature": header }, `${body} `),
     ).toMatchObject({ error: { code: "WEBHOOK_INVALID_SIGNATURE" } });
+
     const notJson = await signStripeWebhook(secret, "nope", at);
+
     expect(await check({ "stripe-signature": notJson }, "nope")).toMatchObject({
       error: { kind: "invalid_request" },
     });
+
     const noId = await signStripeWebhook(secret, "[]", at);
+
     expect(await check({ "stripe-signature": noId }, "[]")).toMatchObject({
       ok: true,
       data: { id: "" },
@@ -164,6 +168,7 @@ describe("Stripe replay checks through seen", () => {
     };
 
     const input = await signed();
+
     expect((await verifyStripeWebhook(input, secret, { now, seen })).ok).toBe(
       true,
     );
@@ -192,6 +197,7 @@ describe("Stripe replay checks through seen", () => {
       { now, seen },
     );
     await verifyStripeWebhook(await signed("nope"), secret, { now, seen });
+
     expect(asked).toEqual([]);
 
     expect(

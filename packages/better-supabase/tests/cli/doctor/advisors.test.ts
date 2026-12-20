@@ -291,7 +291,9 @@ describe("splinter exposed schemas", () => {
       fetch: fakeFetch(() => ({ text: SQL })).fetch,
       schemas: ["public", "api"],
     }).lints("security");
+
     expect(db.texts[0]).toContain("set local pgrst.db_schemas = 'public,api';");
+
     await rm(join(cacheDir, ".."), { recursive: true, force: true });
   });
 });

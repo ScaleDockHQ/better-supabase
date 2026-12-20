@@ -14,7 +14,9 @@ const live = await reachable();
 describe("recipe module sets", () => {
   it.each(RECIPES)("$name starts from a named preset", (recipe) => {
     const { preset } = recipe.config;
+
     expect(isPresetName(preset)).toBe(true);
+
     const named = Object.keys(recipe.config.blocks ?? {});
 
     for (const block of isPresetName(preset)
@@ -27,6 +29,7 @@ describe("recipe module sets", () => {
   it.each(RECIPES)("$name renders the modules it names", (recipe) => {
     const rendered = new Set(moduleFiles(recipe).map((file) => file.module));
     const named = Object.keys(recipe.config.blocks ?? {});
+
     expect([...rendered]).toEqual(expect.arrayContaining(named));
     expect(rendered).toContain("outbox");
   });

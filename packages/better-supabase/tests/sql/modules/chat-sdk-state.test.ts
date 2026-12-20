@@ -34,6 +34,7 @@ describe("chat-sdk-state module", () => {
 
   it("reads the wall clock so TTLs pass inside one transaction", () => {
     const sql = body();
+
     expect(sql).toContain("clock_timestamp()");
     expect(sql).toContain("for update skip locked");
   });

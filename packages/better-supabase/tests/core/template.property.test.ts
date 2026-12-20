@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { claimSql, sqlIdent, sqlString } from "../../src/core/template.ts";
-import { assertAsyncProperty } from "../fixtures/property.ts";
+import { assertProperty } from "../fixtures/property.ts";
 import { parseOne, sqlName, sqlText } from "../fixtures/sql-parse.ts";
 
 /** The string constant of an `A_Const` node. */
@@ -16,8 +16,8 @@ const text = (value: string): { readonly A_Const: unknown } => ({
 
 describe("SQL quoting properties", () => {
   it("parses a quoted literal and name back to exactly the value", async () => {
-    await assertAsyncProperty(
-      fc.asyncProperty(sqlText, sqlName, async (value, name) => {
+    await assertProperty(
+      fc.property(sqlText, sqlName, async (value, name) => {
         const parsed = await parseOne(
           `select ${sqlString(value)} as ${sqlIdent(name)}`,
         );
@@ -44,8 +44,8 @@ describe("SQL quoting properties", () => {
   it("reads the claim path it was given, key by key", async () => {
     const key = sqlText.filter((part) => part !== "" && !part.includes("."));
 
-    await assertAsyncProperty(
-      fc.asyncProperty(
+    await assertProperty(
+      fc.property(
         fc.array(key, { minLength: 1, maxLength: 4 }),
         async (keys) => {
           const parsed = await parseOne(`select ${claimSql(keys.join("."))}`);

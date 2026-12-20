@@ -161,6 +161,7 @@ function setup(
 describe("createWebhooks: deliver", () => {
   it("signs a structured CloudEvent and completes the delivery", async () => {
     const { webhooks, sent, outcomes, seen, calls } = setup([row()]);
+
     expect(await webhooks.deliver()).toEqual({
       succeeded: 1,
       retrying: 0,
@@ -168,7 +169,9 @@ describe("createWebhooks: deliver", () => {
       canceled: 0,
       disabled: 0,
     });
+
     const request = sent[0]!;
+
     expect(JSON.parse(request.body)).toEqual({
       specversion: "1.0",
       id: "del-1",
@@ -233,6 +236,7 @@ describe("createWebhooks: deliver", () => {
       expect(waits[0]).toBeLessThan(4);
       expect(waits[1]).toBeGreaterThanOrEqual(899);
       expect(waits[1]).toBeLessThan(902);
+
       random.mockReturnValue(0.999999);
 
       const { webhooks: later, calls: laterCalls } = setup([row()], () => ({
@@ -263,6 +267,7 @@ describe("createWebhooks: deliver", () => {
     );
 
     const before = Date.now();
+
     expect(await webhooks.deliver()).toMatchObject({ retrying: 1, dead: 2 });
 
     const [retry, last, gone] = ["del-1", "del-2", "del-3"].map((id) =>
@@ -276,7 +281,9 @@ describe("createWebhooks: deliver", () => {
       error: "HTTP 503",
     });
     expect(String(retry!["response_body"])).toHaveLength(2000);
+
     const retryAt = Date.parse(String(retry!["retry_at"]));
+
     expect(retryAt - before).toBeGreaterThanOrEqual(-1000);
     expect(retryAt - before).toBeLessThan(6000);
     expect(last).toMatchObject({ status: "dead", attempt: 8 });
@@ -338,6 +345,7 @@ describe("createWebhooks: deliver", () => {
     );
 
     await webhooks.deliver();
+
     expect(outcomes()[0]).toMatchObject({ status: "retrying", attempt: 2 });
   });
 
@@ -388,6 +396,7 @@ describe("createWebhooks: deliver", () => {
     );
 
     await webhooks.deliver();
+
     expect(JSON.parse(sent[0]!.body).data).toEqual({
       kind: "invoice.paid",
       runId: "run-9",
@@ -423,6 +432,7 @@ describe("createWebhooks: deliver", () => {
 
   it("signs v1a endpoints with the asymmetric signer, without secrets", async () => {
     const unsigned = setup([row({ signing: "v1a" })]);
+
     expect(await unsigned.webhooks.deliver()).toMatchObject({ dead: 1 });
     expect(unsigned.outcomes()[0]).toMatchObject({
       error: "The endpoint signs with v1a, but no asymmetricSigner is set",
@@ -532,6 +542,7 @@ describe("createWebhooks: deliver", () => {
   it("claims again while batches are full and stops at the budget", async () => {
     const block = setup([row(), row({ id: "del-2" })], ok, { schema: "hooks" });
     block.queue([row({ id: "del-3" })]);
+
     expect(
       await block.webhooks.deliver({ batch: 2, lease: "30 seconds" }),
     ).toMatchObject({ succeeded: 3 });
@@ -541,6 +552,7 @@ describe("createWebhooks: deliver", () => {
     expect(block.calls.every((call) => call.schema === "hooks")).toBe(true);
 
     const idle = setup([row()]);
+
     expect(await idle.webhooks.deliver({ budgetMs: 0 })).toMatchObject({
       succeeded: 0,
     });
@@ -599,6 +611,7 @@ describe("createWebhooks: CloudEvents", () => {
 
   it("refuses a source or dataschema that is not an absolute URI", () => {
     const transport = fakeBlock([]).transport;
+
     expect(() => createWebhooks({ transport, source: "/events" })).toThrow(
       "createWebhooks: source must be an absolute URI",
     );
@@ -643,6 +656,7 @@ describe("createWebhooks: CloudEvents", () => {
     )!;
 
     const events = JSON.parse(batch.body);
+
     expect(events.map((event: { id: string }) => event.id)).toEqual([
       "del-1",
       "del-2",
@@ -657,6 +671,7 @@ describe("createWebhooks: CloudEvents", () => {
     );
 
     await again.webhooks.deliver();
+
     expect(again.sent[0]!.headers["webhook-id"]).toBe(
       batch.headers["webhook-id"],
     );
@@ -712,7 +727,9 @@ describe("createWebhooks: subscribers", () => {
       canceled: 1,
     });
     expect(calls).toHaveLength(1);
+
     const [event, candidates] = calls[0]!;
+
     expect(event).toMatchObject({
       type: "invoice.paid",
       tenant: "org-1",
@@ -978,6 +995,7 @@ describe("createWebhooks: management", () => {
     });
 
     const result = await webhooks.rotateSecret({ endpointId: "dest-1" });
+
     expect(!result.ok && result.error.message).toBe(
       "The secret store can't rotate secrets",
     );
@@ -1006,6 +1024,7 @@ describe("createWebhooks: management", () => {
       },
       { specversion: "1.0", id: "ce-2", source: "/crm", type: "deal.lost" },
     ]);
+
     expect(calls.map((call) => [call.fn, call.args])).toEqual([
       [
         "publish_webhook_events",
@@ -1170,6 +1189,7 @@ describe("createWebhooks: management", () => {
     await webhooks
       .sink({ typePrefix: "com.acme" })
       .send([event("com.acme.deal.lost")]);
+
     expect(
       calls.flatMap((call) =>
         (call.args["events"] as { event_type: string }[]).map(
@@ -1183,6 +1203,7 @@ describe("createWebhooks: management", () => {
 describe("createWebhooks: deliverRoute", () => {
   it("needs a secret", () => {
     const { webhooks } = setup([]);
+
     expect(() => webhooks.deliverRoute({ secret: undefined })).toThrow(
       "needs a secret",
     );
@@ -1192,8 +1213,11 @@ describe("createWebhooks: deliverRoute", () => {
     const { webhooks } = setup([row()]);
     const route = webhooks.deliverRoute({ secret: "cron-secret" });
     const url = "https://app.example.com/api/webhooks/deliver";
+
     expect((await route(new Request(url, { method: "PUT" }))).status).toBe(405);
+
     const denied = await route(new Request(url));
+
     expect(denied.status).toBe(401);
     expect(denied.headers.get("content-type")).toContain(
       "application/problem+json",
@@ -1279,6 +1303,7 @@ describe("sqlSecretStore", () => {
   it("fails the block when rotation drops the previous secret", async () => {
     let current = "whsec_0";
     let count = 0;
+
     await expect(
       testWebhookSecretStore(
         {
@@ -1301,12 +1326,15 @@ describe("purge", () => {
   it("calls purge_webhook_deliveries with an interval and returns the count", async () => {
     const block = fakeBlock([], { purge_webhook_deliveries: () => 3 });
     const webhooks = createWebhooks({ transport: block.transport });
+
     expect(
       await webhooks
         .purge({ olderThan: 86_400, includeDead: true, batch: 50 })
         .orThrow(),
     ).toBe(3);
+
     await webhooks.purgeJob()({}, {} as never, new AbortController().signal);
+
     expect(block.calls.map((call) => call.args)).toEqual([
       { older_than: "86400 seconds", include_dead: true, batch: 50 },
       { older_than: undefined, include_dead: undefined, batch: undefined },
@@ -1347,7 +1375,9 @@ describe("createWebhooks: encoders and credentials", () => {
     );
 
     expect(await run.webhooks.deliver()).toMatchObject({ succeeded: 1 });
+
     const [request] = run.sent;
+
     expect(request!.headers["authorization"]).toBe("Splunk hec-1");
     expect(request!.headers["webhook-signature"]).toBeUndefined();
     expect(JSON.parse(request!.body)).toMatchObject({
@@ -1403,6 +1433,7 @@ describe("createWebhooks: encoders and credentials", () => {
     );
 
     const cloud = run.sent.find((request) => request !== standard);
+
     expect(standard!.headers["content-type"]).toBe("application/json");
     expect(standard!.headers["webhook-signature"]).toMatch(/^v1,/);
     expect(JSON.parse(standard!.body)).toEqual({
@@ -1434,6 +1465,7 @@ describe("createWebhooks: encoders and credentials", () => {
 
   it("dead-letters an unknown format, a foreign ref and a ref without a provider", async () => {
     const unknown = setup([row({ format: "parquet" })]);
+
     expect(await unknown.webhooks.deliver()).toMatchObject({ dead: 1 });
     expect(unknown.outcomes()[0]).toMatchObject({
       error: 'No encoder for the endpoint format "parquet"',
@@ -1462,6 +1494,7 @@ describe("createWebhooks: encoders and credentials", () => {
     expect(await appLevel.webhooks.deliver()).toMatchObject({ dead: 1 });
 
     const missing = setup([row({ credential_ref: ref })]);
+
     expect(await missing.webhooks.deliver()).toMatchObject({ dead: 1 });
     expect(missing.outcomes()[0]).toMatchObject({
       error:
@@ -1570,6 +1603,7 @@ describe("endpoint management", () => {
 
     expect(updated.enabled).toBe(false);
     expect(await webhooks.listEndpoints("org-1").orThrow()).toHaveLength(1);
+
     await webhooks.deleteEndpoint("ep-1").orThrow();
 
     expect(block.calls.map(({ fn, args }) => [fn, args])).toEqual([

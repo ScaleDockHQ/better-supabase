@@ -166,12 +166,14 @@ describe("template variables and previews", () => {
     expect(draft).toMatchObject({ version: 2, body: { subject: "Draft" } });
 
     detail = { ...TEMPLATE, published: VERSION, draft: null };
+
     expect(
       (await templates.preview({ template: "t1", draft: true }).orThrow())
         .version,
     ).toBe(1);
 
     detail = { ...TEMPLATE, published: null, draft: DRAFT };
+
     expect(
       (await templates.preview({ template: "t1" }).orThrow()).version,
     ).toBe(2);
@@ -264,6 +266,7 @@ describe("template writes", () => {
     await templates
       .list({ organizationId: "o", filter: { language: "nl" } })
       .orThrow();
+
     expect(fake.calls[0]?.[1]).toEqual({
       template_id: "t1",
       on_default: false,
@@ -335,6 +338,7 @@ describe("template writes", () => {
         { key: "k2", type: "free", name: "Free", language: "fr", body: {} },
       ])
       .orThrow();
+
     expect(fake.calls[0]?.[1]).toEqual({
       starters: [
         { key: "k", type: "free", name: "Free", settings: {}, body: { a: 1 } },
@@ -498,6 +502,7 @@ describe("template apply edge cases", () => {
     });
 
     await templates.applications.list({ organizationId: "o" }).orThrow();
+
     expect(fake.calls[0]?.[1]).toMatchObject({
       template_id: null,
       subject_type: null,

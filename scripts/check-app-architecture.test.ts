@@ -175,9 +175,13 @@ export function NotesSkeleton() { return null; }`,
     };
 
     expect(run()).toContain("[async-page]");
+
     rmSync(join(root, "init-src"), { recursive: true });
+
     expect(run()).toContain("app architecture: 0 findings");
+
     rmSync(join(root, "app-src"), { recursive: true });
+
     expect(run()).toContain("the root app-src does not exist");
   });
 });

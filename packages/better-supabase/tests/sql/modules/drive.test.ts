@@ -181,6 +181,7 @@ describe("drive module", () => {
     expect(names.indexOf("drive-files")).toBeGreaterThan(
       names.indexOf("attachments"),
     );
+
     const drive = SQL_MODULES["drive"];
     const comments = SQL_MODULES["comments"];
 
@@ -225,11 +226,14 @@ describe("drive module", () => {
 
   it("creates the node and grant tables and links files to attachments", () => {
     const core = sqlOf(["drive"], "drive");
+
     expect(core).toContain(`create table "better_supabase"."drive_nodes"`);
     expect(core).toContain(`create table "better_supabase"."drive_grants"`);
     expect(core).toContain("drive_subtree");
     expect(core).toContain("DRIVE_NAME_CONFLICT");
+
     const files = sqlOf(["drive"], "drive-files");
+
     expect(files).toContain("bsb_drive_nodes_attachment");
     expect(files).toContain("drive_create_file");
     expect(files).toContain("drive_commit");
@@ -239,6 +243,7 @@ describe("drive module", () => {
 
   it("keeps extracted text per file and a search view over it", () => {
     const core = sqlOf(["drive"], "drive");
+
     expect(core).toContain(`create table "better_supabase"."drive_node_texts"`);
     expect(core).toContain(
       `"node_id" uuid primary key references "better_supabase"."drive_nodes" ("id") on delete cascade`,
@@ -250,6 +255,7 @@ describe("drive module", () => {
     expect(core).toContain(`left(t."content", 100000) as content`);
 
     const files = sqlOf(["drive"], "drive-files");
+
     expect(files).toContain("drive_text_source");
     expect(files).toContain("octet_length(v_content) > 1048576");
     expect(
@@ -308,6 +314,7 @@ describe("drive module", () => {
 
   it("uses versions, trash and share links when they are installed", () => {
     const alone = sqlOf(["drive"], "drive-files");
+
     expect(alone).not.toContain("version_insert");
     expect(alone).not.toContain("trash_cascade");
 
@@ -381,13 +388,17 @@ describe("drive module", () => {
     );
 
     expect(names).not.toContain("attachments");
+
     const core = sqlOf(["drive"], "drive", APP_DRIVE);
+
     expect(core).not.toContain(`create table if not exists "public"`);
     expect(core).toContain(`"public"."file_node"`);
     expect(core).toContain(`"user_id"`);
     expect(core).toContain(`"team_id"`);
     expect(core).toContain("array['viewer', 'commenter', 'editor']::text[]");
+
     const files = sqlOf(["drive"], "drive-files", APP_DRIVE);
+
     expect(files).not.toContain("drive_create_file");
     expect(files).not.toContain("storage.objects");
   });
@@ -743,6 +754,7 @@ describe("drive module", () => {
     expect(core).toContain("drive_hold");
 
     const single = sqlOf(["drive"], "drive");
+
     expect(single).not.toContain("drive_drives");
     expect(single).not.toContain("drive_create_drive");
     expect(single).toContain("drive_hold");

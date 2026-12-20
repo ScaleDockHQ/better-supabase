@@ -84,6 +84,7 @@ describe("renderTarget", () => {
 
   it("caches the render, and adds schema findings once validate runs", async () => {
     const context = { root, entry, cache: true, validate: false };
+
     expect((await renderTarget(target(), context)).cached).toBe(false);
     expect((await renderTarget(target(), context)).cached).toBe(true);
 
@@ -161,6 +162,7 @@ describe("loadSpecEntry", () => {
     );
     Reflect.set(globalThis, "__specFormat", openapiFormat);
     const loaded = await getSpecEntry(join(root, "entry.mjs"));
+
     expect(loaded.cacheKey).toBe("k");
     expect(loaded.formats).toEqual([openapiFormat]);
     expect([...loaded.documents.keys()]).toEqual(["asyncapi", "openapi"]);

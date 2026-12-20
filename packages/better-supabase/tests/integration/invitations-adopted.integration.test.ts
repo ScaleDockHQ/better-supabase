@@ -118,6 +118,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
       );
 
       await s.as(late);
+
       expect(
         await s.hint(`${schema}.accept_invitation($1)`, [refused.token]),
       ).toBe("INVITATION_INVITER_REVOKED");
@@ -137,6 +138,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
       );
 
       await s.as(invitee);
+
       expect(
         await s.value(`${schema}.accept_invitation($1)`, [invite.token]),
       ).toBe(organization);
@@ -146,7 +148,9 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
           [organization, invitee.id],
         ),
       ).toBe("auditor");
+
       await s.as(late);
+
       expect(
         await s.value(`${schema}.accept_invitation($1)`, [refused.token]),
       ).toBe(organization);
@@ -184,6 +188,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
       );
 
       await s.as(invitee);
+
       expect(
         await s.hint(`${schema}.accept_invitation($1)`, [invite.token]),
       ).toBe("INVITATION_INVITER_REVOKED");
@@ -247,6 +252,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
       `);
 
       await s.as(agent);
+
       expect(
         await s.value<{ prefill: unknown; role: string }>(
           `${schema}.invitation_preview($1)`,
@@ -274,6 +280,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
       );
 
       await s.as(member);
+
       expect(
         await s.value(`${schema}.accept_invitation($1)`, [tenant.token]),
       ).toBe(organization);
@@ -347,13 +354,16 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
         [invite.id, supportId],
       );
       await s.as(member);
+
       expect(
         await s.hint(`${schema}.accept_invitation($1)`, [invite.token]),
       ).toBe("INVITATION_ROLE_UNKNOWN");
+
       await s.client.query(
         `update ${schema}.invitations set role_id = (select id from ${schema}.roles where key = 'member') where id = $1`,
         [invite.id],
       );
+
       expect(
         await s.value(`${schema}.accept_invitation($1)`, [invite.token]),
       ).toBe(organization);
@@ -374,6 +384,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
         organization,
         member.id,
       ]);
+
       expect(
         await s.value<string>(
           `(select r.key from ${schema}.team_members m join ${schema}.roles r on r.id = m.role_id where m.organization_id = $1 and m.user_id = $2)`,
@@ -405,6 +416,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
       const admin = await roleId("admin");
 
       await s.service();
+
       expect(
         await s.hint(`insert into ${schema}.team_members values ($1, $2, $3)`, [
           organization,
@@ -504,6 +516,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
           elsewhere,
         ]),
       ).toBe("INVITATION_ROLE_UNKNOWN");
+
       await s.as(member);
       await s.value(`${schema}.accept_invitation($1)`, [invite.token]);
 
@@ -514,6 +527,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
         );
 
       expect(await stored()).toBe(own);
+
       await s.as(owner);
       await s.value(`${schema}.update_member_role($1, $2, 'member')`, [
         organization,
@@ -523,6 +537,7 @@ describe.skipIf(!live)("invitations over the app's own tables", () => {
         organization,
         member.id,
       ]);
+
       expect(await stored()).toBe(own);
     } finally {
       await s.close();

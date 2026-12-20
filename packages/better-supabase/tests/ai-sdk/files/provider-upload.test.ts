@@ -103,6 +103,7 @@ describe("uploadToProvider", () => {
     };
 
     const result = await uploadToProvider(files, "f1", { api });
+
     expect(!result.ok && result.error.hint).toBe("AI_PROVIDER_FILE_UPLOAD");
   });
 });
@@ -129,7 +130,9 @@ describe("providerFileParts", () => {
     );
 
     expect(result.ok).toBe(true);
+
     const out = result.ok ? result.data : [];
+
     expect(uploadFile).toHaveBeenCalledOnce();
     expect(out[0]?.parts[1]).toMatchObject({
       providerReference: { openai: "file-9" },

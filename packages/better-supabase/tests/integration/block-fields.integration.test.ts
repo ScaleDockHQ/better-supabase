@@ -62,6 +62,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.asRole(owner);
+
       expect(
         await agents
           .create({
@@ -117,6 +118,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.asRole(owner);
+
       expect(
         await chat.chats
           .create({ organizationId: tenant, input: { priority: 0 } })
@@ -140,7 +142,9 @@ describe.skipIf(!live)("block fields", () => {
       expect(await chat.chats.get(created.id).orThrow()).toMatchObject({
         priority: 3,
       });
+
       const page = await chat.chats.list().orThrow();
+
       expect(page.items[0]).toMatchObject({ label: "work", priority: 3 });
     } finally {
       await s.close();
@@ -188,6 +192,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.asRole(owner);
+
       expect(
         await files.files
           .upload({
@@ -242,6 +247,7 @@ describe.skipIf(!live)("block fields", () => {
 
       await s.asRole(owner);
       const task = { title: "Digest", prompt: "Sum up", cron: "0 9 * * *" };
+
       expect(
         await tasks
           .create({ organizationId: tenant, task: { ...task, priority: 0 } })
@@ -259,6 +265,7 @@ describe.skipIf(!live)("block fields", () => {
         .orThrow();
 
       expect(paused).toMatchObject({ enabled: false, label: "daily" });
+
       await tasks
         .update({
           organizationId: tenant,
@@ -267,6 +274,7 @@ describe.skipIf(!live)("block fields", () => {
         })
         .orThrow();
       const [listed] = await tasks.list({ organizationId: tenant }).orThrow();
+
       expect(listed).toMatchObject({ label: "daily", priority: 4 });
     } finally {
       await s.close();
@@ -290,6 +298,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.service();
+
       expect(
         await announcements.publish({ title: "Bad", priority: 0 }).then(kind),
       ).toBe("validation");
@@ -305,11 +314,14 @@ describe.skipIf(!live)("block fields", () => {
         .orThrow();
 
       expect(updated).toMatchObject({ label: "product", priority: 2 });
+
       const [managed] = await announcements.list().orThrow();
+
       expect(managed).toMatchObject({ priority: 2 });
 
       await s.as(member);
       const [active] = await announcements.listActive().orThrow();
+
       expect(active).toMatchObject({ label: "product", priority: 2 });
     } finally {
       await s.close();
@@ -330,6 +342,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.as(owner);
+
       expect(
         await keys
           .create({ name: "Bad", organizationId: tenant, priority: 0 })
@@ -341,13 +354,18 @@ describe.skipIf(!live)("block fields", () => {
         .orThrow();
 
       expect(key).toMatchObject({ name: "CI", label: "deploys" });
+
       const rotated = await keys.rotate({ id: key.id }).orThrow();
+
       expect(rotated.key).toMatchObject({ label: "deploys" });
+
       const listed = await keys.list(tenant).orThrow();
+
       expect(listed.map((row) => row.label)).toEqual(["deploys", "deploys"]);
 
       await s.service();
       const check = await keys.verify(token).orThrow();
+
       expect(check.status === "ok" ? check.key.label : undefined).toBe(
         "deploys",
       );
@@ -383,6 +401,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.asRole(member);
+
       expect(
         await approvals
           .request({
@@ -404,10 +423,14 @@ describe.skipIf(!live)("block fields", () => {
         label: "launch",
         priority: null,
       });
+
       await s.asRole(owner);
       const approved = await approvals.approve({ id: request.id }).orThrow();
+
       expect(approved).toMatchObject({ status: "approved", label: "launch" });
+
       const [listed] = await approvals.list({ status: null }).orThrow();
+
       expect(listed).toMatchObject({ label: "launch" });
     } finally {
       await s.close();
@@ -464,6 +487,7 @@ describe.skipIf(!live)("block fields", () => {
       const file = { name: "a.pdf", mimeType: "application/pdf", size: 3 };
 
       await s.asRole(owner);
+
       expect(
         await attachments
           .upload({ subject: null, attachment: { ...file, priority: 0 } })
@@ -475,7 +499,9 @@ describe.skipIf(!live)("block fields", () => {
         .orThrow();
 
       expect(attachment).toMatchObject({ label: "contract", priority: 1 });
+
       const [listed] = await attachments.list().orThrow();
+
       expect(listed).toMatchObject({ label: "contract", priority: 1 });
       expect(await attachments.get(attachment.id).orThrow()).toMatchObject({
         label: "contract",
@@ -522,6 +548,7 @@ describe.skipIf(!live)("block fields", () => {
         .orThrow();
 
       const startsAt = Temporal.Instant.from("2030-03-04T09:00:00Z");
+
       expect(
         await bookings
           .hold({
@@ -543,7 +570,9 @@ describe.skipIf(!live)("block fields", () => {
         .orThrow();
 
       expect(held).toMatchObject({ customerName: "Ada", label: "vip" });
+
       const confirmed = await bookings.confirm(held.id).orThrow();
+
       expect(confirmed).toMatchObject({ status: "confirmed", label: "vip" });
 
       const [listed] = await bookings
@@ -635,6 +664,7 @@ describe.skipIf(!live)("block fields", () => {
       });
 
       await s.as(owner);
+
       expect(
         await catalog
           .createProduct({
@@ -690,6 +720,7 @@ describe.skipIf(!live)("block fields", () => {
 
       await s.as(owner);
       const input = { name: "Reading", subjectType: "memo" };
+
       expect(
         await collections
           .create({ organizationId: tenant, input: { ...input, priority: 0 } })
@@ -783,7 +814,9 @@ describe.skipIf(!live)("block fields", () => {
         body: "Looks great",
         fields: { label: "review", priority: 2 },
       });
+
       const [listed] = await comments.list({ subject: project }).orThrow();
+
       expect(listed?.fields).toMatchObject({ label: "review", priority: 2 });
     } finally {
       await s.close();
@@ -808,6 +841,7 @@ describe.skipIf(!live)("block fields", () => {
 
       await s.asRole(owner);
       const input = { name: "GitHub", url: "https://mcp.example.com/mcp" };
+
       expect(
         await connectors.servers
           .create({
@@ -838,7 +872,9 @@ describe.skipIf(!live)("block fields", () => {
         enabled: false,
         fields: { label: "code", priority: 4 },
       });
+
       const [listed] = await connectors.servers.list(tenant).orThrow();
+
       expect(listed?.fields).toMatchObject({ label: "code", priority: 4 });
       expect(
         (await connectors.servers.get({ serverId: created.id }).orThrow())

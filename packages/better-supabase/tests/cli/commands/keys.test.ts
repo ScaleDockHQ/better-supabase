@@ -19,10 +19,13 @@ describe("dev keys --if-missing", () => {
     expect(
       (await run(["dev", "keys", "--if-missing", "--cwd", dir])).code,
     ).toBe(0);
+
     const first = await readFile(file, "utf-8");
+
     expect(JSON.parse(first)).toHaveLength(1);
 
     const again = await run(["dev", "keys", "--if-missing", "--cwd", dir]);
+
     expect(again.code).toBe(0);
     expect(await readFile(file, "utf-8")).toBe(first);
   });

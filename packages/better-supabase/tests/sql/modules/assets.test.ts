@@ -60,10 +60,12 @@ describe("assets module", () => {
 
   it("links booking resources and work items when those modules are installed", () => {
     const alone = sqlOf(["assets"]);
+
     expect(alone).not.toContain('"booking_resources"');
     expect(alone).not.toContain('"tasks"');
 
     const linked = sqlOf(["bookings", "tasks", "assets"]);
+
     expect(linked).toContain(
       'alter table "better_supabase"."booking_resources" add column asset_id uuid',
     );
@@ -75,6 +77,7 @@ describe("assets module", () => {
 
   it("lets order, invoice and quote lines name an asset when those modules are installed", () => {
     const alone = sqlOf(["assets"]);
+
     expect(alone).not.toContain('"order_lines" add column');
     expect(alone).toContain("'orderLines', '[]'::jsonb");
 

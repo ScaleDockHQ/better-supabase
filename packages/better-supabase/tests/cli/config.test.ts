@@ -57,6 +57,7 @@ describe("config discovery", () => {
       gen: { file: "packages/runtime/src/generated.ts", casing: "camel" },
     });
     const config = await getConfig(join(pkg, "src"));
+
     expect(config.root).toBe(repo);
     expect(config.output).toBe("packages/runtime/src/generated.ts");
     expect(config.casing).toBe("camel");
@@ -70,6 +71,7 @@ describe("config discovery", () => {
       gen: { casing: "snake" },
     });
     const config = await getConfig(pkg);
+
     expect(config.root).toBe(pkg);
     expect(config.casing).toBe("snake");
   });
@@ -84,6 +86,7 @@ describe("config discovery", () => {
       const inner = join(outer, "checkout/app");
       await mkdir(join(outer, "checkout/.git"), { recursive: true });
       await mkdir(inner, { recursive: true });
+
       expect(discoverConfig(inner)).toBeUndefined();
       expect((await getConfig(inner)).root).toBe(inner);
     } finally {
@@ -97,6 +100,7 @@ describe("config discovery", () => {
     });
     await write(pkg, "other.json", { gen: { casing: "snake" } });
     const config = await getConfig(pkg, "other.json");
+
     expect(config.root).toBe(pkg);
     expect(config.casing).toBe("snake");
     expect(discoverConfig(pkg, "other.json")).toBe(join(pkg, "other.json"));
@@ -104,9 +108,11 @@ describe("config discovery", () => {
 
   it("finds the repository root from .git, else the project root", async () => {
     expect(findRepoRoot(pkg)).toBe(repo);
+
     await rm(join(repo, ".git"), { recursive: true });
     await mkdir(join(repo, "supabase"));
     await writeFile(join(repo, "supabase/config.toml"), "");
+
     expect(findRepoRoot(pkg)).toBe(repo);
   });
 });
@@ -142,6 +148,7 @@ describe("config environments", () => {
 
   it("applies no block without an environment", async () => {
     const config = await getConfig(dir);
+
     expect(config.environment).toBeUndefined();
     expect(config.doctor.format).toBe("text");
     expect(config.gen.tasks).toEqual(["types", "spec"]);
@@ -149,6 +156,7 @@ describe("config environments", () => {
 
   it("merges objects and replaces arrays", async () => {
     const config = await getConfig(dir, undefined, "ci");
+
     expect(config.environment).toBe("ci");
     expect(config.casing).toBe("camel");
     expect(config.doctor).toMatchObject({
@@ -162,12 +170,14 @@ describe("config environments", () => {
 
   it("reads a named block from $env", async () => {
     const config = await getConfig(dir, undefined, "staging");
+
     expect(config.doctor.strict).toBe(true);
     expect(config.doctor.ignore).toEqual(["BS100"]);
   });
 
   it("keeps the base for an environment with no block", async () => {
     const config = await getConfig(dir, undefined, "preview");
+
     expect(config.environment).toBe("preview");
     expect(config.doctor.strict).toBe(false);
   });
@@ -188,6 +198,7 @@ describe("config environments", () => {
     );
 
     const error = await getConfig(dir).catch((error: unknown) => error);
+
     expect(error).toMatchObject({
       code: "config_invalid",
       message: expect.stringMatching(/plugins: Invalid key/u),

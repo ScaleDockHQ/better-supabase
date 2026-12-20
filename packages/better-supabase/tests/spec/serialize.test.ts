@@ -32,13 +32,18 @@ describe("specResponse", () => {
 
   it("serves the document with a strong SHA-256 ETag", async () => {
     const response = await specResponse(document);
+
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/json");
     expect(response.headers.get("cache-control")).toBe("public, no-cache");
+
     const etag = response.headers.get("etag");
+
     expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
     expect(await response.text()).toBe(serializeDocument(document));
+
     const again = await specResponse(document);
+
     expect(again.headers.get("etag")).toBe(etag);
   });
 

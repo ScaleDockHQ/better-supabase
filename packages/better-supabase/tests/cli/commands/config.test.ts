@@ -36,6 +36,7 @@ describe("config", () => {
 };\n`,
     );
     const result = await run(["config", "--json", "--cwd", dir], { env: {} });
+
     expect(result.code).toBe(0);
 
     const { data: printed } = JSON.parse(result.stdout) as {
@@ -100,6 +101,7 @@ describe("config", () => {
 
   it("says when there is no config file", async () => {
     const result = await run(["config", "--cwd", dir], { env: {} });
+
     expect(result.stdout).toMatch(/^# no config file, defaults only\n\{/);
   });
 

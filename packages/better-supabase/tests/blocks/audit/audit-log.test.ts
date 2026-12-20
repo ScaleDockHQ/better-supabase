@@ -139,7 +139,9 @@ describe("createAudit", () => {
       occurredAt: page.entries[1]!.occurredAt,
       id: "1",
     });
+
     const last = await audit.list({ cursor: page.next, limit: 2 }).orThrow();
+
     expect(last.next).toBeUndefined();
     expect(calls[0]![1]).toMatchObject({
       for_tenants: ["org"],
@@ -220,13 +222,16 @@ describe("createAudit", () => {
     expect(page.next).toMatchObject({ id: "3" });
     expect(calls[0]![1]).toMatchObject({ max_items: 1 });
     expect(calls[0]![1]).not.toHaveProperty("skip");
+
     await audit.list({ organizationId: "org", cursor: page.next }).orThrow();
+
     expect(calls.at(-1)![1]).toMatchObject({ cursor_id: "3" });
   });
 
   it("reverts entries and returns an undo token for the writes", async () => {
     const { transport, calls } = fake([]);
     const audit = createAudit({ transport });
+
     expect(await audit.revert(["1", "2"]).orThrow()).toEqual({
       reverted: 2,
       undo: {
@@ -246,13 +251,16 @@ describe("createAudit", () => {
 
   it("reveals details and maps errors", async () => {
     const audit = createAudit({ transport: fake([]).transport });
+
     expect(await audit.reveal("7").orThrow()).toEqual({
       entry: "7",
       old: { a: 1 },
       ip: "1.2.3.4",
       changes: { a: { old: 1, new: 2 } },
     });
+
     const denied = createAudit({ transport: fake([], true).transport });
+
     expect((await denied.list()).ok).toBe(false);
   });
 
@@ -272,7 +280,9 @@ describe("createAudit", () => {
       ).text();
 
     expect((await text("ndjson")).trim().split("\n")).toHaveLength(3);
+
     const csv = await text("csv");
+
     expect(csv.split("\r\n")).toHaveLength(5);
     expect(csv).toContain("'=1");
 
@@ -333,6 +343,7 @@ describe("createAudit", () => {
         .filter(([fn]) => fn === "reveal_audit_entries")
         .map(([, args]) => args["entries"]),
     ).toEqual([["2", "1"], ["0"]]);
+
     const plain = fake([[entry("1")]]);
 
     const header = (

@@ -43,6 +43,7 @@ const APP_TABLES: AnyBlocksConfig = {
 describe("notification delivery tracking", () => {
   it("adds the provider status, the template key and the provider lookup index to deliveries", () => {
     const sql = body();
+
     expect(unnamedChecks(sql)).toContain(
       `alter table ${DELIVERIES} add column "provider_status" text check ("provider_status" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained'));`,
     );
@@ -59,6 +60,7 @@ describe("notification delivery tracking", () => {
 
   it("owns an events table that recipients read for their own deliveries", () => {
     const sql = body();
+
     expect(sql).toContain(`create table ${EVENTS} (`);
     expect(sql).toContain(
       `"delivery_id" uuid not null references ${DELIVERIES} ("id") on delete cascade`,
@@ -113,6 +115,7 @@ describe("notification delivery tracking", () => {
 
   it("stores the template key the channel returns", () => {
     const sql = body();
+
     expect(sql).toContain(
       "max_attempts integer default 5, template_key text default null)",
     );
@@ -123,13 +126,16 @@ describe("notification delivery tracking", () => {
 
   it("lists a record's deliveries for the service, or for senders with access", () => {
     const service = body();
+
     expect(service).toContain(
       `create or replace function "better_supabase"."list_subject_deliveries"(subject_type text, subject_id text, tenant uuid default null, max_items integer default 50)`,
     );
     expect(service).toMatch(
       /grant execute on function "better_supabase"\."list_subject_deliveries"\(text, text, uuid, integer\) to service_role;/,
     );
+
     const members = rendered(["permissions", "notifications"]);
+
     expect(members).toMatch(
       /better_supabase\.member_can\(auth\.uid\(\), list_subject_deliveries\.tenant, 'notifications\.send'\)/,
     );
@@ -144,6 +150,7 @@ describe("notification delivery tracking", () => {
       { notifications: { tables: { deliveryEvents: null } } },
     ] satisfies AnyBlocksConfig[]) {
       const sql = body(modules);
+
       expect(sql).not.toContain("notification_delivery_events");
       expect(sql).not.toContain("record_delivery_event");
       expect(sql).not.toContain("template_key");
@@ -152,6 +159,7 @@ describe("notification delivery tracking", () => {
 
   it("creates its own events table over the app's deliveries when the app maps none", () => {
     const sql = overApp(APP_TABLES);
+
     expect(sql).toContain(
       `create table "public"."notification_delivery_events" (`,
     );
@@ -195,6 +203,7 @@ describe("notification delivery tracking", () => {
 describe("partitioned delivery events", () => {
   it("partitions only the delivery events and dedupes provider events with a lock", () => {
     const sql = body({ notifications: { options: { partitioned: true } } });
+
     expect(sql).toContain(`create table ${EVENTS} (`);
     expect(sql).toContain('primary key ("id", "created_at")');
     expect(sql).toContain(') partition by range ("created_at");');

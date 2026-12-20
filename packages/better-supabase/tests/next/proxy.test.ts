@@ -159,6 +159,7 @@ describe("proxy fast path", () => {
     expect(outside.auth).toMatchObject({ kind: "user" });
 
     await run(page(cookie), { leeway: 60 });
+
     expect(auth).toHaveBeenCalledOnce();
   });
 
@@ -193,9 +194,11 @@ describe("proxy fast path", () => {
     await run(page(cookie, { "next-router-prefetch": "1" }), {
       verifySession: true,
     });
+
     expect(auth).not.toHaveBeenCalled();
 
     await run(page(cookie), { verifySession: true });
+
     expect(auth).toHaveBeenCalledOnce();
   });
 
@@ -329,6 +332,7 @@ describe("session memo", () => {
 
     const { misses } = bsb.sessions.stats();
     await bsb.snapshot(request);
+
     expect(bsb.sessions.stats().misses).toBe(misses + 1);
   });
 
@@ -345,6 +349,7 @@ describe("session memo", () => {
     expect(first).toMatchObject({ userId: USER });
     expect(second).toMatchObject({ userId: USER });
     expect(bsb.sessions.stats().misses).toBe(misses + 1);
+
     mocks.headers = new Headers();
   });
 });

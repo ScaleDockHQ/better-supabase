@@ -321,6 +321,7 @@ describe("syncSession", () => {
 
     await syncSession(options, "s");
     const again = await syncSession(options, "s");
+
     expect(again.events).toBe(0);
   });
 
@@ -456,6 +457,7 @@ describe("syncSession", () => {
     );
 
     const names = calls.map((call) => call.fn);
+
     expect(names).toContain("approvals.request");
     expect(names).toContain("approvals.decide");
     expect(
@@ -785,6 +787,7 @@ describe("syncSession replay", () => {
     );
 
     const names = calls.map((call) => call.fn);
+
     expect(names).not.toContain("runs.claim");
     expect(names).not.toContain("runs.release");
   });
@@ -855,7 +858,9 @@ describe("createSessionSync", () => {
     });
 
     expect(sync.queue).toBe("eve_session_sync");
+
     await sync.job({ sessionId: "s" });
+
     expect(store.cursorOf("s")).toBe(2);
   });
 });

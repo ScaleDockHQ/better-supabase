@@ -24,8 +24,10 @@ describe(`OTLP/HTTP logs, JSON encoding (OTLP ${SPEC_PINS.otlp})`, () => {
     );
 
     expect(encoded.headers["content-type"]).toBe("application/json");
+
     const request = JSON.parse(encoded.body);
     const record = request.resourceLogs[0].scopeLogs[0].logRecords[0];
+
     expect(Object.keys(record).toSorted()).toEqual([
       "attributes",
       "body",

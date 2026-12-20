@@ -38,8 +38,11 @@ describe("tagCache", () => {
   it("hands the tags to invalidate", async () => {
     const invalidate = vi.fn();
     const adapter = tagCache(invalidate, "cdn");
+
     expect(adapter.name).toBe("cdn");
+
     await adapter.invalidate({ table: "notes", tables: ["notes"], ids: ["1"] });
+
     expect(invalidate).toHaveBeenCalledWith([
       "bsb:notes",
       "bsb:notes@*",

@@ -52,6 +52,7 @@ describe("createRecordController offline", () => {
     expect(load).toHaveBeenCalledOnce();
     expect(view().bindings).toEqual({ notes: { kind: "ok", data: ["n1"] } });
     expect(view().offline).toBeUndefined();
+
     unmount();
   });
 
@@ -110,6 +111,7 @@ describe("createRecordController offline", () => {
     await flush();
 
     expect(load).toHaveBeenCalledOnce();
+
     unmount();
   });
 });

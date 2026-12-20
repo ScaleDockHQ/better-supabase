@@ -285,6 +285,7 @@ describe.skipIf(!live)("subject export", () => {
     ).toBe("DATA_EXPORT_FORMAT");
 
     await s.asRole("anon");
+
     expect(
       await s.hint(
         "select better_supabase.request_subject_export('it_chart', $1)",

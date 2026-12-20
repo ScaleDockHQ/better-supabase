@@ -19,6 +19,7 @@ describe("createEveSessionStore", () => {
   it("wakes with the default delay", async () => {
     const { call, calls } = recorder();
     await createEveSessionStore(call).wake("s");
+
     expect(calls).toEqual([{ fn: "eve_session_wake", args: ["s", 2] }]);
   });
 
@@ -53,6 +54,7 @@ describe("createEveSessionStore", () => {
 
   it("resolves undefined when the lease is held", async () => {
     const { call } = recorder();
+
     expect(await createEveSessionStore(call).lease("s")).toBeUndefined();
   });
 
@@ -99,6 +101,7 @@ describe("createEveSessionStore", () => {
     });
 
     const store = createEveSessionStore(call);
+
     expect(await store.behind()).toEqual(["a"]);
     expect((await store.open())[0]?.sessionId).toBe("b");
   });

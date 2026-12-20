@@ -45,6 +45,7 @@ describe("validateDocument", () => {
     "accepts a minimal %s document",
     async (key) => {
       const [format = "", version = ""] = key.split("@");
+
       expect(await validateDocument(format, version, VALID[key])).toEqual([]);
     },
   );

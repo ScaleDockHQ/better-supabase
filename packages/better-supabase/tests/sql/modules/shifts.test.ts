@@ -34,6 +34,7 @@ const sqlOf = (
 describe("shifts module", () => {
   it("refuses overlap with an exclusion constraint and in the assignment check", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("create extension if not exists btree_gist");
     expect(sql).toContain(
       '"shift_assignments_no_overlap_excl" exclude using gist',
@@ -44,17 +45,20 @@ describe("shifts module", () => {
 
   it("checks leave and qualifications only with those blocks installed", () => {
     const sql = sqlOf(ALL);
+
     expect(sql).toContain("SHIFT_ASSIGNMENT_ON_LEAVE");
     expect(sql).toContain("SHIFT_ASSIGNMENT_UNQUALIFIED");
     expect(sql).toContain("qualified_holders");
 
     const bare = sqlOf();
+
     expect(bare).not.toContain("SHIFT_ASSIGNMENT_ON_LEAVE");
     expect(bare).not.toContain("SHIFT_ASSIGNMENT_UNQUALIFIED");
   });
 
   it("links locations, approvals and time entries only with their blocks", () => {
     const sql = sqlOf(ALL);
+
     expect(sql).toMatch(
       /"location_id" uuid references "better_supabase"\."assets"/,
     );
@@ -64,6 +68,7 @@ describe("shifts module", () => {
     expect(sql).toContain("shifts_to_time_entries");
 
     const bare = sqlOf();
+
     expect(bare).not.toMatch(/"location_id" uuid references/);
     expect(bare).not.toMatch(/"approval_id" uuid references/);
     expect(bare).not.toContain("shifts_to_time_entries");
@@ -136,6 +141,7 @@ describe("shifts module", () => {
     expect(sql).toContain("'employeeId'");
 
     const bare = sqlOf(ALL);
+
     expect(bare).not.toContain("shift_is_mine");
     expect(bare).not.toContain("'employeeId'");
 
@@ -149,11 +155,16 @@ describe("shifts module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { shifts: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(SHIFTS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["shifts"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining(["upsert_shift", "assign_shift", "roster"]),
     );

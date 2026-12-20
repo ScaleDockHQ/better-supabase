@@ -76,8 +76,11 @@ describe("powersyncEngine", () => {
     const { bsb, server } = setup({ local: ["tags"] });
 
     await bsb.db.tags.create({ organizationId: ORG, name: "local" }).orThrow();
+
     expect(server.requests).toHaveLength(0);
+
     await bsb.db.customers.list().orThrow();
+
     expect(server.requests.map((request) => request.path)).toEqual([
       "/rest/v1/customers",
     ]);
@@ -89,7 +92,9 @@ describe("powersyncEngine", () => {
       .orThrow();
 
     expect(local).toEqual([1, [{ name: "local" }]]);
+
     await bsb.db.$many([spec.tags.count(), spec.customers.count()]).orThrow();
+
     expect(server.requests).toHaveLength(2);
   });
 
@@ -98,6 +103,7 @@ describe("powersyncEngine", () => {
 
     await bsb.db.tags.create({ organizationId: ORG, name: "local" }).orThrow();
     const tags = await bsb.db.tags.list({ select: ["name"] }).orThrow();
+
     expect(tags).toEqual([{ name: "local" }]);
     expect(server.requests).toEqual([]);
     expect(statements.length).toBeGreaterThan(0);
@@ -105,6 +111,7 @@ describe("powersyncEngine", () => {
     await bsb.db.customers
       .list({ where: { name: { search: "acme" } } })
       .orThrow();
+
     expect(server.requests).toHaveLength(1);
   });
 
@@ -131,6 +138,7 @@ describe("powersyncEngine", () => {
     const list = createDataList(target, { select: ["name"] });
     const stop = list.subscribe(() => undefined);
     await tick();
+
     expect(list.getSnapshot().data).toEqual([]);
 
     await db.execute(
@@ -138,7 +146,9 @@ describe("powersyncEngine", () => {
       ["t-sync", ORG, "synced"],
     );
     await tick();
+
     expect(list.getSnapshot().data).toEqual([{ name: "synced" }]);
+
     stop();
   });
 
@@ -162,13 +172,19 @@ describe("powersyncEngine", () => {
 
     const stop = list.subscribe(() => undefined);
     await tick();
+
     expect(server.requests).toHaveLength(1);
+
     setStatus(online);
     await tick();
+
     expect(server.requests).toHaveLength(2);
+
     setStatus(online);
     await tick();
+
     expect(server.requests).toHaveLength(2);
+
     stop();
   });
 
@@ -220,6 +236,7 @@ describe("powersyncEngine", () => {
       uploading: true,
       error: failure,
     });
+
     stop();
   });
 

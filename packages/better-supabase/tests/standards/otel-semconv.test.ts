@@ -129,6 +129,7 @@ describe(`OpenTelemetry database semantic conventions ${SPEC_PINS.otelSemconv}`,
       .customers.list({ where: { name: "secret" }, select: ["id"] })
       .orThrow();
     const [span] = spans;
+
     expect(span!.kind).toBe(SpanKind.CLIENT);
     expect(span!.name).toBe(span!.attributes["db.query.summary"]);
     expect(span!.attributes).toMatchObject({
@@ -156,6 +157,7 @@ describe(`OpenTelemetry database semantic conventions ${SPEC_PINS.otelSemconv}`,
     await betterSupabase
       .connect(client)
       .customers.list({ where: { name: "secret value" } });
+
     expect(JSON.stringify(spans)).not.toContain("secret value");
     expect(spans[0]!.attributes).not.toHaveProperty("db.query.text");
   });
@@ -177,6 +179,7 @@ describe(`OpenTelemetry database semantic conventions ${SPEC_PINS.otelSemconv}`,
     await betterSupabase
       .connect(client)
       .customers.create({ name: "Acme", organizationId: "o1" });
+
     expect(spans[0]!.attributes).toMatchObject({
       "db.operation.name": "INSERT",
       "error.type": "conflict",
@@ -191,6 +194,7 @@ describe(`OpenTelemetry database semantic conventions ${SPEC_PINS.otelSemconv}`,
     const betterSupabase = createSupabase(schema).use(otel({ tracer, meter }));
     const { client } = capturingClient(() => ({ body: [] }));
     await betterSupabase.connect(client).customers.list();
+
     expect(histograms).toEqual([
       {
         name: "db.client.operation.duration",

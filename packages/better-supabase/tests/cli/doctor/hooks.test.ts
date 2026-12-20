@@ -393,6 +393,7 @@ describe("BS308 tenant claim", () => {
     );
 
     const empty = hookDatabase({});
+
     expect(await run(empty, resolver)).toEqual([]);
     expect(
       await run(empty, resolveConfig({ blocks: ["memberships"] }, "/project")),
@@ -508,6 +509,7 @@ describe("BS405 --as", () => {
     };
 
     const toml = `[auth.hook.send_email]\nenabled = true\nuri = "pg-functions://postgres/rbac/custom_access_token_hook"\n`;
+
     expect(
       await runRules(
         context(snap, { configToml: supabaseConfigFromText(toml) }),
@@ -823,6 +825,7 @@ secrets = "env(SEND_EMAIL_HOOK_SECRET)"
 `;
 
     const unresolved = await runRules(httpContext(toml), only("BS410"));
+
     expect(unresolved).toMatchObject([
       {
         severity: "info",
@@ -871,6 +874,7 @@ uri = "https://off.example.com"
 `;
 
     const findings = await runRules(httpContext(toml), only("BS410"));
+
     expect(
       findings.map((finding) => [
         finding.target,

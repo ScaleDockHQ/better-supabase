@@ -35,11 +35,13 @@ for (const entry of openableRoutes(ROUTES)) {
 
     const cold = await timed(async () => {
       await page.goto(entry.url);
+
       await expect(heading).toBeVisible();
     });
 
     const warm = await timed(async () => {
       await page.goto(entry.url);
+
       await expect(heading).toBeVisible();
     });
 
@@ -48,6 +50,7 @@ for (const entry of openableRoutes(ROUTES)) {
 
     const client = await timed(async () => {
       await pushRoute(page, entry.url);
+
       await expect(heading).toBeVisible();
     });
 

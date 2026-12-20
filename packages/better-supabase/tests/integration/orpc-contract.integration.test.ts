@@ -134,10 +134,12 @@ describe.skipIf(!live)(
       });
 
       expect(create.status).toBe(201);
+
       const row = (await create.json()) as { id: string };
       created.push(row.id);
 
       const found = await call(ACME, `/api/customers/${row.id}`);
+
       expect(await found.json()).toEqual({
         id: row.id,
         name,
@@ -146,6 +148,7 @@ describe.skipIf(!live)(
 
       // fetchHandler answers RFC 9457 Problem Details, not oRPC's error body.
       const hidden = await call(OTHER, `/api/customers/${row.id}`);
+
       expect(hidden.status).toBe(404);
       expect(hidden.headers.get("content-type")).toContain(
         "application/problem+json",

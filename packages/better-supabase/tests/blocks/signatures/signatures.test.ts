@@ -14,6 +14,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -107,6 +108,7 @@ describe("signatures client", () => {
       meaning: "approved",
     });
     expect(request.completedAt).toBeUndefined();
+
     await signatures
       .request({
         ...subject,
@@ -129,6 +131,7 @@ describe("signatures client", () => {
       requestStatus: "pending",
     });
     expect(signed.imageAttachmentId).toBeUndefined();
+
     await signatures.sign({
       requestId: "r1",
       input: { method: "drawn", imageAttachmentId: "i1" },
@@ -138,11 +141,14 @@ describe("signatures client", () => {
     expect(
       (await signatures.decline({ requestId: "r1" }).orThrow()).status,
     ).toBe("declined");
+
     await signatures.decline({ requestId: "r1", reason: "Wrong terms" });
     const cancelled = await signatures.cancel("r1").orThrow();
+
     expect(cancelled.completedAt?.toString()).toBe(AT);
 
     const detail = await signatures.get("r1").orThrow();
+
     expect(detail.signatures).toHaveLength(1);
     expect(detail.verification).toEqual({
       valid: true,
@@ -155,6 +161,7 @@ describe("signatures client", () => {
     expect(
       await signatures.list({ organizationId: "o" }).orThrow(),
     ).toHaveLength(1);
+
     await signatures.list({
       organizationId: "o",
       subjectType: "contract",
@@ -270,6 +277,7 @@ describe("signatures client", () => {
     });
 
     const detail = await signatures.get("r1").orThrow();
+
     expect(detail.signers).toEqual([]);
     expect(detail.verification).toEqual({
       valid: false,

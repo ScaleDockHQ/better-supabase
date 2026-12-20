@@ -70,6 +70,7 @@ describe("invalidateAll", () => {
     expect(() => {
       invalidateAll(["a"]);
     }).not.toThrow();
+
     off();
   });
 });

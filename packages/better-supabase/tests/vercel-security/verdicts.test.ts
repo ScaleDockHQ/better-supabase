@@ -26,12 +26,14 @@ describe("onVerdict", () => {
     });
 
     const refused = botIdGuard({ checkBotId: async () => BOT, onVerdict });
+
     expect((await refused(request()))?.status).toBe(403);
     expect(onVerdict).toHaveBeenLastCalledWith(
       expect.objectContaining({ outcome: "refused", hint: "BOT_DETECTED" }),
     );
 
     const allowed = botIdGuard({ checkBotId: async () => HUMAN, onVerdict });
+
     expect(await allowed(request())).toBeUndefined();
     expect(onVerdict).toHaveBeenLastCalledWith(
       expect.objectContaining({ outcome: "allowed", verdict: HUMAN }),

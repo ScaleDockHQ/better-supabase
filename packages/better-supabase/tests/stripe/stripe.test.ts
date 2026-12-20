@@ -62,6 +62,7 @@ describe("stripeFromKey", () => {
     made.length = 0;
 
     await stripeFromKey({ secretKey: "sk_test_456" })();
+
     expect(made).toEqual([
       [
         "sk_test_456",

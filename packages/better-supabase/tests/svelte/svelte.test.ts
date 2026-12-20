@@ -104,12 +104,17 @@ describe("setBetterSupabase", () => {
     expect(bound.bsb.db).toBe(browser.db);
     expect(bound.bsb.queries).toBe(browser.queries);
     expect(bound.bsb.supabase).toBe(browser.supabase);
+
     const auth = observe(() => bound.auth.current.user?.id);
+
     expect(auth.last()).toBe(USER);
+
     setAuth(signedIn(OTHER));
     $.flush();
+
     expect(auth.last()).toBe(OTHER);
     expect(reset).toHaveBeenCalledOnce();
+
     auth.stop();
   });
 
@@ -181,32 +186,44 @@ describe("broadcast", () => {
 
     expect(status.current).toBe("closed");
     expect(client.channel).not.toHaveBeenCalled();
+
     const view = observe(() => status.current);
     setAuth(signedIn(USER));
     $.flush();
+
     expect(client.channel).toHaveBeenCalledOnce();
+
     await settle();
+
     expect(view.last()).toBe("subscribed");
+
     emit("room:r1", "created", {});
     await flush();
+
     expect(created).toHaveBeenCalledOnce();
     expect(cache.invalidated(["bsb", "customers"])).toBe(true);
 
     setAuth(signedIn(OTHER));
     $.flush();
+
     expect(client.channel).toHaveBeenCalledTimes(2);
+
     $.set(roomId, null);
     $.flush();
     await settle();
+
     expect(view.last()).toBe("closed");
+
     view.stop();
     await wait(5);
+
     expect(client.channel).toHaveBeenCalledTimes(2);
   });
 
   it("follows a plain client's auth and needs a query client to invalidate", async () => {
     const { browser, client, emitAuth } = fakeBrowser(LOADING);
     const bsb = createBetterSvelte(browser);
+
     expect(() =>
       bsb.broadcast(room, () => ({ roomId: "r" }), undefined, {
         invalidate: ["customers"],
@@ -220,7 +237,9 @@ describe("broadcast", () => {
     const view = observe(() => status.current);
     emitAuth({ user: { id: USER }, access_token: "x" });
     $.flush();
+
     expect(client.channel).toHaveBeenCalledOnce();
+
     view.stop();
   });
 });
@@ -242,29 +261,40 @@ describe("liveQuery", () => {
     const view = observe(() => live.current);
     setAuth(signedIn(USER, { app_metadata: { tenant_id: "org-1" } }));
     $.flush();
+
     expect(client.channel.mock.calls.map(([topic]) => topic)).toEqual([
       "bsb:t:public.customers:org-1",
       "bsb:t:public.notes",
     ]);
+
     await settle();
+
     expect(view.last()).toBe("subscribed");
+
     emit("bsb:t:public.customers:org-1", "change");
     await wait(10);
+
     expect(cache.invalidated(["bsb", "customers"])).toBe(true);
     expect(cache.invalidated(["bsb", "organizations"])).toBe(false);
+
     $.set(current, null);
     $.flush();
     await wait(5);
+
     expect(client.removeChannel).toHaveBeenCalledTimes(2);
+
     $.set(current, spec);
     $.flush();
+
     expect(client.channel).toHaveBeenCalledTimes(4);
+
     view.stop();
   });
 
   it("needs a query client for a spec", () => {
     const { browser } = fakeBrowser(signedIn(USER));
     const live = createBetterSvelte(browser).liveQuery(() => spec);
+
     expect(() => observe(() => live.current)).toThrow(/liveQuery needs/);
   });
 });
@@ -290,24 +320,31 @@ describe("liveCount", () => {
     }));
 
     expect(view.last().count).toBeUndefined();
+
     await settle();
     await settle();
+
     expect(view.last()).toEqual({
       count: 4,
       status: "subscribed",
       error: undefined,
     });
+
     emit("bsb:t:public.notes", "change");
     await wait(10);
     $.flush();
+
     expect(view.last().count).toBe(4);
     expect(view.last().error?.kind).toBe("network");
+
     view.stop();
 
     const seeded = bsb.liveCount(() => ({ spec, count: 3 }), { debounceMs: 1 });
     const shown = observe(() => seeded.count);
     await settle();
+
     expect(shown.last()).toBe(3);
+
     shown.stop();
   });
 });
@@ -347,21 +384,30 @@ describe("presence", () => {
     }));
 
     expect(joins).toHaveLength(0);
+
     setAuth(signedIn(USER));
     $.flush();
+
     expect(joins).toHaveLength(1);
+
     await settle();
+
     expect(view.last().status).toBe("subscribed");
     expect(joins[0]!.tracked).toEqual([{ name: "Ada" }]);
+
     joins[0]!.options.onPresence?.([{ key: "k", state: { name: "Ada" } }]);
     await settle();
+
     expect(view.last().members).toEqual([{ key: "k", state: { name: "Ada" } }]);
 
     $.set(name, "Grace");
     $.flush();
+
     expect(joins[0]!.tracked).toEqual([{ name: "Ada" }, { name: "Grace" }]);
+
     $.set(name, null);
     $.flush();
+
     expect(joins[0]!.untracked).toBe(1);
     expect(await room.track({ name: "Z" })).toBeUndefined();
     expect(await room.untrack()).toMatchObject({ kind: "network" });
@@ -369,8 +415,10 @@ describe("presence", () => {
     $.set(roomId, null);
     $.flush();
     await settle();
+
     expect(joins[0]!.left).toBe(true);
     expect(view.last()).toEqual({ members: [], status: "closed" });
+
     view.stop();
   });
 });
@@ -399,22 +447,31 @@ describe("action", () => {
 
     const pending = handle.run({ id: 2 });
     $.flush();
+
     expect(view.last()).toMatchObject({
       pending: true,
       inputs: [{ id: 2 }],
       input: { id: 2 },
     });
+
     await pending;
     $.flush();
+
     expect(view.last().data).toBe(4);
+
     fail = true;
     await handle.run({ id: 3 });
     $.flush();
+
     expect(view.last().error?.kind).toBe("conflict");
+
     handle.reset();
     $.flush();
+
     expect(view.last().error).toBeUndefined();
+
     view.stop();
+
     expectTypeOf(handle.run).parameter(0).toEqualTypeOf<{ id: number }>();
   });
 });

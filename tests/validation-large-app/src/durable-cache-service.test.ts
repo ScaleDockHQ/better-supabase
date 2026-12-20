@@ -117,6 +117,7 @@ describe.skipIf(!live)("an app's own service in a tenant fill", () => {
       const appDb = contextDb(s.sql, claimsOf(USERS.member));
 
       expect(shareGuard(memberCtx(s), appDb)).toBe(appDb);
+
       const members = await customerService(appDb).members(org);
 
       expect(members.data).toEqual([

@@ -39,22 +39,33 @@ function counter() {
 describe("defineController", () => {
   it("starts with the first listener and stops after the last", () => {
     const { controller, start, stop } = counter();
+
     expect(start).not.toHaveBeenCalled();
+
     const first = vi.fn();
     const second = vi.fn();
     const leaveFirst = controller.subscribe(first);
     const leaveSecond = controller.subscribe(second);
+
     expect(start).toHaveBeenCalledOnce();
+
     controller.actions.add();
+
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
     expect(controller.getSnapshot().count).toBe(1);
+
     leaveFirst();
     leaveFirst();
+
     expect(stop).not.toHaveBeenCalled();
+
     leaveSecond();
+
     expect(stop).toHaveBeenCalledOnce();
+
     controller.subscribe(first)();
+
     expect(start).toHaveBeenCalledTimes(2);
   });
 
@@ -64,9 +75,12 @@ describe("defineController", () => {
     controller.subscribe(listener);
     const before = controller.getSnapshot();
     controller.actions.label("a");
+
     expect(controller.getSnapshot()).toBe(before);
     expect(listener).not.toHaveBeenCalled();
+
     controller.actions.label("b");
+
     expect(controller.getSnapshot()).not.toBe(before);
     expect(controller.getSnapshot()).toEqual({ count: 0, label: "b" });
   });
@@ -76,8 +90,11 @@ describe("defineController", () => {
     const idle = controller.actions.run();
     const leave = controller.subscribe(() => undefined);
     const running = controller.actions.run();
+
     expect(running).not.toBe(idle);
+
     leave();
+
     expect(controller.actions.run()).not.toBe(running);
   });
 
@@ -87,16 +104,22 @@ describe("defineController", () => {
     controller.subscribe(listener);
     controller.dispose();
     controller.dispose();
+
     expect(stop).toHaveBeenCalledOnce();
+
     controller.actions.add();
+
     expect(listener).not.toHaveBeenCalled();
+
     controller.subscribe(listener)();
+
     expect(start).toHaveBeenCalledOnce();
   });
 
   it("works without a start", () => {
     const controller = defineController({ n: 1 }, () => ({ actions: {} }));
     controller.subscribe(() => undefined)();
+
     expect(controller.getSnapshot()).toEqual({ n: 1 });
   });
 });
@@ -107,18 +130,29 @@ describe("whileSignedIn", () => {
     const cleanup = vi.fn();
     const effect = vi.fn((_user: string) => cleanup);
     const stop = whileSignedIn(auth, effect);
+
     expect(effect).not.toHaveBeenCalled();
+
     auth.set(signedIn(USER));
+
     expect(effect).toHaveBeenLastCalledWith(USER);
+
     auth.set(signedIn(USER));
+
     expect(effect).toHaveBeenCalledOnce();
+
     auth.set(signedIn(OTHER));
+
     expect(cleanup).toHaveBeenCalledOnce();
     expect(effect).toHaveBeenLastCalledWith(OTHER);
+
     auth.set(SIGNED_OUT);
+
     expect(cleanup).toHaveBeenCalledTimes(2);
+
     auth.set(signedIn(USER));
     stop();
+
     expect(cleanup).toHaveBeenCalledTimes(3);
     expect(auth.listeners()).toBe(0);
   });

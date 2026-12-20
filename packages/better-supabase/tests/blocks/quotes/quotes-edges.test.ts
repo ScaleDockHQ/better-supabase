@@ -351,6 +351,7 @@ describe("quote writes", () => {
     await quotes.decide({ quoteId: "q1", decision: "rejected" }).orThrow();
 
     const decided = t.calls.filter(([fn]) => fn === "decide_quote");
+
     expect(decided[0]![1]).toMatchObject({ fields: { terms_version: "v3" } });
     expect(decided[1]![1]).not.toHaveProperty("fields");
     expect(
@@ -396,6 +397,7 @@ describe("quote writes", () => {
     await quotes.portalView({ quoteId: "q1", actor: ACTOR }).orThrow();
 
     const sent = t.calls.filter(([fn]) => fn === "send_quote");
+
     expect(sent.map(([, args]) => args["actor"])).toEqual([ACTOR, ACTOR]);
     expect(t.calls.find(([fn]) => fn === "decide_quote")![1]).toMatchObject({
       actor: ACTOR,
@@ -404,6 +406,7 @@ describe("quote writes", () => {
     });
 
     const withdrawn = t.calls.filter(([fn]) => fn === "withdraw_quote");
+
     expect(withdrawn[0]![1]).toMatchObject({ actor: ACTOR, reason: "mistake" });
     expect(withdrawn[1]![1]).toEqual({ quote: "q1" });
     expect(t.calls.find(([fn]) => fn === "portal_quote")![1]).toMatchObject({
@@ -424,6 +427,7 @@ describe("quote writes", () => {
         answer: { name: "Els", note: "no", selected: ["l2"] },
       })
       .orThrow();
+
     expect(t.calls.at(-1)![1]).toMatchObject({
       name: "Els",
       note: "no",
@@ -481,6 +485,7 @@ describe("drafting from a deal", () => {
     await createQuotes({ transport: titled })
       .draftFromDeal({ dealId: "d1", title: "T" })
       .orThrow();
+
     expect(titled.calls[1]![1]["attrs"]).toEqual({ title: "T" });
 
     const lined = drafting();
@@ -488,6 +493,7 @@ describe("drafting from a deal", () => {
     await createQuotes({ transport: lined })
       .draftFromDeal({ dealId: "d1", lines: [] })
       .orThrow();
+
     expect(lined.calls.map(([fn]) => fn)).toEqual([
       "quote_from_deal",
       "set_quote_lines",
@@ -550,6 +556,7 @@ describe("quote housekeeping", () => {
     });
 
     await quotes.expire().orThrow();
+
     expect(error).toHaveBeenCalledExactlyOnceWith(
       "quotes.expire after hook threw",
       { cause: new Error("after failed") },

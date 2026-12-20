@@ -187,6 +187,7 @@ describe("policy security rules", () => {
       definition: "select auth.role() = 'service_role'",
     });
     const findings = await run(context(snap), "BS109");
+
     expect(findings.map((finding) => finding.target)).toEqual([
       "public.notes.notes_extra",
       "public.is_staff",
@@ -285,13 +286,21 @@ describe("policy security rules", () => {
         ),
       },
     ]);
+
     const checked = `${open} and (select auth.uid()) is not null`;
+
     expect(await run(context(withFunction(checked)), "BS112")).toEqual([]);
+
     const serviceOnly = `${open} and better_supabase.is_service_role()`;
+
     expect(await run(context(withFunction(serviceOnly)), "BS112")).toEqual([]);
+
     const revoked = withFunction(open, { ...definer, execute: [] });
+
     expect(await run(context(revoked), "BS112")).toEqual([]);
+
     const contract = `${open} and better_supabase.can('tenant', organization, 'notes.delete')`;
+
     expect(await run(context(withFunction(contract)), "BS112")).toEqual([]);
 
     const provided = `${open} and "authz".has('notes.delete')`;
@@ -316,6 +325,7 @@ describe("policy security rules", () => {
 
     // A comment or a string that names auth.uid() is not a check.
     const commented = `${open}; -- the caller is checked by auth.uid() elsewhere\n/* auth.jwt() */`;
+
     expect(await run(context(withFunction(commented)), "BS112")).toHaveLength(
       1,
     );
@@ -547,7 +557,9 @@ describe("policy security rules", () => {
     expect(await run(context(base, file(insert)), "BS113")).toMatchObject([
       { message: expect.stringContaining("no select or update policy") },
     ]);
+
     const trio = `${insert}\ncreate policy logos_read on storage.objects for select to authenticated using (bucket_id = 'logos');\ncreate policy logos_update on storage.objects for update to authenticated using (bucket_id = 'logos');`;
+
     expect(await run(context(base, file(trio)), "BS113")).toEqual([]);
   });
 

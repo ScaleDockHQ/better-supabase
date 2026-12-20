@@ -54,6 +54,7 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
   it("creates products with a derived slug and refuses a taken one", async () => {
     await session.as(owner);
     const product = await saveProduct("Linen Shirt");
+
     expect(product).toMatchObject({ slug: "linen-shirt", status: "draft" });
     expect(
       await session.hint(
@@ -72,12 +73,14 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
 
   it("lets only catalog managers write", async () => {
     await session.as(member);
+
     expect(
       await session.hint(
         "better_supabase.upsert_product($1, null, 'Nope', null, null, null)",
         [tenant],
       ),
     ).toBe("CATALOG_FORBIDDEN");
+
     await session.as(owner);
   });
 
@@ -157,15 +160,18 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
   it("moves products through draft, active and archived", async () => {
     await session.as(owner);
     const product = await saveProduct("Status Hat");
+
     expect(
       await call<{ status: string; from: string }>(
         "better_supabase.set_product_status($1, 'active')",
         [product.id],
       ),
     ).toMatchObject({ status: "active", from: "draft" });
+
     await call("better_supabase.set_product_status($1, 'archived')", [
       product.id,
     ]);
+
     expect(
       await session.hint("better_supabase.set_product_status($1, 'active')", [
         product.id,
@@ -231,6 +237,7 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
 
     it("refuses unknown currencies, fractional amounts and overlapping windows", async () => {
       await session.as(owner);
+
       expect(
         await session.hint(
           "better_supabase.set_price($1, 'XYZ', '100', null, null, null, null)",
@@ -249,10 +256,12 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
           [variant],
         ),
       ).toBe("CATALOG_COMPARE_AT_INVALID");
+
       await call(
         "better_supabase.set_price($1, 'USD', '500', null, null, '2026-01-01', '2026-02-01')",
         [variant],
       );
+
       expect(
         await session.hint(
           "better_supabase.set_price($1, 'USD', '400', null, null, '2026-01-15', '2026-03-01')",
@@ -277,6 +286,7 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
         "better_supabase.set_price($1, 'GBP', '800', null, $2, null, null)",
         [variant, list.id],
       );
+
       expect(
         await call<{ amount: string }>(
           "better_supabase.variant_price($1, 'GBP', $2)",
@@ -320,7 +330,9 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
     expect(
       await session.hint("better_supabase.delete_category($1)", [apparel.id]),
     ).toBe("CATALOG_CATEGORY_HAS_CHILDREN");
+
     const product = await saveProduct("Oxford");
+
     expect(
       await call<boolean>(
         "better_supabase.set_product_categories($1, $2::uuid[])",
@@ -339,6 +351,7 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
 
     const first = await saveProduct("Sandal");
     const second = await saveProduct("Sunhat");
+
     expect(
       await call<string>("better_supabase.add_to_collection($1, $2, null)", [
         manual.id,
@@ -387,13 +400,16 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
     );
 
     expect(own.length).toBeGreaterThan(0);
+
     await session.asRole(member);
+
     expect(
       await session.rows(
         "select id from better_supabase.products where tenant_id = $1",
         [tenant],
       ),
     ).toEqual([]);
+
     await session.as(owner);
   });
 
@@ -413,18 +429,22 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
     );
     await call("better_supabase.set_product_status($1, 'active')", [shown.id]);
     await session.asRole("anon");
+
     expect(
       await session.rows(
         "select id from better_supabase.products where tenant_id = $1",
         [tenant],
       ),
     ).toEqual([]);
+
     await session.as(owner);
+
     expect(
       await call<boolean>("better_supabase.publish_storefront($1, true)", [
         tenant,
       ]),
     ).toBe(true);
+
     await session.asRole("anon");
 
     const visible = await session.rows<{ id: string }>(
@@ -445,6 +465,7 @@ describe.skipIf(!live)("catalog module in Postgres", () => {
         [other],
       ),
     ).toEqual([]);
+
     await session.as(owner);
   });
 });

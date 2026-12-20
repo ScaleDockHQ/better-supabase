@@ -76,6 +76,7 @@ describe("summarizeWith", () => {
     });
 
     const prompt = promptText(calls[0]);
+
     expect(prompt).toContain("Summarize this team conversation");
     expect(prompt).toContain("[2026-01-01T00:00:00Z] Ada: Ship Friday?");
     expect(prompt).toContain("u2: Yes.");

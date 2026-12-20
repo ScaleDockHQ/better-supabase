@@ -128,6 +128,7 @@ describe("backChannelLogoutHandler", () => {
 
     for (const token of bad) {
       const response = await handler(post(token));
+
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ error: "invalid_request" });
     }

@@ -207,7 +207,9 @@ describe("ensureFunctions", () => {
       "rejected",
     ]);
     expect(load).toHaveBeenCalledOnce();
+
     await ensureFunctions(meta);
+
     expect(load).toHaveBeenCalledTimes(2);
     expect(meta.functions["lazyFn"]).toEqual(fn);
   });
@@ -222,6 +224,7 @@ describe("ensureFunctions", () => {
     };
 
     await ensureFunctions(meta);
+
     expect(load).not.toHaveBeenCalled();
     expect(meta.functions["lazyFn"]).toEqual(fn);
   });

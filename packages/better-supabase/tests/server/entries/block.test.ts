@@ -62,6 +62,7 @@ describe("withBlock", () => {
     );
 
     const response = await fetch(new Request("https://api.test/jobs"));
+
     expect(await response.json()).toEqual([{ one: 1 }]);
     expect(built).toEqual(["none"]);
   });

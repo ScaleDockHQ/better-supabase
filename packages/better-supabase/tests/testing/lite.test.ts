@@ -73,6 +73,7 @@ describe.each(["sqlite-postgres", "pglite"] as const)(
       expect(denied.error?.kind).toBe("forbidden");
 
       const { data: anon } = await stack.supabase.from("contacts").select("id");
+
       expect(anon).toEqual([]);
 
       const { count } = await stack.admin
@@ -146,6 +147,7 @@ describe("rpc on Supabase Lite", BOOT, () => {
     );
 
     const result = await ctx.db.$rpc("customer_note_counts", {});
+
     expect(result.error).toMatchObject({
       kind: "unsupported",
       status: 501,
@@ -163,6 +165,7 @@ describe("rpc on Supabase Lite", BOOT, () => {
     });
 
     const { data, error } = await stack.admin.rpc("contact_count");
+
     expect(error).toBeNull();
     expect(Number(data)).toBe(3);
   });
@@ -173,6 +176,7 @@ describe("createServer backend lite", BOOT, () => {
     await using stack = await liteStack();
     const { jwtSecret: _secret, ...env } = stack.env;
     const server = createServer(betterSupabase, { env, backend: "lite" });
+
     await expect(
       server.context(new Request("https://api.test/")),
     ).rejects.toThrow("SUPABASE_JWT_SECRET");

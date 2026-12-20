@@ -128,9 +128,11 @@ describe.skipIf(!live)("dispatch", () => {
       ]);
 
       await dispatch.setStatus({ id: first.id, status: "en_route" }).orThrow();
+
       expect(
         await dispatch.setStatus({ id: first.id, status: "done" }).then(hint),
       ).toBe("DISPATCH_TRANSITION_INVALID");
+
       await dispatch.setStatus({ id: first.id, status: "on_site" }).orThrow();
 
       const done = await dispatch

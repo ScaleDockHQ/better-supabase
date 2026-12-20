@@ -148,6 +148,7 @@ describe("createQualifications", () => {
 
     const archived = await qualifications.archiveType("t1").orThrow();
     const restored = await qualifications.restoreType("t1").orThrow();
+
     expect(restored.archivedAt).toBeUndefined();
 
     expect(saved).toMatchObject({

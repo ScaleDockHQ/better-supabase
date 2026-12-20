@@ -58,6 +58,7 @@ describe("CRM customers on better-supabase", () => {
       .orThrow();
 
     const [request, ...rest] = requests();
+
     expect(rest).toEqual([]);
     expect(request!.path).toBe("/rest/v1/customers");
     expect(request!.params["organization_id"]).toBe(`eq.${ORG}`);
@@ -121,6 +122,7 @@ describe("CRM customers on better-supabase", () => {
     );
 
     const result = await customers.deleteCustomer("1");
+
     expect(result).toMatchObject({
       ok: false,
       error: { kind: "conflict", status: 409 },

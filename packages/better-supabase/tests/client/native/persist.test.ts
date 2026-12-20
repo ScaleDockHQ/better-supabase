@@ -41,8 +41,11 @@ describe("persistQueryCache", () => {
 
     await persister.persistClient({ n: 1 });
     await persister.persistClient({ n: 2 });
+
     expect(fake.writes).toEqual([]);
+
     await vi.advanceTimersByTimeAsync(100);
+
     expect(fake.writes).toEqual([JSON.stringify({ n: 2 })]);
     expect(await persister.restoreClient()).toEqual({ n: 2 });
   });
@@ -50,8 +53,11 @@ describe("persistQueryCache", () => {
   it("restores nothing when the entry is missing or corrupt", async () => {
     const fake = fakeAsyncStorage();
     const persister = persistQueryCache(fake.storage, { key: "cache" });
+
     expect(await persister.restoreClient()).toBeUndefined();
+
     fake.map.set("cache", "{not json");
+
     expect(await persister.restoreClient()).toBeUndefined();
   });
 
@@ -63,6 +69,7 @@ describe("persistQueryCache", () => {
     await persister.persistClient({ n: 1 });
     await persister.removeClient();
     await vi.advanceTimersByTimeAsync(2000);
+
     expect(fake.writes).toEqual([]);
     expect(fake.map.size).toBe(0);
   });

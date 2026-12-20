@@ -64,8 +64,11 @@ describe("createCommandSearchController", () => {
     );
 
     keyboard.press({ key: "k", mod: true });
+
     expect(view().open).toBe(true);
+
     await vi.advanceTimersByTimeAsync(0);
+
     expect(client.recents).toHaveBeenCalledWith({ limit: 3, types: ["note"] });
     expect(view().groups.map((group) => group.key)).toEqual([
       "favorites",
@@ -74,8 +77,11 @@ describe("createCommandSearchController", () => {
 
     view().setQuery(" rev ");
     view().setQuery(" rev  ");
+
     expect(view().loading).toBe(true);
+
     await vi.advanceTimersByTimeAsync(150);
+
     expect(client.search).toHaveBeenCalledExactlyOnceWith({
       q: "rev",
       query: { limit: 5, organizationId: "org", types: ["note"] },
@@ -84,15 +90,20 @@ describe("createCommandSearchController", () => {
     expect(view().loading).toBe(false);
 
     await view().select(view().results[0]!);
+
     expect(view()).toMatchObject({ open: false, query: "" });
     expect(client.touch).toHaveBeenCalledWith({
       subjectType: "note",
       subjectId: "rev",
     });
+
     keyboard.press({ key: "k", mod: true });
     keyboard.press({ key: "k", mod: true });
+
     expect(view().open).toBe(false);
+
     unmount();
+
     expect(keyboard.bound()).toBe(0);
   });
 
@@ -109,6 +120,7 @@ describe("createCommandSearchController", () => {
     await vi.advanceTimersByTimeAsync(0);
     view().setQuery("second");
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().results.map((each) => each.subjectId)).toEqual([
       "second",
       "d1",
@@ -117,6 +129,7 @@ describe("createCommandSearchController", () => {
     client.search.mockReturnValue(failed("boom"));
     view().setQuery("third");
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().error?.message).toBe("boom");
     expect(view().results).toHaveLength(2);
     expect(view().loading).toBe(false);
@@ -126,10 +139,13 @@ describe("createCommandSearchController", () => {
     view().setOpen(false);
     view().setOpen(true);
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().error?.message).toBe("no recents");
+
     client.recents.mockReturnValue(resolved([]));
     client.favorites.mockReturnValue(failed("no favorites"));
     await view().star({ item: user("f1"), starred: false });
+
     expect(client.star).toHaveBeenCalledWith({
       subjectType: "note",
       subjectId: "f1",
@@ -139,11 +155,15 @@ describe("createCommandSearchController", () => {
 
     client.star.mockReturnValue(failed("denied"));
     await view().star({ item: user("f1") });
+
     expect(view().error?.message).toBe("denied");
+
     client.touch.mockReturnValue(failed("gone"));
     await view().select(user("f1"));
+
     expect(view().error?.message).toBe("gone");
     expect(view().results).toEqual([]);
+
     unmount();
   });
 
@@ -153,7 +173,9 @@ describe("createCommandSearchController", () => {
     view().setOpen(true);
     view().setOpen(false);
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().recents).toEqual([]);
+
     unmount();
   });
 });

@@ -182,6 +182,7 @@ describe.skipIf(!live)(
         });
 
         await everySort(tagListSurface, (options) => tags.page(options));
+
         expect((await tags.get(MISSING)).ok).toBe(false);
       } finally {
         await s.close();
@@ -205,6 +206,7 @@ describe.skipIf(!live)(
         await everySort(reminderListSurface, (options) =>
           reminders.page(options),
         );
+
         expect(hint(await reminders.facets())).toBe("ok");
         expect(hint(await reminders.count())).toBe("ok");
         expect((await reminders.get(MISSING)).ok).toBe(false);
@@ -360,6 +362,7 @@ describe.skipIf(!live)(
         await everySort(projectListSurface, (options) =>
           tasks.pageProjects({ ...options, organizationId: org }),
         );
+
         expect((await tasks.getTask(MISSING)).ok).toBe(false);
         expect((await tasks.getProject(MISSING)).ok).toBe(false);
       } finally {

@@ -98,6 +98,7 @@ describe("moderation module", () => {
     expect(
       sqlOf(["moderation"], { modules: { moderation: { mode: "custom" } } }),
     ).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const custom = { mode: "custom" } as unknown as BlockSqlContext;
 

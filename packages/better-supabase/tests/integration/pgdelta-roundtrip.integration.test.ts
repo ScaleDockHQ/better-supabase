@@ -150,10 +150,12 @@ declarative_schema_path = "./schemas"
 
     it("plans every module and ships the rows in the data migration", async () => {
       const synced = (await sql(["sync"])).output;
+
       expect(synced).toContain("run `better-supabase add --adopt`");
       expect(synced).toMatch(
         /^Created supabase\/migrations\/\d{14}_better_supabase_extensions_v2-[0-9a-f]{8}\.sql$/m,
       );
+
       supabase(root, [
         "db",
         "schema",
@@ -164,6 +166,7 @@ declarative_schema_path = "./schemas"
         "-f",
         "block",
       ]);
+
       expect((await sql(["data"])).output).toMatch(
         /^Created supabase\/migrations\/\d{14}_better_supabase_module_data_v2-[0-9a-f]{8}\.sql$/,
       );

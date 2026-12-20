@@ -194,6 +194,7 @@ describe("messaging module", () => {
         .join("\n");
 
     const sql = render();
+
     expect(sql).toContain(
       `'subject_label', coalesce(case when v_conv."kind" = 'subject' then "better_supabase"."subject_title"(v_conv."subject_type", v_conv."subject_id") end, v_conv."title"),`,
     );
@@ -201,6 +202,7 @@ describe("messaging module", () => {
     expect(sql).toContain("'message.mentioned'");
 
     const quiet = render({ notify: false });
+
     expect(quiet).not.toContain("'message.mentioned'");
     expect(quiet).not.toContain("'message.direct'");
     expect(quiet).not.toContain("'message.replied'");
@@ -221,6 +223,7 @@ describe("messaging module", () => {
 
   it("indexes record mentions on send and lists a record's backlinks", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."message_record_mentions"',
     );

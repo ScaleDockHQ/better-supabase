@@ -69,6 +69,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
       .orThrow();
 
     board = opened.id;
+
     expect(opened).toMatchObject({ key: "ideas", kind: "feedback" });
     expect(
       (await posts.saveBoard({ key: "Bad Key", name: "Bad" })).error?.hint,
@@ -89,6 +90,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
       .orThrow();
 
     dark = post.id;
+
     expect(post).toMatchObject({
       title: "Dark mode",
       status: "open",
@@ -134,12 +136,14 @@ describe.skipIf(!live)("posts module in Postgres", () => {
       down: 0,
       vote: 1,
     });
+
     await createComments({ transport: sqlTransport(session.sql), tenant })
       .create({
         subject: { type: "post", id: dark },
         comment: { body: "Agreed" },
       })
       .orThrow();
+
     expect((await mine.getPost(dark).orThrow()).replyCount).toBe(1);
     expect(
       (await mine.setState({ postId: dark, input: { pinned: true } })).error
@@ -161,6 +165,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
     expect(planned.lockedAt).toBeDefined();
 
     await session.as(member);
+
     expect(
       (await mine.update({ postId: dark, input: { title: "Dark theme" } })).ok,
     ).toBe(false);
@@ -199,9 +204,11 @@ describe.skipIf(!live)("posts module in Postgres", () => {
     await moderation
       .decide({ itemId: item!.id, decision: "hide", reason: "off topic" })
       .orThrow();
+
     expect((await posts.getPost(dark).orThrow()).moderation).toBe("hidden");
 
     await session.as(member);
+
     expect(
       (await postsFor(tenant).vote({ postId: dark, value: -1 })).error?.hint,
     ).toBe("POST_NOT_FOUND");
@@ -209,6 +216,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
 
   it("keeps other organizations and banned members out", async () => {
     await session.asRole(outsider);
+
     expect(await postsFor(tenant).list({ merged: true }).orThrow()).toEqual([]);
     expect(await postsFor(tenant).getPost(dark).orNull()).toBeNull();
 

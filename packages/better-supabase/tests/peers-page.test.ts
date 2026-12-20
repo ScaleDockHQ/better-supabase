@@ -68,6 +68,7 @@ describe("the peers page", () => {
 
   it("lists every peer with the range the package declares", () => {
     const names = Object.keys(peers);
+
     expect(
       Object.values(peers).every((specifier) => specifier === "catalog:peers"),
     ).toBe(true);

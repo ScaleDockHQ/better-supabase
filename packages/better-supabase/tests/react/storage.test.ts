@@ -67,6 +67,7 @@ describe("useUpload in a real React tree", () => {
     expect(view.result.status).toBe("uploading");
 
     await view.hide();
+
     expect(calls[0]?.signal.aborted).toBe(false);
 
     await view.act(() => {
@@ -74,6 +75,7 @@ describe("useUpload in a real React tree", () => {
     });
 
     await view.show();
+
     expect(view.result).toMatchObject({ status: "uploading", progress: 0.5 });
 
     await view.act(async () => {
@@ -87,6 +89,7 @@ describe("useUpload in a real React tree", () => {
       data: { path: "a.png" },
     });
     expect(onSuccess).toHaveBeenCalledExactlyOnceWith({ path: "a.png" });
+
     await view.unmount();
   });
 
@@ -111,10 +114,12 @@ describe("useUpload in a real React tree", () => {
     expect(onSuccess).toHaveBeenCalledExactlyOnceWith({ path: "a.png" });
 
     await view.show();
+
     expect(view.result).toMatchObject({
       status: "done",
       data: { path: "a.png" },
     });
+
     await view.unmount();
   });
 
@@ -133,8 +138,11 @@ describe("useUpload in a real React tree", () => {
     });
 
     expect(calls[0]?.signal.aborted).toBe(true);
+
     await view.show();
+
     expect(view.result.status).toBe("idle");
+
     await view.unmount();
   });
 
@@ -150,6 +158,7 @@ describe("useUpload in a real React tree", () => {
 
     await view.hide();
     await view.show();
+
     expect(calls).toHaveLength(1);
     expect(calls[0]?.signal.aborted).toBe(false);
 
@@ -162,6 +171,7 @@ describe("useUpload in a real React tree", () => {
       status: "done",
       data: { path: "a.png" },
     });
+
     await view.unmount();
   });
 
@@ -181,6 +191,7 @@ describe("useUpload in a real React tree", () => {
     });
 
     await view.unmount();
+
     expect(calls[0]?.signal.aborted).toBe(true);
     await expect(pending).resolves.toMatchObject({ ok: false });
     expect(onSuccess).not.toHaveBeenCalled();
@@ -197,8 +208,11 @@ describe("useUpload in a real React tree", () => {
       });
 
       await view.hide();
+
       expect(calls[0]?.signal.aborted).toBe(false);
+
       await view.unmount();
+
       expect(calls[0]?.signal.aborted).toBe(true);
     }
   });

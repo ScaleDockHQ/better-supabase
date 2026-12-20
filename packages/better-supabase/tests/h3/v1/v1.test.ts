@@ -45,6 +45,7 @@ describe("toH3V1", () => {
 
   it("puts the contributions on event.context and continues", async () => {
     const event = await eventAs("member");
+
     expect(await middleware(event)).toBeUndefined();
     expect(event.context).toHaveProperty("db");
     expect(event.context).toMatchObject({ bsb: { auth: { kind: "user" } } });
@@ -52,6 +53,7 @@ describe("toH3V1", () => {
 
   it("returns the entries' short circuit", async () => {
     const strict = toH3V1([withBetterSupabase(server, { allow: ["user"] })]);
+
     expect((await strict(await eventAs()))?.status).toBe(401);
   });
 
@@ -69,6 +71,7 @@ describe("toH3V1", () => {
     await withEnv(
       await eventAs(undefined, { cloudflare: { env: { A: "1" } } }),
     );
+
     expect(seen).toEqual({ A: "1" });
   });
 });
@@ -82,15 +85,19 @@ describe("h3 v1 guard and problemOnError", () => {
     const admins = guard({ roles: ["admin"] });
     const member = await eventAs("member");
     await middleware(member);
+
     expect((await admins(member))?.status).toBe(403);
+
     const admin = await eventAs("admin");
     await middleware(admin);
+
     expect(await admins(admin)).toBeUndefined();
   });
 
   it("maps thrown DbExceptions only", async () => {
     const onError = problemOnError();
     const event = await eventAs();
+
     expect(
       onError(new DbException(dbError("conflict", "Taken")), event)?.status,
     ).toBe(409);

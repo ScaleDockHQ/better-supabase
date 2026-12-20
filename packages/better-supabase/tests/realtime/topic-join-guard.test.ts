@@ -151,6 +151,7 @@ describe("the join guard on a topic with a permission", () => {
     });
     expect(onStatus).toHaveBeenLastCalledWith("error", error);
     expect(joins()).toBe(0);
+
     await sub.unsubscribe();
   });
 
@@ -170,11 +171,13 @@ describe("the join guard on a topic with a permission", () => {
     );
 
     const tracked = await sub.track({ name: "Ada" });
+
     expect(tracked.ok ? null : tracked.error).toMatchObject({
       kind: "forbidden",
       hint: "REALTIME_JOIN_FORBIDDEN",
     });
     expect(joins()).toBe(0);
+
     await sub.unsubscribe();
   });
 
@@ -184,6 +187,7 @@ describe("the join guard on a topic with a permission", () => {
       const sub = posts.subscribe(client, VALUES, {}, { lingerMs: 0 });
 
       expect(await settle(sub.ready)).toBeUndefined();
+
       await sub.unsubscribe();
     }
 
@@ -204,6 +208,7 @@ describe("the join guard on a topic with a permission", () => {
       const sub = posts.subscribe(client, VALUES, {}, { lingerMs: 0 });
 
       expect(await settle(sub.ready)).toBeUndefined();
+
       await sub.unsubscribe();
     }
 
@@ -247,6 +252,7 @@ describe("the join guard on a topic with a permission", () => {
       const sub = open();
 
       expect(await settle(sub.ready)).toBeUndefined();
+
       await sub.unsubscribe();
     }
 
@@ -279,7 +285,9 @@ describe("the join guard on a topic with a permission", () => {
     const sub = posts.subscribe(allowed, VALUES, {}, { lingerMs: 0 });
 
     await sub.ready;
+
     expect(joins()).toBe(1);
+
     await Promise.all([...subs, sub].map((each) => each.unsubscribe()));
   });
 });

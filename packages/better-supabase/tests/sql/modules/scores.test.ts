@@ -26,10 +26,12 @@ describe("scores module", () => {
 
   it("reads vote scores only with the reactions block", () => {
     const alone = sqlOf(["scores"]);
+
     expect(alone).toContain("not in ('field')");
     expect(alone).not.toContain("reaction_scores");
 
     const voted = sqlOf(["reactions", "scores"]);
+
     expect(voted).toContain("not in ('field', 'votes')");
     expect(voted).toContain('"better_supabase"."reaction_scores"');
   });
@@ -50,6 +52,7 @@ describe("scores module", () => {
     expect(sqlOf(["scores"], { modules: { scores: { mode: "custom" } } })).toBe(
       "",
     );
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const custom = { mode: "custom" } as unknown as BlockSqlContext;
 

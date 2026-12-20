@@ -90,6 +90,7 @@ describe("recovery codes in createMfaController", () => {
     );
 
     await flush();
+
     expect(view().recoveryCodes).toBeNull();
     expect(view().error).toBeUndefined();
 
@@ -106,7 +107,9 @@ describe("recovery codes in createMfaController", () => {
     expect(JSON.stringify(view())).not.toContain("aaaa1111");
 
     await view().generateRecoveryCodes();
+
     expect(recoveryCodes.regenerate).toHaveBeenCalledOnce();
+
     unmount();
   });
 
@@ -118,14 +121,17 @@ describe("recovery codes in createMfaController", () => {
     );
 
     await flush();
+
     expect(view().recoveryCodes).toBeUndefined();
     expect(recoveryCodes.getStatus).not.toHaveBeenCalled();
 
     const refused = await view().generateRecoveryCodes();
+
     expect(refused).toMatchObject({
       ok: false,
       error: { code: "MFA_RECOVERY_CODES_OFF" },
     });
+
     unmount();
   });
 });
@@ -141,12 +147,14 @@ describe("recovery codes in createStepUpController", () => {
     await flush();
 
     const wrong = await view().verifyRecoveryCode("nope");
+
     expect(wrong).toMatchObject({
       ok: false,
       error: { code: "mfa_verification_failed" },
     });
 
     const raised = await view().verifyRecoveryCode("aaaa-1111-bbbb-2222");
+
     expect(raised).toMatchObject({ ok: true, data: { level: "aal2" } });
     expect(view().satisfied).toBe(true);
     expect(recoveryCodes.verify).toHaveBeenLastCalledWith({
@@ -154,10 +162,12 @@ describe("recovery codes in createStepUpController", () => {
     });
 
     await view().verify({ code: "123456" });
+
     expect(mfa.challengeAndVerify).toHaveBeenCalledWith({
       factorId: "t1",
       code: "123456",
     });
+
     unmount();
   });
 });
@@ -190,15 +200,19 @@ describe("recovery code failures", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ code: "unexpected_failure" });
+
     unmount();
 
     const stepUp = mount(createStepUpController({ mfa, auth: fakeAuth() }));
     await flush();
+
     expect(await stepUp.view().verifyRecoveryCode("x")).toMatchObject({
       ok: false,
       error: { code: "MFA_RECOVERY_CODES_OFF" },
     });
+
     stepUp.unmount();
   });
 });
@@ -219,11 +233,13 @@ describe("generating recovery codes", () => {
         error: { status: 403, code: "insufficient_aal", message: "x" },
       }) as never,
     );
+
     expect(await view().generateRecoveryCodes()).toMatchObject({
       ok: false,
       error: { code: "insufficient_aal" },
     });
     expect(recoveryCodes.generate).toHaveBeenLastCalledWith({});
+
     unmount();
   });
 });

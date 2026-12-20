@@ -92,6 +92,7 @@ describe("forContext delegation", () => {
     await server
       .forContext({ actor: user, claims: { client_id: "c" } })
       .orThrow();
+
     expect(claims).toEqual([
       { role: "authenticated", sub: USER, client_id: "c", user_role: "r" },
     ]);
@@ -148,6 +149,7 @@ describe("forContext delegation", () => {
       .forContext(context, { permissions: ["posts.read", "posts.delete"] })
       .orThrow();
     await server.forContext({ actor: user }).orThrow();
+
     expect(permissions).toHaveBeenCalledTimes(2);
     expect(permissions).toHaveBeenCalledWith({
       userId: USER,
@@ -182,6 +184,7 @@ describe("forContext delegation", () => {
     await server
       .forContext({ actor: user, claims: { client_id: "c" } })
       .orThrow();
+
     expect(claims[0]?.["bsb_permission_cap"]).toEqual([]);
   });
 });
@@ -236,6 +239,7 @@ describe("forContext tickets", () => {
         { ticket: () => ({ actor: { id: OTHER, kind: "user" } }) },
       )
       .orThrow();
+
     expect(hook).not.toHaveBeenCalled();
     expect(claims).toEqual([{ role: "authenticated", sub: OTHER }]);
   });

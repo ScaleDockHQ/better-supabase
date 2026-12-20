@@ -76,6 +76,7 @@ describe("messaging summaries", () => {
     });
 
     const found = await messaging.summary({ threadId: "m1" }).orThrow();
+
     expect(t.call.mock.calls[1]?.[2]).toEqual({
       conversation: null,
       thread: "m1",

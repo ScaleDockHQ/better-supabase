@@ -129,6 +129,7 @@ describe.skipIf(!live)("metrics", () => {
 
       await s.as(member);
       const daily = await series("orders");
+
       expect(daily.map((b) => b.value)).toEqual([3, 0, 1, 0]);
       expect(daily.map((b) => b.count)).toEqual([3, 0, 1, 0]);
       expect(Temporal.Instant.from(daily[0]!.bucket).toString()).toBe(
@@ -137,7 +138,9 @@ describe.skipIf(!live)("metrics", () => {
       expect(
         (await series("orders", "day", { channel: "web" })).map((b) => b.value),
       ).toEqual([2, 0, 1, 0]);
+
       const grouped = await series("orders", "day", {}, "channel");
+
       expect(grouped[0]?.groups).toEqual({ web: 2, shop: 1 });
       expect(grouped[1]?.groups).toEqual({});
       expect(await series("orders", "hour")).toHaveLength(96);
@@ -205,6 +208,7 @@ describe.skipIf(!live)("metrics", () => {
       ).toBe("METRIC_UNKNOWN");
 
       await s.as(owner);
+
       expect(
         await s.value(
           "better_supabase.metric_value('api_calls', $1, '2026-03-01', '2026-03-05')",
@@ -222,6 +226,7 @@ describe.skipIf(!live)("metrics", () => {
         "better_supabase.metrics_rollup('orders', '2026-03-02 09:00+00', '2026-03-02 09:31+00')",
       );
       await s.as(member);
+
       expect((await series("orders")).map((b) => b.value)).toEqual([
         4, 0, 1, 0,
       ]);
@@ -308,6 +313,7 @@ describe.skipIf(!live)("metrics", () => {
         },
       ]);
       await s.as(member);
+
       expect(
         (
           await metrics
@@ -360,13 +366,16 @@ describe.skipIf(!live)("metrics", () => {
       ).toBe(90);
 
       await s.as(owner);
+
       expect(
         await s.value<{ pending: boolean }>(
           "better_supabase.metric_status('orders', $1)",
           [tenant],
         ),
       ).toMatchObject({ pending: false });
+
       await s.asRole(owner);
+
       expect(await s.hint("better_supabase.metrics_backfill()")).toMatch(
         /permission denied/u,
       );

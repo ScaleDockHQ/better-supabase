@@ -18,6 +18,7 @@ const overApp = (modules: AnyBlocksConfig) =>
 describe("outbox module", () => {
   it("owns its tables and keeps the functions for the service role", () => {
     const sql = body({});
+
     expect(sql).toContain('create table "better_supabase"."outbox_events" (');
     expect(sql).toContain('"xid" xid8 not null default pg_current_xact_id()');
     expect(sql).toContain("nulls not distinct");
@@ -69,6 +70,7 @@ describe("outbox module", () => {
 
   it("gives events a uuid id and a separate position", () => {
     const sql = body({});
+
     expect(sql).toContain('"id" uuid primary key default gen_random_uuid()');
     expect(sql).toContain(
       '"position" bigint generated always as identity unique',
@@ -127,7 +129,9 @@ describe("outbox module", () => {
 
   it("lets other modules emit once the outbox is installed", () => {
     const without = renderBlocks(["organizations"]).at(-1)!.contents;
+
     expect(without).not.toContain("emit_event");
+
     const files = renderBlocks(["organizations", "outbox"]);
 
     const organizations = files.find((file) =>
@@ -187,6 +191,7 @@ describe("outbox partitioned", () => {
 
   it("stays unpartitioned by default", () => {
     const plain = body({});
+
     expect(plain).not.toContain("partition by range");
     expect(plain).not.toContain("expired_partitions");
     expect(plain).toContain("create unique index outbox_events_key_idx");

@@ -31,6 +31,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -83,6 +84,7 @@ describe("access requests client", () => {
     expect(requested).not.toHaveProperty("grantedAt");
 
     const granted = await access.get("r1").orThrow();
+
     expect(granted).toMatchObject({ target: "role", previousRole: "member" });
     expect(granted.expiresAt?.toString()).toBe("2026-10-01T02:05:00Z");
     expect(granted).not.toHaveProperty("endedAt");
@@ -100,6 +102,7 @@ describe("access requests client", () => {
     expect(listed[1]).not.toHaveProperty("reason");
     expect(listed[1]).not.toHaveProperty("duration");
     expect(listed[1]!.endedAt?.toString()).toBe("2026-09-01T01:00:00Z");
+
     await access.list({ organizationId: "o" }).orThrow();
 
     expect((await access.end("r1").orThrow()).status).toBe("ended");
@@ -133,6 +136,7 @@ describe("access requests client", () => {
 
     const access = createAccessRequests({ transport: fake, schema: "app" });
     const result = await access.request({ organizationId: "o", role: "admin" });
+
     expect(result.ok).toBe(false);
     expect(fake.calls[0]![1]).toEqual({
       tenant: "o",
@@ -234,8 +238,10 @@ describe("access requests client", () => {
     expect(reviewed.review?.reviewedAt.toString()).toBe("2026-10-02T00:00:00Z");
 
     const listed = await access.emergencies({ organizationId: "o" }).orThrow();
+
     expect(listed).toHaveLength(2);
     expect(listed[1]!.review).not.toHaveProperty("note");
+
     await access
       .emergencies({
         organizationId: "o",

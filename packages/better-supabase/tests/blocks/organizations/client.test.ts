@@ -61,13 +61,19 @@ describe("createOrganizationsController", () => {
     const { auth, load, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().organizations).toEqual([{ id: "org-1" }, { id: "org-2" }]);
     expect(view().activeId).toBe("org-1");
+
     auth.set(withTenant("org-2"));
+
     expect(view().activeId).toBe("org-2");
     expect(load).toHaveBeenCalledOnce();
+
     auth.set(withTenant("org-3", OTHER));
+
     expect(load).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 
@@ -76,6 +82,7 @@ describe("createOrganizationsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     const switching = view().switchTo("org-2");
+
     expect(view().switching).toBe("org-2");
     expect(await switching).toMatchObject({
       ok: true,
@@ -89,6 +96,7 @@ describe("createOrganizationsController", () => {
     expect(view().activeId).toBe("org-2");
     expect(view().switching).toBeUndefined();
     expect(load).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 
@@ -97,6 +105,7 @@ describe("createOrganizationsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     switchOrganization.mockReturnValueOnce(failed("not a member"));
+
     expect((await view().switchTo("org-9")).ok).toBe(false);
     expect(view().error?.message).toBe("not a member");
     expect(view().switching).toBeUndefined();
@@ -104,6 +113,7 @@ describe("createOrganizationsController", () => {
     onSwitched.mockImplementationOnce(() => {
       throw new Error("refresh failed");
     });
+
     expect(await view().switchTo("org-2")).toMatchObject({
       ok: false,
       error: { message: "refresh failed" },
@@ -112,7 +122,9 @@ describe("createOrganizationsController", () => {
 
     load.mockRejectedValueOnce(new DbException(dbError("forbidden", "nope")));
     await view().refresh();
+
     expect(view().error).toMatchObject({ kind: "forbidden" });
+
     unmount();
   });
 
@@ -133,16 +145,26 @@ describe("createOrganizationsController", () => {
 
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().activeId).toBe("org-1");
     expect(view().organizations).toEqual([{ id: "org-1" }]);
+
     auth.set(withTenant("org-1"));
+
     expect(load).not.toHaveBeenCalled();
+
     await view().switchTo("x");
+
     expect(view().activeId).toBe("org-1");
+
     auth.set(SIGNED_OUT);
+
     expect(view().activeId).toBe("x");
+
     auth.set(withTenant("org-1", OTHER));
+
     expect(load).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 });
@@ -207,18 +229,22 @@ describe("createMembersController", () => {
     const { load, controller } = members();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(load).toHaveBeenCalledWith("org-1");
     expect(view().members).toHaveLength(2);
+
     unmount();
 
     const idle = members({ organizationId: null });
     const idleView = mount(idle.controller);
     await flush();
+
     expect(idle.load).not.toHaveBeenCalled();
     expect(
       await idleView.view().setRole({ userId: "u-2", role: "admin" }),
     ).toMatchObject({ ok: false, error: { kind: "invalid_input" } });
     expect(await idleView.view().remove("u-2")).toMatchObject({ ok: false });
+
     await idleView.view().refresh();
     idleView.unmount();
   });
@@ -230,9 +256,12 @@ describe("createMembersController", () => {
     const write = held(true as const);
     updateMemberRole.mockReturnValueOnce(write.result);
     const changing = view().setRole({ userId: "u-2", role: "admin" });
+
     expect(view().members?.[1]?.role).toBe("admin");
     expect(view().pending).toEqual(["u-2"]);
+
     write.release();
+
     expect((await changing).ok).toBe(true);
     expect(view().pending).toEqual([]);
     expect(updateMemberRole).toHaveBeenCalledWith({
@@ -246,6 +275,7 @@ describe("createMembersController", () => {
       userId: "u-2",
       role: "admin",
     });
+
     unmount();
   });
 
@@ -254,12 +284,14 @@ describe("createMembersController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     updateMemberRole.mockReturnValueOnce(failed("not allowed"));
+
     expect((await view().setRole({ userId: "u-2", role: "admin" })).ok).toBe(
       false,
     );
     expect(view().members?.[1]?.role).toBe("member");
     expect(view().error?.message).toBe("not allowed");
     expect(onChanged).not.toHaveBeenCalled();
+
     unmount();
   });
 
@@ -287,6 +319,7 @@ describe("createMembersController", () => {
     ]);
     expect(view().pending).toEqual([]);
     expect(onChanged).toHaveBeenCalledOnce();
+
     unmount();
   });
 
@@ -295,18 +328,22 @@ describe("createMembersController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     updateMemberRoles.mockReturnValueOnce(failed("not allowed"));
+
     expect(
       (await view().setRoles({ userIds: ["u-2"], role: "admin" })).ok,
     ).toBe(false);
     expect(view().members?.[1]?.role).toBe("member");
     expect(view().error?.message).toBe("not allowed");
+
     unmount();
 
     const idle = members({ organizationId: null });
     const idleView = mount(idle.controller);
+
     expect(
       await idleView.view().setRoles({ userIds: ["u-2"], role: "admin" }),
     ).toMatchObject({ ok: false });
+
     idleView.unmount();
   });
 
@@ -315,6 +352,7 @@ describe("createMembersController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     load.mockResolvedValueOnce([{ userId: "u-1", role: "owner" }]);
+
     expect((await view().remove("u-2")).ok).toBe(true);
     expect(removeMember).toHaveBeenCalledWith({
       organizationId: "org-1",
@@ -329,9 +367,11 @@ describe("createMembersController", () => {
     expect(load).toHaveBeenCalledTimes(2);
 
     removeMember.mockReturnValueOnce(failed("last owner"));
+
     expect((await view().remove("u-1")).ok).toBe(false);
     expect(view().members).toHaveLength(1);
     expect(view().error?.message).toBe("last owner");
+
     unmount();
   });
 
@@ -342,10 +382,12 @@ describe("createMembersController", () => {
 
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(load).not.toHaveBeenCalled();
     expect(view().members).toEqual([{ userId: "u-9", role: "admin" }]);
 
     onChanged.mockRejectedValueOnce(new Error("session refresh failed"));
+
     expect((await view().setRole({ userId: "u-9", role: "member" })).ok).toBe(
       true,
     );
@@ -353,7 +395,9 @@ describe("createMembersController", () => {
 
     load.mockRejectedValueOnce(new DbException(dbError("forbidden", "nope")));
     await view().refresh();
+
     expect(view().error).toMatchObject({ kind: "forbidden" });
+
     unmount();
   });
 });
@@ -411,6 +455,7 @@ describe("createInvitationsController", () => {
     const { load, invite, onChanged, controller } = invitations();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().invitations).toEqual([{ id: "inv-0" }]);
 
     const inviting = view().invite({
@@ -419,7 +464,9 @@ describe("createInvitationsController", () => {
     });
 
     expect(view().inviting).toBe(true);
+
     const result = await inviting;
+
     expect(result.ok).toBe(true);
     expect(invite).toHaveBeenCalledWith({
       email: "ada@example.com",
@@ -432,8 +479,11 @@ describe("createInvitationsController", () => {
       expect.objectContaining({ kind: "invited", organizationId: "org-1" }),
     );
     expect(load).toHaveBeenCalledTimes(2);
+
     view().clear();
+
     expect(view().sent).toBeUndefined();
+
     unmount();
   });
 
@@ -445,6 +495,7 @@ describe("createInvitationsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     invite.mockReturnValueOnce(failed("already invited"));
+
     expect((await view().invite({ email: "a@b.c", role: "member" })).ok).toBe(
       false,
     );
@@ -452,6 +503,7 @@ describe("createInvitationsController", () => {
     expect(view().inviting).toBe(false);
 
     const revoking = view().revoke("inv-0");
+
     expect(view().revoking).toEqual(["inv-0"]);
     expect((await revoking).ok).toBe(true);
     expect(revokeInvitation).toHaveBeenCalledWith("inv-0");
@@ -463,8 +515,10 @@ describe("createInvitationsController", () => {
     });
 
     revokeInvitation.mockReturnValueOnce(failed("gone"));
+
     expect((await view().revoke("inv-0")).ok).toBe(false);
     expect(view().error?.message).toBe("gone");
+
     unmount();
   });
 
@@ -472,11 +526,13 @@ describe("createInvitationsController", () => {
     const idle = invitations({ organizationId: null });
     const idleView = mount(idle.controller);
     await flush();
+
     expect(idle.load).not.toHaveBeenCalled();
     expect(
       (await idleView.view().invite({ email: "a@b.c", role: "member" })).ok,
     ).toBe(false);
     expect((await idleView.view().revoke("inv-0")).ok).toBe(false);
+
     await idleView.view().refresh();
     idleView.unmount();
 
@@ -485,10 +541,14 @@ describe("createInvitationsController", () => {
     await flush();
     load.mockRejectedValueOnce(new Error("load failed"));
     await view().refresh();
+
     expect(view().error?.message).toBe("load failed");
+
     onChanged.mockRejectedValueOnce(new Error("step failed"));
     await view().invite({ email: "a@b.c", role: "member" });
+
     expect(view().error?.message).toBe("step failed");
+
     unmount();
   });
 });

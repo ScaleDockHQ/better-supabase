@@ -55,12 +55,14 @@ describe("withSession onAuthOutage", () => {
     );
 
     const lost = await run(cookieRequest("opaque", "s-1"));
+
     expect(lost.status).toBe(503);
     expect(lost.headers.get("retry-after")).toBe("5");
     expect(handler).not.toHaveBeenCalled();
 
     const token = await signer.sign({ sub: USER, expiresIn: 20 });
     const kept = await run(cookieRequest(token, "s-2"));
+
     expect(kept.status).toBe(200);
     expect(handler).toHaveBeenCalledOnce();
     expect(onAuthOutage).toHaveBeenLastCalledWith(

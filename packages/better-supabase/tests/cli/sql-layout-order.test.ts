@@ -102,10 +102,14 @@ describe("the files the layout reads", () => {
     const read = () => moduleLayoutFor(config, { names: ["audit"] });
 
     expect((await read()).auditedTables).toHaveLength(1);
+
     await writeFile(join(root, schema), "create table broken (;\n");
+
     await expect(read()).rejects.toThrow(/010_audit\.sql/);
+
     await writeFile(join(root, schema), "select 2;\n");
     await writeFile(join(root, migration), "select 3;\n");
+
     expect((await read()).auditedTables).toEqual([]);
   });
 
@@ -117,8 +121,11 @@ describe("the files the layout reads", () => {
 
     await withLayoutSession(async () => {
       await writeFile(join(root, schema), "create table broken (;\n");
+
       await expect(appSchemaTexts(config)).rejects.toThrow(/010_audit\.sql/);
+
       await writeFile(join(root, schema), "select 1;\n");
+
       expect((await appSchemaTexts(config))[0]?.text).toBe("select 1;\n");
     });
   });

@@ -191,6 +191,7 @@ describe("leave branches", () => {
     });
 
     await leave.types({ organizationId: "o", archived: true }).orThrow();
+
     expect(fake.calls[1]?.[1]).toEqual({ tenant: "o", archived: true });
   });
 
@@ -428,6 +429,7 @@ describe("leave branches", () => {
     await leave
       .update({ requestId: "q1", update: { fields: { level: "b" } } })
       .orThrow();
+
     expect(fake.calls[1]?.[1]).toMatchObject({ fields: { level: "b" } });
   });
 

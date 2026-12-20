@@ -56,6 +56,7 @@ describe("bucket.apply", () => {
   it("creates a missing bucket with versioning and its lifecycle", async () => {
     const { api, client } = bucketApi({ data: null, error: notFound });
     const applied = await documents.apply(client);
+
     expect(applied.data).toEqual({ created: true });
     expect(api.createBucket).toHaveBeenCalledWith("documents", {
       public: false,
@@ -98,6 +99,7 @@ describe("bucket.apply", () => {
     });
 
     await plain.apply(client);
+
     expect(api.updateBucket).toHaveBeenCalledWith("plain", {
       public: true,
       fileSizeLimit: null,
@@ -112,6 +114,7 @@ describe("bucket.apply", () => {
     ]) {
       const { api, client } = bucketApi({ data: { id: "plain" }, error: null });
       api.deleteBucketLifecycle.mockResolvedValueOnce({ data: null, error });
+
       expect((await plain.apply(client)).ok).toBe(true);
     }
   });

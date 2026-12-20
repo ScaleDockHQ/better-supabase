@@ -137,6 +137,7 @@ describe.skipIf(!live)("outbox claims across sessions", () => {
 
     try {
       await first.query("begin");
+
       expect(
         (await claim(first, "lease", "a")).map((event) => event.type),
       ).toEqual(["lease.one"]);

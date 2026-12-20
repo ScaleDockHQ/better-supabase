@@ -89,8 +89,10 @@ describe("createPermissionsController errors", () => {
     );
 
     await flush();
+
     expect(view().error).toBeDefined();
     expect(view().permissions).toBeUndefined();
+
     unmount();
   });
 });
@@ -110,6 +112,7 @@ describe("createPermissionsController", () => {
     );
 
     await flush();
+
     expect(view().permissions).toEqual({
       tenant: "org-1",
       keys: ["invoices.write"],
@@ -117,7 +120,9 @@ describe("createPermissionsController", () => {
 
     auth.set(signedIn(OTHER));
     await flush();
+
     expect(client.permissions).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 
@@ -134,8 +139,10 @@ describe("createPermissionsController", () => {
     );
 
     await flush();
+
     expect(view().permissions).toBeUndefined();
     expect(client.permissions).not.toHaveBeenCalled();
+
     unmount();
   });
 });

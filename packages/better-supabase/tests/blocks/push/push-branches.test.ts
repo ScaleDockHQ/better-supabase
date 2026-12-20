@@ -147,6 +147,7 @@ describe("createPush branches", () => {
     );
 
     await devices.checkReceipts().orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "unchecked_push_tickets",
@@ -407,6 +408,7 @@ describe("expoPush default sleep", () => {
     const pending = push.send(["a"], { title: "t" });
 
     await vi.runAllTimersAsync();
+
     expect(await pending).toEqual([{ token: "a", id: "r" }]);
     expect(calls).toBe(2);
   });
@@ -466,7 +468,9 @@ describe("expoPushChannel branches", () => {
     });
 
     expect(channel.name).toBe("mobile");
+
     await channel.send(message);
+
     expect(send.mock.calls[0]?.[1]).toEqual({
       title: "comment.created",
       sound: "default",
@@ -489,6 +493,7 @@ describe("expoPushChannel branches", () => {
       ...message,
       notification: { ...message.notification, summary: "Summary" },
     });
+
     expect(send.mock.calls[0]?.[1]).toMatchObject({ title: "Summary" });
 
     const custom = expoPushChannel({
@@ -498,6 +503,7 @@ describe("expoPushChannel branches", () => {
     });
 
     await custom.send(message);
+
     expect(send.mock.calls[1]?.[1]).toEqual({ title: "Custom" });
   });
 

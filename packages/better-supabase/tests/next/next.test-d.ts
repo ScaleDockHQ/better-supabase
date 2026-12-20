@@ -103,6 +103,7 @@ describe("betterSupabase.claims(schema)", () => {
   it("infers claims in createHooks and takes them in useSession", () => {
     const browser = createClient(betterSupabase);
     const hooks = createHooks<typeof browser>();
+
     expectTypeOf(hooks.useSession).returns.toEqualTypeOf<AuthSession<Claims>>();
     expectTypeOf(useSession<Claims>()).toEqualTypeOf<AuthSession<Claims>>();
   });
@@ -157,6 +158,7 @@ describe("betterSupabase.userMetadata(schema)", () => {
   it("infers the profile in createHooks", () => {
     const browser = createClient(betterSupabase);
     const hooks = createHooks<typeof browser>();
+
     expectTypeOf(hooks.useSession).returns.toEqualTypeOf<
       AuthSession<Claims, Profile>
     >();
@@ -195,7 +197,9 @@ describe("next.action", () => {
     expectTypeOf(fromResult).returns.resolves.toEqualTypeOf<
       ActionResult<number>
     >();
+
     const plain = bsb.action({}, () => "done" as const);
+
     expectTypeOf(plain).returns.resolves.toEqualTypeOf<ActionResult<"done">>();
   });
 });
@@ -289,6 +293,7 @@ describe("authorize and requireTenant", () => {
       },
       () => undefined,
     );
+
     expectTypeOf(bsb.require({ requireTenant: true }))
       .resolves.toHaveProperty("tenant")
       .toEqualTypeOf<string>();
@@ -327,6 +332,7 @@ describe("betterSupabase.buckets() in Next.js", () => {
 
       return null;
     });
+
     expectTypeOf(withBuckets.admin().$buckets.logos).toEqualTypeOf<Logos>();
     expectTypeOf(withBuckets.context()).resolves.toHaveProperty("db");
   });

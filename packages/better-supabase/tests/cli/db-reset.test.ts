@@ -90,6 +90,7 @@ describe("templateKey", () => {
       "insert into t values (2);\n",
     );
     const reseeded = await templateKey(root, { seed: true });
+
     expect(reseeded.key).not.toBe(seeded.key);
     expect((await templateKey(root, { seed: false })).key).toBe(unseeded.key);
 
@@ -97,6 +98,7 @@ describe("templateKey", () => {
       join(root, "supabase", "migrations", "20260102000000_more.sql"),
       "alter table t add column v int;\n",
     );
+
     expect((await templateKey(root, { seed: false })).key).not.toBe(
       unseeded.key,
     );
@@ -150,6 +152,7 @@ describe("template commands on a fake cluster", () => {
     expect(cluster.databases.get("postgres")?.open).toBe(true);
 
     const listed = await listTemplates(stack.ctx());
+
     expect(listed.map((each) => each.key)).toEqual([key.key, "old2"]);
     expect(listed[0]?.bytes).toBe(1_048_576);
 

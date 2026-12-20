@@ -123,6 +123,7 @@ describe.skipIf(!live)("app tables", () => {
       .filter((value): value is string => typeof value === "string");
 
     expect(lines.filter((line) => line.startsWith("not ok"))).toEqual([]);
+
     const planned = Number(/plan\((\d+)\)/u.exec(body)?.[1]);
 
     expect(planned).toBeGreaterThan(0);
@@ -153,6 +154,7 @@ describe.skipIf(!live)("app tables", () => {
     ).toMatch(/row-level security/u);
 
     await s.asRole(bob);
+
     expect(
       await s.value<number>("(select count(*)::int from public.it_projects)"),
     ).toBe(0);
@@ -161,6 +163,7 @@ describe.skipIf(!live)("app tables", () => {
     ).toBe(0);
 
     await s.asRole(ann);
+
     expect(
       await s.value<number>("(select count(*)::int from public.it_tasks)"),
     ).toBe(1);
@@ -208,6 +211,7 @@ describe.skipIf(!live)("app tables", () => {
     ).toMatch(/enable updating the view/u);
 
     await s.asRole(bob);
+
     expect(
       await s.value<number>(
         "(select count(*)::int from public.it_projects_view)",
@@ -232,6 +236,7 @@ describe.skipIf(!live)("app tables", () => {
     );
 
     await s.asRole(ann);
+
     expect(
       await s.hint(
         "insert into public.it_tasks (organization_id, project_id, title) values ($1, $2, 'Peek')",
@@ -269,6 +274,7 @@ describe.skipIf(!live)("app tables", () => {
       "insert into public.it_projects (organization_id, name, email, stage, labels, rating, code) values ($1, 'A', 'a@example.com', 'live', array['red'], 5, 'A1')",
       [annOrg],
     );
+
     expect(await insert("code", "'A1'")).toContain(
       "it_projects_organization_id_code_key",
     );
@@ -277,6 +283,7 @@ describe.skipIf(!live)("app tables", () => {
       "insert into public.it_tickets (organization_id) values ($1), ($1)",
       [annOrg],
     );
+
     expect(
       await s.value<string>(
         "(select string_agg(number::text, ',' order by number) from public.it_tickets)",
@@ -299,6 +306,7 @@ describe.skipIf(!live)("app tables", () => {
     await s.client.query("insert into public.it_regions (code) values ('eu')");
 
     await s.asRole(bob);
+
     expect(
       await s.value<number>("(select count(*)::int from public.it_notes)"),
     ).toBe(0);

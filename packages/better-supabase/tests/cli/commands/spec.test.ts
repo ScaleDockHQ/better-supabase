@@ -52,10 +52,13 @@ const getJson = async (path: string): Promise<Record<string, unknown>> =>
 describe("spec emit", () => {
   it("writes the default OpenAPI output, then reuses the cache", async () => {
     const first = await spec("emit");
+
     expect(first.code).toBe(0);
     expect(first.stdout).toContain("Created openapi.json (openapi 3.2)");
     expect(await getJson("openapi.json")).toMatchObject({ openapi: "3.2.1" });
+
     const second = await spec("emit");
+
     expect(second.stdout).toContain(
       "Unchanged openapi.json (openapi 3.2, cached)",
     );
@@ -80,9 +83,13 @@ describe("spec emit", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Created openapi-3.0.yaml");
+
     const text = await readFile(join(dir, "openapi-3.0.yaml"), "utf-8");
+
     expect(text).toMatch(/^openapi: 3\.0\.\d/m);
+
     const html = await readFile(join(dir, uiPath("openapi-3.0.yaml")), "utf-8");
+
     expect(html).toContain("redoc");
     expect(html).toContain("./openapi-3.0.yaml");
   });
@@ -99,7 +106,9 @@ describe("spec emit", () => {
 
     expect(result.code).toBe(0);
     expect(existsSync(join(dir, "docs/api.json"))).toBe(true);
+
     const manifest = await getJson("report.json");
+
     expect(manifest["outputs"]).toEqual([
       expect.objectContaining({
         path: "docs/api.json",
@@ -135,6 +144,7 @@ describe("spec emit", () => {
 
   it("returns the manifest under --json", async () => {
     const result = await spec("emit", "--json");
+
     expect(JSON.parse(result.stdout)).toMatchObject({
       status: "success",
       data: {
@@ -202,6 +212,7 @@ describe("spec emit --watch", () => {
     );
     await waitFor(/Created next\.json/);
     controller.abort();
+
     expect((await watching).code).toBe(0);
   });
 });
@@ -209,6 +220,7 @@ describe("spec emit --watch", () => {
 describe("spec diagnostics", () => {
   it("fails by level and groups findings by severity", () => {
     const warning = { code: "w", severity: "warning", message: "m" } as const;
+
     expect(fails(warning, "error")).toBe(false);
     expect(fails(warning, "warning")).toBe(true);
     expect(fails({ ...warning, severity: "error" }, "never")).toBe(false);
@@ -241,12 +253,17 @@ describe("spec diagnostics", () => {
 describe("spec emit --check", () => {
   it("passes when the file matches and fails when it drifts", async () => {
     await spec("emit");
+
     expect((await spec("emit", "--check")).code).toBe(0);
+
     const json = await readFile(join(dir, "openapi.json"), "utf-8");
     await writeFile(join(dir, "openapi.json"), json.replaceAll("\n", "\r\n"));
+
     expect((await spec("emit", "--check")).code).toBe(0);
+
     await writeFile(join(dir, "openapi.json"), "{}\n");
     const stale = await spec("emit", "--check");
+
     expect(stale.code).toBe(1);
     expect(stale.stdout).toContain("output-stale");
     expect(stale.stdout).toContain("--- openapi.json\ton disk");
@@ -256,6 +273,7 @@ describe("spec emit --check", () => {
 
   it("reports a missing file", async () => {
     const missing = await spec("emit", "--check");
+
     expect(missing.code).toBe(1);
     expect(missing.stdout).toContain("output-missing");
   });
@@ -295,10 +313,14 @@ describe("spec arguments", () => {
     expect((await spec("emit", "--ui", "nope")).code).toBe(2);
     expect((await spec("emit", "--check", "--watch")).code).toBe(2);
     expect((await spec("emit", "--watch", "--interval", "0")).code).toBe(2);
+
     const version = await spec("emit", "openapi", "--spec-version", "9.9");
+
     expect(version.code).toBe(1);
     expect(version.stderr).toContain("no version");
+
     const format = await spec("emit", "graphql");
+
     expect(format.code).toBe(1);
     expect(format.stderr).toContain("Unknown document format");
   });
@@ -363,6 +385,7 @@ describe("spec arguments", () => {
 
     const asyncapi = outputs.find((output) => output.format === "asyncapi");
     const openapi = outputs.find((output) => output.format === "openapi");
+
     expect(
       asyncapi?.diagnostics.filter(
         (diagnostic) => diagnostic.code === "asyncapi-topic-undocumented",
@@ -381,6 +404,7 @@ describe("spec arguments", () => {
     ).toBe(false);
 
     const strict = await spec("emit", "--check", "--fail-on", "warning");
+
     expect(strict.code).toBe(1);
     expect(strict.stdout).toContain("asyncapi-topic-undocumented");
   });
@@ -440,6 +464,7 @@ comment on table public.tasks is '@bsb subject type=task title=title; events on=
     );
 
     const emit = await run(["spec", "emit", "asyncapi", "--cwd", dir]);
+
     expect(emit.stderr).toBe("");
     expect(emit.code).toBe(0);
 
@@ -465,10 +490,12 @@ comment on table public.tasks is '@bsb subject type=task title=title; events on=
     });
 
     const valid = await run(["spec", "validate", "asyncapi", "--cwd", dir]);
+
     expect(valid.code).toBe(0);
 
     // OpenAPI has no operations to describe without an entry.
     const openapi = await run(["spec", "emit", "openapi", "--cwd", dir]);
+
     expect(openapi.code).toBe(1);
     expect(openapi.stderr).toContain("Could not load");
   });

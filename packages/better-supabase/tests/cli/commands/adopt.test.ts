@@ -244,10 +244,12 @@ describe("adopt", () => {
     const config = resolveConfig({}, dir);
     await usageError(() => runAdopt(config, {}, { tables }));
     const loose = await runAdopt(config, { block: "teams" }, { tables });
+
     expect(loose.code).toBe(0);
     expect(loose.output).toContain(
       "No config file: add this to blocks yourself.",
     );
+
     const file = join(dir, "better-supabase.config.ts");
     await writeFile(file, "export default config;\n");
 
@@ -423,6 +425,7 @@ describe("apply --adopt", () => {
   it("refuses --adopt with --only conventions or without tables", async () => {
     const config = resolveConfig({}, dir);
     await writeFile(configPath(), json({}));
+
     expect(
       await usageError(() =>
         runApply(
@@ -432,6 +435,7 @@ describe("apply --adopt", () => {
         ),
       ),
     ).toBe("--adopt maps blocks, and --only conventions takes none.");
+
     await usageError(() =>
       runApply(
         config,

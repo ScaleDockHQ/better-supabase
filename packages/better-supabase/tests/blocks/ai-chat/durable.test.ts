@@ -133,6 +133,7 @@ describe("ai-chat runs", () => {
   it("reads a run with its durable engine id", async () => {
     const { runs, user } = fake();
     const run = await runs.get("r1").orThrow();
+
     expect(run).toMatchObject({
       id: "r1",
       engine: "workflow",
@@ -158,7 +159,9 @@ describe("ai-chat runs", () => {
     expect(list.map((run) => run.status)).toEqual(["running", "running"]);
     expect(list[1]?.costMicroUsd).toBeUndefined();
     expect(lastArgs(user)).toEqual({ chat: "c1", active: true, size: 5 });
+
     await runs.list().orThrow();
+
     expect(lastArgs(user)).toEqual({
       chat: undefined,
       active: undefined,
@@ -203,6 +206,7 @@ describe("ai-chat runs", () => {
 
   it("attaches the external run id on the service transport", async () => {
     const { runs, server } = fake();
+
     expect(
       await runs.attach({ runId: "r1", externalRunId: "wrun_1" }).orThrow(),
     ).toBe(true);
@@ -238,7 +242,9 @@ describe("ai-chat runs", () => {
         detail: { sources: 4 },
       },
     });
+
     await runs.steps.record({ runId: "r1", step: { key: "plan" } }).orThrow();
+
     expect(lastArgs(server)).toEqual({ run: "r1", step: { key: "plan" } });
     expect(await runs.steps.list("r1").orThrow()).toHaveLength(1);
     expect(lastArgs(user)).toEqual({ run: "r1" });
@@ -264,6 +270,7 @@ describe("ai-chat runs", () => {
   it("reads the approval inbox with chat titles", async () => {
     const { runs, user } = fake();
     const [approval] = await runs.pendingApprovals(10).orThrow();
+
     expect(approval).toMatchObject({
       approvalId: "approval-t1",
       decision: "pending",
@@ -276,6 +283,7 @@ describe("ai-chat runs", () => {
     });
 
     const [row] = await untitled.runs.pendingApprovals().orThrow();
+
     expect(row?.chatTitle).toBe("");
   });
 });
@@ -296,7 +304,9 @@ describe("createHarnessSessions", () => {
       status: "active",
     });
     expect(lastArgs(server)).toEqual({ chat: "c1", harness: "claude-code" });
+
     const none = fake({ get_ai_harness_session: null });
+
     expect(
       await none.sessions.load({ chatId: "c1", harnessId: "x" }).orThrow(),
     ).toBeUndefined();
@@ -316,6 +326,7 @@ describe("createHarnessSessions", () => {
         holder: "turn-1",
       })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({
       chat: "c1",
       harness: "claude-code",
@@ -326,6 +337,7 @@ describe("createHarnessSessions", () => {
       },
       holder: "turn-1",
     });
+
     await sessions
       .upsert({
         chatId: "c1",
@@ -333,6 +345,7 @@ describe("createHarnessSessions", () => {
         patch: { continueState: undefined },
       })
       .orThrow();
+
     expect(lastArgs(server)).toMatchObject({
       fields: { continue_state: null },
       holder: undefined,
@@ -341,6 +354,7 @@ describe("createHarnessSessions", () => {
 
   it("locks and unlocks by holder", async () => {
     const { sessions, server } = fake();
+
     expect(
       await sessions
         .lock({

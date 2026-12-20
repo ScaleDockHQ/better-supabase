@@ -5,6 +5,7 @@ import { resolveJsonSchema } from "../../src/config/json.ts";
 describe("resolveJsonSchema", () => {
   it("returns a JSON Schema object as it is", () => {
     const schema = { type: "string" };
+
     expect(resolveJsonSchema(schema)).toBe(schema);
   });
 

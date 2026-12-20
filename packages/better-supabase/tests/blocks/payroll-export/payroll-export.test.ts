@@ -127,6 +127,7 @@ describe("createPayrollExport", () => {
     expect(result.run.status).toBe("exported");
 
     const [fn, args] = t.calls[1] ?? [];
+
     expect(fn).toBe("mark_payroll_run_exported");
     expect(args).toMatchObject({ run_id: "r1", format: "csv" });
     expect(args?.["checksum"]).toMatch(/^[0-9a-f]{64}$/);

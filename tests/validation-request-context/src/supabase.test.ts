@@ -62,6 +62,7 @@ describe("env", () => {
 
   it("allows http on loopback only and strips trailing slashes", async () => {
     const key = { SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x" };
+
     expect(
       (
         await validate(supabaseClientEnv, {

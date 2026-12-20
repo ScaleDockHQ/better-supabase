@@ -99,7 +99,9 @@ describe.skipIf(!live)(
           .orThrow();
 
         expect(stored?.recipients).toEqual([USERS.owner]);
+
         const id = stored?.id;
+
         expect(
           await s.rows(
             "select type, organization_id from large_app.notification_events where id = $1",
@@ -133,6 +135,7 @@ describe.skipIf(!live)(
         ).toMatchObject({ count: 1, items: [{ eventId: id }] });
 
         await s.as("service");
+
         expect(await notifications.deliver()).toEqual({
           sent: 1,
           skipped: 0,
@@ -210,6 +213,7 @@ describe.skipIf(!live)(
             fromStart: true,
           })
           .orThrow();
+
         expect(
           await outbox.relay({ consumer: "webhooks", sink: webhooks.sink() }),
         ).toEqual({ delivered: 1 });
@@ -228,6 +232,7 @@ describe.skipIf(!live)(
           succeeded: 1,
           retrying: 0,
         });
+
         const request = sent[0]!;
         const timestamp = request.headers["x-large-app-timestamp"]!;
 

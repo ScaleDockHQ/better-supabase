@@ -118,7 +118,9 @@ describe("better-supabase/nestjs", () => {
     expect(
       await (await fetch(url, { headers: await bearer("admin") })).text(),
     ).toBe("user:ctx");
+
     const refused = await fetch(url, { headers: await bearer("member") });
+
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ code: "MISSING_ROLE" });
   });
@@ -138,6 +140,7 @@ describe("better-supabase/nestjs", () => {
     });
 
     const response = await fetch(`${url}/notes`, { redirect: "manual" });
+
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toMatch(
       /\/sign-in\?next=%2Fnotes$/,
@@ -162,11 +165,14 @@ describe("better-supabase/nestjs", () => {
     });
 
     const conflict = await fetch(`${url}/conflict`);
+
     expect(conflict.status).toBe(409);
     expect(conflict.headers.get("content-type")).toBe(
       "application/problem+json",
     );
+
     const teapot = await fetch(`${url}/http`);
+
     expect(teapot.status).toBe(418);
     expect(await teapot.json()).toEqual({ statusCode: 418, message: "Nope" });
     expect((await fetch(url)).status).toBe(500);

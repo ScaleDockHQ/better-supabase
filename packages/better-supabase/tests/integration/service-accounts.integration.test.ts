@@ -218,6 +218,7 @@ describe.skipIf(!live)("service principals", () => {
       await builder.versions.publish({ version: draft.id }).orThrow();
 
       const none = await builder.versions.runAs({ version: draft.id });
+
       expect(!none.ok && none.error.message).toContain(
         "no default service principal",
       );
@@ -232,6 +233,7 @@ describe.skipIf(!live)("service principals", () => {
         .orThrow();
 
       const limited = await builder.versions.runAs({ version: draft.id });
+
       expect(!limited.ok && limited.error).toMatchObject({
         kind: "forbidden",
         hint: "WORKFLOW_PUBLISHER_REVOKED",
@@ -241,6 +243,7 @@ describe.skipIf(!live)("service principals", () => {
       );
 
       await principals.setRole({ id: principal.id, role: "reader" }).orThrow();
+
       expect(
         await builder.versions.runAs({ version: draft.id }).orThrow(),
       ).toEqual({
@@ -265,7 +268,9 @@ describe.skipIf(!live)("service principals", () => {
       expect(await principals.disable({ id: principal.id }).orThrow()).toBe(
         true,
       );
+
       const disabled = await builder.versions.runAs({ version: draft.id });
+
       expect(!disabled.ok && disabled.error.message).toContain(
         "no default service principal",
       );

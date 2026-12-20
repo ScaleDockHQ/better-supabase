@@ -144,6 +144,7 @@ describe("createReactRouter", () => {
 
     expect(users).toEqual([USER, USER]);
     expect(resolutions.count()).toBe(1);
+
     resolutions.stop();
   });
 
@@ -169,6 +170,7 @@ describe("createReactRouter", () => {
       );
 
     await load(true);
+
     expect(refresh).toHaveBeenCalledOnce();
   });
 });

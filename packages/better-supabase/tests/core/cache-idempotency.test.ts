@@ -26,6 +26,7 @@ describe("cacheIdempotency", () => {
     const claims = cacheIdempotency({ store: memoryDurableCacheStore() });
 
     const first = await begun(claims, "k1", "f1");
+
     expect(first.state).toBe("started");
     expect(typeof first.holder).toBe("string");
 
@@ -174,6 +175,7 @@ describe("cacheIdempotency", () => {
 
     const first = await begun(claims, "k1", "f1");
     await claims.release({ key: "k1", holder: first.holder!, scope });
+
     expect((await begun(claims, "k1", "f1")).state).toBe("started");
   });
 

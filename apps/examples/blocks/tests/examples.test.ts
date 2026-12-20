@@ -104,6 +104,7 @@ describe("rpc examples", () => {
     const t = cannedTransport({ render_document: () => null });
 
     await invoiceHtml(t, "inv-1");
+
     expect(t.calls[0]?.[0]).toBe("render_document");
   });
 
@@ -111,6 +112,7 @@ describe("rpc examples", () => {
     const t = cannedTransport({});
 
     await suggestWhere(t, { binId: "b", variantId: "v", locationId: "l" });
+
     expect(t.calls.map(([fn]) => fn)).toEqual([
       "upsert_bin_slot",
       "upsert_putaway_rule",
@@ -123,6 +125,7 @@ describe("rpc examples", () => {
     const t = cannedTransport({});
 
     await rubricCycle(t, "r1");
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 });

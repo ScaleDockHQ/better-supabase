@@ -153,6 +153,7 @@ describe.skipIf(!live)("employees", () => {
       ]);
 
       const chart = await employees.orgChart({ organizationId: org }).orThrow();
+
       expect(chart.map((entry) => [entry.name, entry.depth])).toEqual([
         ["Grace", 0],
         ["Mia", 1],
@@ -162,6 +163,7 @@ describe.skipIf(!live)("employees", () => {
 
       // The lead is a viewer: no employees.read, but they see their own reports.
       await s.as(lead);
+
       expect(
         (await employees.reportsOf({ managerId: mia.id }).orThrow()).map(
           (r) => r.name,
@@ -182,6 +184,7 @@ describe.skipIf(!live)("employees", () => {
       );
 
       await s.as(owner);
+
       expect(
         (
           await employees
@@ -231,6 +234,7 @@ describe.skipIf(!live)("employees", () => {
         .orThrow();
 
       expect(first).toMatchObject({ salary: money(5_400_000n, "EUR") });
+
       await employees
         .addContract({
           employeeId: mia.id,
@@ -241,6 +245,7 @@ describe.skipIf(!live)("employees", () => {
           },
         })
         .orThrow();
+
       expect(
         hint(
           await employees.addContract({
@@ -249,7 +254,9 @@ describe.skipIf(!live)("employees", () => {
           }),
         ),
       ).toBe("EMPLOYEE_CONTRACT_OVERLAP");
+
       const contracts = await employees.contracts(mia.id).orThrow();
+
       expect(contracts.map((c) => c.endsOn?.toString() ?? null)).toEqual([
         null,
         "2025-06-30",
@@ -260,15 +267,20 @@ describe.skipIf(!live)("employees", () => {
 
       // The employee reads their own details; a colleague sees neither.
       await s.as(lead);
+
       expect((await employees.privateDetails(mia.id).orThrow())?.iban).toBe(
         "NL91ABNA0417164300",
       );
       expect(await employees.contracts(mia.id).orThrow()).toHaveLength(2);
+
       await s.as(colleague);
+
       expect(hint(await employees.privateDetails(mia.id))).toBe(
         "EMPLOYEE_NOT_FOUND",
       );
+
       await s.asRole(colleague);
+
       expect(
         await s.rows(
           "select employee_id from better_supabase.employee_private_details",
@@ -280,7 +292,9 @@ describe.skipIf(!live)("employees", () => {
       expect(
         await s.rows("select id from better_supabase.employees"),
       ).toHaveLength(3);
+
       await s.asRole(lead);
+
       expect(
         await s.rows(
           "select employee_id from better_supabase.employee_private_details",
@@ -394,6 +408,7 @@ describe.skipIf(!live)("employees", () => {
 
       expect(sam.userId).toBeUndefined();
       expect(sam.fields).toEqual({ show_birthday: false, tier: "gold" });
+
       await employees
         .savePrivateDetails({
           employeeId: sam.id,
@@ -414,6 +429,7 @@ describe.skipIf(!live)("employees", () => {
       await employees
         .updateContract({ contractId: contract.id, patch: { salary: null } })
         .orThrow();
+
       expect(
         await s.value<string>(
           "(select currency from better_supabase.employee_contracts where id = $1)",
@@ -422,6 +438,7 @@ describe.skipIf(!live)("employees", () => {
       ).toBeNull();
 
       await s.as(colleague);
+
       expect(hint(await employees.privateDetails(sam.id))).toBe(
         "EMPLOYEE_NOT_FOUND",
       );
@@ -542,6 +559,7 @@ describe.skipIf(!live)("employees", () => {
           input: { startsOn: date("2024-01-01") },
         })
         .orThrow();
+
       expect(
         hint(
           await employees.addContract({
@@ -552,6 +570,7 @@ describe.skipIf(!live)("employees", () => {
       ).toBe("EMPLOYEE_CONTRACT_OVERLAP");
 
       await employees.offboard({ employeeId: lead.id }).orThrow();
+
       expect(
         (await employees.reportsOf({ managerId: lead.id }).orThrow()).map(
           (r) => r.name,
@@ -559,6 +578,7 @@ describe.skipIf(!live)("employees", () => {
       ).toEqual(["Sam"]);
 
       const deleted = await employees.purge(lead.id).orThrow();
+
       expect(deleted.id).toBe(lead.id);
       expect(
         await s.value<string | null>(
@@ -635,6 +655,7 @@ describe.skipIf(!live)("employees", () => {
           await employees.fromApplication({ applicationId: application.id }),
         ),
       ).toBe("EMPLOYEE_APPLICATION_NOT_HIRED");
+
       await hiring.hire(application.id).orThrow();
 
       const hired = await employees

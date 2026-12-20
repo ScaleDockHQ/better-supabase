@@ -149,7 +149,9 @@ describe("liveQuery join states", () => {
     });
 
     await live.ready;
+
     expect(statuses).toEqual(["joining", "subscribed"]);
+
     await live.unsubscribe();
   });
 
@@ -182,6 +184,7 @@ describe("liveQuery join states", () => {
       "Realtime timed_out on bsb:t:public.customers:o1",
     );
     expect(errors).toEqual([cause]);
+
     await notes.unsubscribe();
     await customers.unsubscribe();
   });
@@ -201,8 +204,10 @@ describe("liveQuery join states", () => {
     status("bsb:t:public.notes", "CHANNEL_ERROR");
     status("bsb:t:public.notes", "SUBSCRIBED");
     await wait(5);
+
     expect(statuses).toEqual(["joining", "subscribed", "error", "subscribed"]);
     expect(onChange).toHaveBeenCalledWith(["notes"]);
+
     await live.unsubscribe();
   });
 
@@ -225,11 +230,17 @@ describe("liveQuery join states", () => {
       });
 
       await expect(live.ready).rejects.toThrow(/timed_out/);
+
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(raw.channel).toHaveBeenCalledTimes(2);
+
       await vi.advanceTimersByTimeAsync(1999);
+
       expect(raw.channel).toHaveBeenCalledTimes(2);
+
       await vi.advanceTimersByTimeAsync(1);
+
       expect(raw.channel).toHaveBeenCalledTimes(3);
       expect(statuses).toEqual([
         "joining",
@@ -240,6 +251,7 @@ describe("liveQuery join states", () => {
         "subscribed",
       ]);
       expect(onChange).toHaveBeenCalledWith(["notes"]);
+
       await leaveFaked(live);
     } finally {
       vi.useRealTimers();
@@ -258,8 +270,11 @@ describe("liveQuery join states", () => {
       });
 
       await expect(once.ready).rejects.toThrow(/timed_out/);
+
       await vi.advanceTimersByTimeAsync(5000);
+
       expect(raw.channel).toHaveBeenCalledOnce();
+
       await leaveFaked(once);
 
       const left = liveQuery(betterSupabase, client, ["notes"], {
@@ -267,8 +282,10 @@ describe("liveQuery join states", () => {
       });
 
       await expect(left.ready).rejects.toThrow(/timed_out/);
+
       await leaveFaked(left);
       await vi.advanceTimersByTimeAsync(5000);
+
       expect(raw.channel).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -298,9 +315,12 @@ describe("liveQuery join states", () => {
     });
 
     await retried.ready;
+
     expect(raw.channel).toHaveBeenCalledTimes(2);
+
     await failed.unsubscribe();
     await retried.unsubscribe();
+
     expect(raw.removeChannel).toHaveBeenCalledTimes(2);
   });
 
@@ -327,6 +347,7 @@ describe("liveQuery join states", () => {
     });
 
     await expect(wrapped.ready).rejects.toThrow("nope");
+
     await live.unsubscribe();
     await wrapped.unsubscribe();
   });
@@ -348,6 +369,7 @@ describe("liveQuery join states", () => {
     await expect(live.ready).rejects.toThrow("no token");
     expect(errors[0]).toBeInstanceOf(Error);
     expect(errors[0]?.message).toBe("no token");
+
     await live.unsubscribe();
   });
 
@@ -361,6 +383,7 @@ describe("liveQuery join states", () => {
     });
 
     await live.ready;
+
     expect(live.tables).toEqual([]);
     expect(live.unwatched).toEqual(["organizations"]);
     expect(raw.channel).not.toHaveBeenCalled();
@@ -384,6 +407,7 @@ describe("liveQuery join states", () => {
     await live.unsubscribe();
     await live.unsubscribe();
     await wait(15);
+
     expect(onChange).not.toHaveBeenCalled();
     expect(raw.removeChannel).toHaveBeenCalledOnce();
     expect(statuses.filter((status) => status === "closed")).toHaveLength(1);
@@ -401,6 +425,7 @@ describe("liveQuery join states", () => {
     }
 
     await wait(1);
+
     expect(raw.removeChannel).toHaveBeenCalledOnce();
   });
 });
@@ -427,17 +452,20 @@ describe("liveQuery", () => {
 
     expect(live.tables).toEqual(["customers", "notes"]);
     expect(live.unwatched).toEqual(["organizations"]);
+
     await live.ready;
 
     emit("bsb:t:public.customers:o1");
     emit("bsb:t:public.notes");
     emit("bsb:t:public.notes");
     await wait(20);
+
     expect(onChange).toHaveBeenCalledExactlyOnceWith(["customers", "notes"]);
 
     await live.unsubscribe();
     emit("bsb:t:public.notes");
     await wait(20);
+
     expect(onChange).toHaveBeenCalledOnce();
     expect(statuses).toEqual(["joining", "subscribed", "closed"]);
   });
@@ -460,16 +488,21 @@ describe("liveQuery", () => {
     });
 
     expect(raw.channel).toHaveBeenCalledOnce();
+
     await Promise.all([a.ready, b.ready]);
 
     emit("bsb:t:public.notes");
     await wait(10);
+
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
 
     await a.unsubscribe();
+
     expect(raw.removeChannel).not.toHaveBeenCalled();
+
     await b.unsubscribe();
+
     expect(raw.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -492,13 +525,18 @@ describe("liveQuery", () => {
     });
 
     await leaving;
+
     expect(raw.removeChannel).not.toHaveBeenCalled();
     expect(raw.channel).toHaveBeenCalledOnce();
+
     await second.ready;
     emit("bsb:t:public.notes");
     await wait(10);
+
     expect(onChange).toHaveBeenCalledOnce();
+
     await second.unsubscribe();
+
     expect(raw.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -513,12 +551,15 @@ describe("liveQuery", () => {
 
     await live.ready;
     await wait(5);
+
     expect(onChange).not.toHaveBeenCalled();
 
     status("bsb:t:public.notes", "CHANNEL_ERROR");
     status("bsb:t:public.notes", "SUBSCRIBED");
     await wait(10);
+
     expect(onChange).toHaveBeenCalledExactlyOnceWith(["notes"]);
+
     await live.unsubscribe();
   });
 });
@@ -547,17 +588,21 @@ describe("liveCount", () => {
 
     await live.ready;
     await wait(5);
+
     expect(counts).toEqual([1]);
 
     emit("bsb:t:public.notes");
     emit("bsb:t:public.notes");
     await wait(10);
+
     expect(counts).toEqual([1, 2]);
     expect(run).toHaveBeenCalledTimes(2);
 
     emit("bsb:t:public.notes");
     await wait(10);
+
     expect(errors).toEqual(["network"]);
+
     await live.unsubscribe();
   });
 
@@ -589,6 +634,7 @@ describe("liveCount", () => {
     });
 
     await live.ready;
+
     expect(run).not.toHaveBeenCalled();
 
     emit("bsb:t:public.notes");
@@ -597,7 +643,9 @@ describe("liveCount", () => {
     await wait(5);
     release(3);
     await wait(5);
+
     expect(counts).toEqual([7]);
+
     await live.unsubscribe();
   });
 
@@ -632,6 +680,7 @@ describe("liveCount", () => {
       );
 
       await live.ready;
+
       expect(raw.channel).toHaveBeenCalledWith("bsb:t:public.customers:o1", {
         config: { private: true },
       });
@@ -641,6 +690,7 @@ describe("liveCount", () => {
     await wait(5);
     emit("bsb:t:public.customers:o1");
     await wait(5);
+
     expect(run).toHaveBeenCalledOnce();
     expect(counts).toEqual([]);
     expect(statuses).toEqual(["joining", "subscribed", "closed"]);
@@ -657,8 +707,10 @@ describe("liveCount", () => {
 
     await live.ready;
     await wait(1);
+
     expect(run).toHaveBeenCalledOnce();
     expect(onCount).not.toHaveBeenCalled();
+
     await live.unsubscribe();
   });
 });
@@ -676,21 +728,27 @@ describe("realtimeChanges", () => {
 
     const onChange = vi.fn();
     const stop = changes.subscribe(onChange);
+
     expect(raw.channel.mock.calls.map(([topic]) => topic)).toEqual([
       "bsb:t:public.customers:o1",
       "bsb:t:public.notes",
     ]);
+
     await wait(1);
     onChange.mockClear();
     emit("bsb:t:public.customers:o1");
     await wait(5);
+
     expect(onChange).toHaveBeenCalledWith(["customers"]);
+
     stop();
     await wait(5);
+
     expect(raw.removeChannel).toHaveBeenCalledTimes(2);
 
     tenant = "o2";
     const again = changes.subscribe(vi.fn());
+
     expect(raw.channel).toHaveBeenLastCalledWith(
       "bsb:t:public.notes",
       expect.anything(),
@@ -698,6 +756,7 @@ describe("realtimeChanges", () => {
     expect(raw.channel.mock.calls.map(([topic]) => topic)).toContain(
       "bsb:t:public.customers:o2",
     );
+
     again();
   });
 
@@ -710,6 +769,7 @@ describe("realtimeChanges", () => {
     }).subscribe(vi.fn());
 
     expect(raw.channel).toHaveBeenCalledOnce();
+
     stop();
   });
 });
@@ -796,23 +856,31 @@ describe("liveQuery replay", () => {
     await live.ready;
     send(topic, { id: "m1" });
     await wait(2);
+
     expect(onChange).toHaveBeenCalledOnce();
 
     status(topic, "CHANNEL_ERROR");
+
     expect(payload(topic)).toMatchObject({
       config: { broadcast: { replay: { limit: 25 } } },
     });
+
     status(topic, "SUBSCRIBED");
     await wait(2);
+
     expect(onChange).toHaveBeenCalledOnce();
 
     // A copy of a change already handled is dropped; a missed one refetches.
     send(topic, { id: "m1", replayed: true });
     await wait(2);
+
     expect(onChange).toHaveBeenCalledOnce();
+
     send(topic, { id: "m2", replayed: true });
     await wait(2);
+
     expect(onChange).toHaveBeenCalledTimes(2);
+
     await live.unsubscribe();
   });
 
@@ -831,7 +899,9 @@ describe("liveQuery replay", () => {
     status(topic, "CHANNEL_ERROR");
     status(topic, "SUBSCRIBED");
     await wait(2);
+
     expect(onChange).toHaveBeenCalledExactlyOnceWith(["notes"]);
+
     await live.unsubscribe();
   });
 
@@ -850,11 +920,15 @@ describe("liveQuery replay", () => {
 
       return true;
     });
+
     expect(raw.channel).toHaveBeenCalledWith(topic, {
       config: { private: true, broadcast: { replication_ready: true } },
     });
+
     await wait(5);
+
     expect(resolved).toBe(false);
+
     system(topic, "ok");
     await live.ready;
     await live.unsubscribe();
@@ -901,6 +975,7 @@ describe("liveQuery linger", () => {
       await vi.advanceTimersByTimeAsync(0);
       await first.unsubscribe();
       await vi.advanceTimersByTimeAsync(500);
+
       expect(raw.removeChannel).not.toHaveBeenCalled();
 
       const second = liveQuery(betterSupabase, client, ["notes"], {
@@ -909,10 +984,13 @@ describe("liveQuery linger", () => {
       });
 
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(raw.channel).toHaveBeenCalledOnce();
       expect(raw.removeChannel).not.toHaveBeenCalled();
+
       await second.unsubscribe();
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(raw.removeChannel).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
@@ -939,6 +1017,7 @@ describe("liveQuery linger", () => {
 
     expect(raw.removeChannel).toHaveBeenCalledOnce();
     expect(raw.channel).toHaveBeenCalledTimes(2);
+
     await second.ready;
     await second.unsubscribe();
   });

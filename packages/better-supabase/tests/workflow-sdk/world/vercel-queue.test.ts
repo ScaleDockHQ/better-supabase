@@ -72,6 +72,7 @@ describe("vercelIdempotencyKey", () => {
     expect(await vercelIdempotencyKey("short")).toBe("short");
 
     const long = await vercelIdempotencyKey("k".repeat(300));
+
     expect(long).toMatch(/^[0-9a-f]{64}$/);
     expect(await vercelIdempotencyKey("k".repeat(300))).toBe(long);
   });
@@ -96,9 +97,11 @@ describe("loadVercelQueue", () => {
 
   it("says how to install the peer when it is missing or too old", async () => {
     importPeer.mockResolvedValue(undefined);
+
     await expect(getVercelQueue()).rejects.toThrow("@vercel/queue");
 
     importPeer.mockResolvedValue({ QueueClient: function QueueClient() {} });
+
     await expect(getVercelQueue()).rejects.toThrow("@vercel/queue");
   });
 });

@@ -20,14 +20,18 @@ describe("h3 guard and problemOnError", () => {
 
   it("lets users through and refuses anonymous callers", async () => {
     const allowed = await serve(await requestAs({ role: "admin" }));
+
     expect(await allowed.text()).toBe("secret");
+
     const refused = await serve(await requestAs());
+
     expect(refused.status).toBe(401);
   });
 
   it("maps thrown DbExceptions and leaves other errors to H3", async () => {
     const onError = problemOnError();
     const event = { req: await requestAs(), context: {} };
+
     expect(
       onError(new DbException(dbError("conflict", "Taken")), event)?.status,
     ).toBe(409);

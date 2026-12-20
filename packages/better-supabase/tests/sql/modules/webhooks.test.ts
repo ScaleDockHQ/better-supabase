@@ -39,6 +39,7 @@ const LARGE_APP: AnyBlocksConfig = {
 describe("webhooks module", () => {
   it("owns its tables, keeps secrets in Vault and the secrets table closed to clients", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."webhook_endpoints" (',
     );
@@ -128,7 +129,9 @@ describe("webhooks module", () => {
     expect(body({ webhooks: { options: { allowHttp: true } } })).not.toContain(
       `"url" ~* '^https://'`,
     );
+
     const plain = renderBlocks(["webhooks"]).at(-1)!.contents;
+
     expect(plain).not.toContain("better_supabase.can(");
     expect(plain).not.toContain("tenant_ids_with(");
 
@@ -194,6 +197,7 @@ describe("webhooks module", () => {
 
   it("counts the attempt at claim and completes only under the lease", () => {
     const sql = body();
+
     expect(sql).toContain('"attempt" = v."attempt" + 1');
     expect(sql).toContain("max_attempts integer default 8");
     expect(sql).toContain('and v."attempt" = v_attempt');
@@ -204,8 +208,11 @@ describe("webhooks module", () => {
 
   it("renders nothing in custom mode and lists the contract the app must provide", () => {
     const custom: AnyBlocksConfig = { webhooks: { mode: "custom" } };
+
     expect(moduleBody("webhooks", { modules: custom })).toBeUndefined();
+
     const [contract] = customContracts(["webhooks"], { modules: custom });
+
     expect(contract!.functions.map((fn) => fn.name)).toEqual([
       "publish_webhook_event",
       "publish_webhook_events",
@@ -237,6 +244,7 @@ describe("webhooks module", () => {
       )!.contents;
 
       const fn = publish(sql);
+
       expect(fn).toContain(
         "subject text default null, read_permission text default null",
       );
@@ -333,6 +341,7 @@ describe("webhooks module", () => {
 
     it("leaves the new columns out of the app's table unless they are mapped", () => {
       const sql = overApp(LARGE_APP);
+
       expect(sql).not.toContain('"permissions"');
       expect(sql).not.toMatch(
         /add column if not exists "(?:permissions|format)"/,
@@ -407,6 +416,7 @@ describe("webhooks module", () => {
 describe("webhooks batches and partitions", () => {
   it("publishes a batch of events for the service role", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create or replace function "better_supabase"."publish_webhook_events"(events jsonb)',
     );
@@ -419,6 +429,7 @@ describe("webhooks batches and partitions", () => {
 
   it("partitions deliveries by month with an advisory lock per event", () => {
     const sql = body({ webhooks: { options: { partitioned: true } } });
+
     expect(sql).toContain('primary key ("id", "created_at")');
     expect(sql).toContain(') partition by range ("created_at");');
     expect(sql).toContain(

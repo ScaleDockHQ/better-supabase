@@ -55,6 +55,7 @@ describe.skipIf(!live)("tags", () => {
       await tags.create({ kind: "invoice", name: "Overdue" }).orThrow();
 
       await s.asRole(member);
+
       expect(
         (await tags.list({ kind: "project" }).orThrow()).map((tag) => tag.name),
       ).toEqual(["VIP", "At risk"]);
@@ -62,13 +63,16 @@ describe.skipIf(!live)("tags", () => {
         expect.arrayContaining(["project", "invoice"]),
       );
       expect(await tags.list({ on: subject }).orThrow()).toEqual([]);
+
       await tags.attach({ record: subject, tagId: risk.id }).orThrow();
       await tags.attach({ record: subject, tagId: vip.id }).orThrow();
+
       expect(
         (await tags.list({ on: subject }).orThrow()).map((tag) => tag.id),
       ).toEqual([vip.id, risk.id]);
 
       await s.asRole(outsider);
+
       expect((await tags.list()).error?.hint).toBe("TAG_FORBIDDEN");
       expect((await tags.list({ on: subject })).error?.hint).toBe(
         "TAG_FORBIDDEN",
@@ -153,6 +157,7 @@ describe.skipIf(!live)("tags", () => {
       await tags
         .attach({ record: { type: "project", id: mine!.id }, tagId: hot.id })
         .orThrow();
+
       expect(
         (
           await tags.attach({

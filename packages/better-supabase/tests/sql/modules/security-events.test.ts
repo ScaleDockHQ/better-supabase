@@ -49,12 +49,14 @@ describe("security-events module", () => {
 
   it("refuses push streams without webhooks", () => {
     const sql = body();
+
     expect(sql).toContain("hint = 'SECURITY_EVENT_PUSH_UNAVAILABLE'");
     expect(sql).not.toContain("dispatch_webhook");
   });
 
   it("creates a set-format endpoint and dispatches through webhooks", () => {
     const sql = withWebhooks();
+
     expect(sql).toContain("'set'");
     expect(sql).toContain('"dispatch_webhook"(');
     expect(sql).toContain("on delete set null");
@@ -71,6 +73,7 @@ describe("security-events module", () => {
 
   it("needs a tenant per stream unless appWideStreams is set", () => {
     const strict = body();
+
     expect(strict).toContain("hint = 'SSF_TENANT_REQUIRED'");
     expect(strict).toMatch(/and s\."tenant" = ssf_streams_for_event\.tenant/);
     expect(strict).not.toContain('s."tenant" is null or');

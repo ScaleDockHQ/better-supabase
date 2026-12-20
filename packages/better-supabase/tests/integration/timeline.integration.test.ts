@@ -160,10 +160,13 @@ describe.skipIf(!live)("activity", () => {
       });
 
       await s.asRole(viewer);
+
       expect(
         await s.rows("select 1 from better_supabase.timeline_entries"),
       ).toEqual([]);
+
       await s.asRole(member);
+
       expect(
         (await activity.list({ subject, sources: ["event"] }).orThrow()).map(
           (entry) => entry.actorId,
@@ -324,6 +327,7 @@ describe.skipIf(!live)("activity", () => {
       expect(feed.every((item) => item.source === "event")).toBe(true);
 
       await s.asRole(member);
+
       expect(
         (
           await activity
@@ -440,6 +444,7 @@ describe.skipIf(!live)("activity", () => {
       ).toEqual(["event"]);
 
       await s.asRole(admin);
+
       expect(
         (
           await activity
@@ -449,6 +454,7 @@ describe.skipIf(!live)("activity", () => {
       ).toEqual(["delivery", "event"]);
 
       await s.asRole(stranger);
+
       // The cursor carries the last entry's id since the keyset tiebreak.
       expect(
         await s.value<number>(

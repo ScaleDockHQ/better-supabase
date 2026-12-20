@@ -98,6 +98,7 @@ const feature = defineRecordType({
 describe("defineRecordType", () => {
   it("lists the key of each block with a record binding", () => {
     expect(feature.bindings).toEqual(["notes", "labels"]);
+
     expectTypeOf(feature.bindings).toEqualTypeOf<
       readonly ("notes" | "labels")[]
     >();
@@ -123,6 +124,7 @@ describe("recordCan", () => {
       notes: { read: true, add: true, remove: false },
       labels: { read: true },
     });
+
     expectTypeOf(can.notes).toEqualTypeOf<
       { readonly read: boolean } & {
         readonly add: boolean;
@@ -173,6 +175,7 @@ describe("plainData", () => {
       ok: true,
       rows: [{ id: "1", at: "2026-10-21T10:00:00Z", count: 2n, when: null }],
     });
+
     expectTypeOf(plain.rows[0]?.at).toEqualTypeOf<string | undefined>();
   });
 });

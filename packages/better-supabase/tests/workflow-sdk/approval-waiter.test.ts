@@ -107,9 +107,12 @@ describe("approvalWaiter.wait", () => {
     await vi.waitFor(() => {
       expect(createHook).toHaveBeenCalledWith({ token: "apr_1" });
     });
+
     expect(createHook).toHaveBeenCalledWith({ token: "apr_1" });
     expect(sleep.mock.calls[0]?.[0]).toEqual(new Date(LATER));
+
     resume({ approved: true });
+
     expect(await waiting).toEqual({
       status: "resumed",
       payload: { approved: true },
@@ -123,6 +126,7 @@ describe("approvalWaiter.wait", () => {
       expect(sleep).toHaveBeenCalledWith(new Date(LATER));
     });
     wake();
+
     expect(await waiting).toEqual({ status: "expired" });
     expect(dispose).toHaveBeenCalledOnce();
   });
@@ -148,6 +152,7 @@ describe("approvalWaiter.wake", () => {
   it("resumes the hook by token", async () => {
     await approvalWaiter.wake("apr_1", { approved: false });
     await approvalWaiter.wake("apr_2");
+
     expect(resumeHook.mock.calls).toEqual([
       ["apr_1", { approved: false }],
       ["apr_2", null],
@@ -162,14 +167,17 @@ describe("approvalWaiter.wake retries", () => {
       .mockRejectedValueOnce(new HookNotFoundError("apr_9"))
       .mockRejectedValueOnce(new HookNotFoundError("apr_9"));
     await approvalWaiter.wake("apr_9", { approved: true });
+
     expect(resumeHook).toHaveBeenCalledTimes(3);
 
     resumeHook.mockClear();
     resumeHook.mockRejectedValue(new HookNotFoundError("apr_10"));
+
     await expect(approvalWaiter.wake("apr_10")).rejects.toThrow(
       HookNotFoundError,
     );
     expect(resumeHook).toHaveBeenCalledTimes(4);
+
     resumeHook.mockReset();
     resumeHook.mockResolvedValue({ runId: "wrun_1" });
   });
@@ -292,6 +300,7 @@ describe("wakeOnApproval", () => {
   it("defaults to approvalWaiter", async () => {
     resumeHook.mockClear();
     await wakeOnApproval({ type: "approval.approved", payload: { id: "r" } });
+
     expect(resumeHook).toHaveBeenCalledWith("r", {
       approved: true,
       status: "approved",
@@ -397,6 +406,7 @@ describe("approval decision schemas", () => {
       { approved: true },
       { schema: decision },
     );
+
     expect(resumeHook).toHaveBeenCalledWith("apr_wake_ok", { approved: true });
   });
 });

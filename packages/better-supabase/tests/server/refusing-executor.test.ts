@@ -13,6 +13,7 @@ describe("refusingExecutor", () => {
   it("answers the error to every operation, function call and batch", async () => {
     // SAFETY: the refusing executor never reads the operation.
     const op = {} as Operation;
+
     expect(await executor.execute(op, context)).toMatchObject({
       ok: false,
       error,

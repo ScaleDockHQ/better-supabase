@@ -152,6 +152,7 @@ describe("agentRunContext", () => {
 
   it("has no principal without a caller, never the agent", () => {
     const context = agentRunContext(agent());
+
     expect(context.userId).toBeUndefined();
     expect(context.organizationId).toBe("o1");
     expect(Object.values(context)).not.toContain("a1");
@@ -159,6 +160,7 @@ describe("agentRunContext", () => {
 
   it("carries the act level with the run's tools for database calls", () => {
     const context = agentRunContext(agent(), { userId: "u1" }, ["lookup"]);
+
     expect(context.act).toEqual({
       agent: "a1",
       tools: ["lookup"],
@@ -229,6 +231,7 @@ describe("createAgentRuntime authorizeModel", () => {
     ]) {
       const check = vi.fn(authorizeModel);
       const { agent: run, model } = runtime({ authorizeModel: check });
+
       await expect(run.generate({ prompt: "Hi" })).rejects.toSatisfy(
         (error) =>
           error instanceof DbException &&
@@ -248,6 +251,7 @@ describe("createAgentRuntime authorizeModel", () => {
   it("checks before every model call", async () => {
     const allowed = vi.fn(() => Promise.resolve(true));
     const { agent: run, model } = runtime({ authorizeModel: allowed });
+
     expect((await run.generate({ prompt: "Hi" })).text).toBe("Done");
     expect(allowed).toHaveBeenCalledTimes(2);
     expect(model.doGenerateCalls).toHaveLength(2);
@@ -261,6 +265,7 @@ describe("createAgentRuntime authorizeModel", () => {
     });
 
     const refused = runtime({ authorizeModel: once });
+
     await expect(refused.agent.generate({ prompt: "Hi" })).rejects.toThrow(
       "openai/gpt-5",
     );
@@ -302,6 +307,7 @@ describe("createAgentRuntime gateway options", () => {
     });
 
     await run.generate({ prompt: "Hi" });
+
     expect(execute).toHaveBeenCalledOnce();
     expect(model.doGenerateCalls).toHaveLength(2);
 
@@ -326,6 +332,7 @@ describe("createAgentRuntime gateway options", () => {
     });
 
     await run.generate({ prompt: "Hi" });
+
     expect(model.doGenerateCalls[0]?.providerOptions?.["gateway"]).toEqual({
       tags: ["org:o1", "feature:agent", "agent:a1"],
     });
@@ -422,6 +429,7 @@ describe("createAgentRuntime tool operations", () => {
     });
 
     await run.generate({ prompt: "Hi" });
+
     expect(authorizeTool).toHaveBeenCalledWith(
       "docs.write_all",
       expect.objectContaining({
@@ -447,6 +455,7 @@ describe("createAgentRuntime tool operations", () => {
       const { agent: run, execute } = runtime(over);
       const result = await run.generate({ prompt: "Hi" });
       const parts = result.steps.flatMap((step) => step.content);
+
       expect(
         parts.filter((part) => part.type === "tool-approval-response"),
       ).toEqual([expect.objectContaining({ approved: false })]);
@@ -463,6 +472,7 @@ describe("createAgentRuntime tool operations", () => {
     });
 
     await run.generate({ prompt: "Hi" });
+
     expect(authorizeTool).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledOnce();
   });
@@ -477,6 +487,7 @@ describe("createAgentRuntime tool operations", () => {
     });
 
     const result = await run.generate({ prompt: "Hi" });
+
     expect(result.content.map((part) => part.type)).toContain(
       "tool-approval-request",
     );
@@ -521,7 +532,9 @@ describe("delegated tools", () => {
     const { agent: run, execute } = runtime({ actor: delegated(["b"]) });
 
     expect(Object.keys(run.tools)).toEqual([]);
+
     await run.generate({ prompt: "Hi" });
+
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -532,6 +545,7 @@ describe("delegated tools", () => {
     });
 
     await run.generate({ prompt: "Hi" });
+
     expect(execute).toHaveBeenCalledOnce();
   });
 
@@ -614,6 +628,7 @@ describe("createAgentRuntime authorizer and untrusted", () => {
     });
 
     await clean.agent.generate({ prompt: "Hi" });
+
     expect(clean.execute).toHaveBeenCalledOnce();
     expect("untrusted" in (requests[0]?.context ?? {})).toBe(false);
     expect(requests[0]?.context).toMatchObject({
@@ -637,6 +652,7 @@ describe("createAgentRuntime authorizer and untrusted", () => {
     });
 
     const result = await tainted.agent.generate({ prompt: "Hi" });
+
     expect(tainted.execute).not.toHaveBeenCalled();
     expect(result.content.map((part) => part.type)).toContain(
       "tool-approval-request",
@@ -683,6 +699,7 @@ describe("createAgentRuntime authorizer and untrusted", () => {
       });
 
       await run.generate({ prompt: "Hi" });
+
       expect(actors).toEqual([
         { kind: "agent", id: "a1", tools: ["a"], readOnly },
       ]);
@@ -749,6 +766,7 @@ describe("createAgentRuntime authorizer and untrusted", () => {
     });
 
     const deniedResult = await deniedRun.agent.generate({ prompt: "Hi" });
+
     expect(deniedRun.execute).not.toHaveBeenCalled();
     expect(
       deniedResult.steps
@@ -765,6 +783,7 @@ describe("createAgentRuntime authorizer and untrusted", () => {
     });
 
     await publicRun.agent.generate({ prompt: "Hi" });
+
     expect(publicRun.execute).toHaveBeenCalledOnce();
     expect(evaluate).not.toHaveBeenCalled();
   });

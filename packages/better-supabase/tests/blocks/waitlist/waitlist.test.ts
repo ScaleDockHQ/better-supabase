@@ -54,6 +54,7 @@ describe("createWaitlist", () => {
     }));
 
     const waitlist = createWaitlist({ transport, schema: "app" });
+
     expect(await waitlist.join({ email: "ada@example.com" }).orThrow()).toEqual(
       { position: 4, status: "waiting" },
     );
@@ -62,11 +63,13 @@ describe("createWaitlist", () => {
       referrer: null,
       metadata: {},
     });
+
     await waitlist.join({
       email: "b@example.com",
       referrer: "ada",
       metadata: { utm: "x" },
     });
+
     expect(call.mock.calls[1]?.[2]).toMatchObject({
       referrer: "ada",
       metadata: { utm: "x" },
@@ -77,12 +80,15 @@ describe("createWaitlist", () => {
     let status = "rejected";
     const { transport } = fake(() => ({ position: null, status }));
     const waitlist = createWaitlist({ transport });
+
     expect(await waitlist.join({ email: "a@b.c" }).orThrow()).toEqual({
       position: undefined,
       status: "waiting",
     });
+
     status = "lost";
     const result = await waitlist.join({ email: "a@b.c" });
+
     expect(result.ok).toBe(false);
   });
 
@@ -93,6 +99,7 @@ describe("createWaitlist", () => {
 
     const waitlist = createWaitlist({ transport });
     const [first] = await waitlist.entries().orThrow();
+
     expect(first).toMatchObject({
       id: "e1",
       status: "approved",
@@ -107,14 +114,18 @@ describe("createWaitlist", () => {
       page_size: 50,
       after_position: null,
     });
+
     await waitlist.entries({ status: null, limit: 10, afterPosition: 3 });
+
     expect(call.mock.calls[1]?.[2]).toEqual({
       status: null,
       page_size: 10,
       after_position: 3,
     });
+
     await waitlist.approve("e1");
     await waitlist.reject("e1");
+
     expect(call.mock.calls.slice(2).map((c) => c[2])).toEqual([
       { id: "e1", approve: true },
       { id: "e1", approve: false },
@@ -132,6 +143,7 @@ describe("createWaitlist", () => {
 
     const waitlist = createWaitlist({ transport });
     const created = await waitlist.createCode().orThrow();
+
     expect(created.code).toMatch(/^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/);
     expect(created.invite).toMatchObject({
       prefix: "ABCD",
@@ -147,6 +159,7 @@ describe("createWaitlist", () => {
       tenant: null,
       role: null,
     });
+
     await waitlist.createCode({
       code: "LAUNCH2026",
       maxUses: null,
@@ -154,6 +167,7 @@ describe("createWaitlist", () => {
       organizationId: "org",
       role: "admin",
     });
+
     expect(call.mock.calls[1]?.[2]).toMatchObject({
       code: "LAUNCH2026",
       max_uses: null,
@@ -162,7 +176,9 @@ describe("createWaitlist", () => {
     });
     expect(await waitlist.codes("org").orThrow()).toHaveLength(1);
     expect(call.mock.calls[2]?.[2]).toEqual({ tenant: "org" });
+
     await waitlist.codes();
+
     expect(call.mock.calls[3]?.[2]).toEqual({ tenant: null });
     expect(await waitlist.revokeCode("c1").orThrow()).toBe(true);
   });
@@ -174,6 +190,7 @@ describe("createWaitlist", () => {
     }));
 
     const waitlist = createWaitlist({ transport });
+
     expect(await waitlist.redeem("ABCD").orThrow()).toEqual({
       organizationId: "org",
       role: "member",
@@ -184,6 +201,7 @@ describe("createWaitlist", () => {
 describe("generateInviteCode", () => {
   it("draws from an alphabet without look-alike characters", () => {
     const codes = new Set(Array.from({ length: 50 }, generateInviteCode));
+
     expect(codes.size).toBe(50);
 
     for (const value of codes) {
@@ -217,6 +235,7 @@ describe("waitlistHook", () => {
 
     const hook = waitlistHook({ transport, secret });
     const approved = await send(hook, { id: "u", email: "ok@x.test" });
+
     expect(approved.status).toBe(200);
     expect(await approved.json()).toEqual({});
     expect(call.mock.calls[0]?.[2]).toEqual({ email: "ok@x.test", code: null });
@@ -271,8 +290,10 @@ describe("waitlistHook", () => {
     expect(await rejected.json()).toMatchObject({
       error: { message: "Invite only" },
     });
+
     fail = true;
     vi.spyOn(console, "error").mockReturnValue(undefined);
+
     expect((await send(hook, { id: "u" })).status).toBe(500);
   });
 });

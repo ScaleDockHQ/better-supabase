@@ -286,6 +286,7 @@ describe("econnectChannel", () => {
       { code: "AP" },
       { ...CONTEXT, messageId: "doc-1", responseId: "r-1" },
     );
+
     expect(repeated.calls.at(-1)?.headers.get("x-econnect-documentid")).toBe(
       "r-1",
     );

@@ -97,6 +97,7 @@ describe("useRuleBuilder", () => {
       fn: "rule_fields_list",
       args: { subject_type: "expense" },
     });
+
     view.unmount();
   });
 });

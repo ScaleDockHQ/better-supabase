@@ -22,6 +22,7 @@ const withOptions = (options: Record<string, unknown>): Layout => ({
 describe("access-requests module", () => {
   it("files the request through approvals with its own policy", () => {
     const sql = sqlOf(["access-requests"], "access-requests");
+
     expect(sql).toContain(`"better_supabase"."open_approval"(`);
     expect(sql).toContain(
       `'{"steps":[{"approvers":{"permission":"members.update_role"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb`,
@@ -38,6 +39,7 @@ describe("access-requests module", () => {
 
   it("lets approvals grant the role on the final approval", () => {
     const sql = sqlOf(["access-requests"], "approvals");
+
     expect(sql).toContain(
       `perform "better_supabase"."grant_access_request"(v_req."subject_id"::uuid);`,
     );

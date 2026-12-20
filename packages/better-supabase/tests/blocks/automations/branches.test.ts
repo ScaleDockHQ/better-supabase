@@ -172,9 +172,12 @@ describe("createAutomations", () => {
 
     expect((await automations.get("r1").orThrow())?.id).toBe("r1");
     await expect(automations.get("none").orThrow()).resolves.toBeUndefined();
+
     await automations.setEnabled({ id: "r1", enabled: true }).orThrow();
     await automations.move({ id: "r1", rank: "b0" }).orThrow();
+
     await expect(automations.remove("r1").orThrow()).resolves.toBe(true);
+
     await automations.resetDefault("r1").orThrow();
 
     await automations
@@ -309,6 +312,7 @@ describe("createAutomations", () => {
     expect(calls[0]?.[1]).toEqual({ subject_type: null });
 
     await automations.fields("expense").orThrow();
+
     expect(calls[1]?.[1]).toEqual({ subject_type: "expense" });
 
     const matches = await automations
@@ -332,6 +336,7 @@ describe("createAutomations", () => {
         },
       })
       .orThrow();
+
     expect(calls[3]?.[1]["time_zone"]).toBe("Europe/Amsterdam");
   });
 

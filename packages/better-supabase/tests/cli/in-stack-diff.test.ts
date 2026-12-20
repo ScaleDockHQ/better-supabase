@@ -98,6 +98,7 @@ describe("in-stack diff helpers", () => {
     expect(typeof delta.planSchemaFiles).toBe("function");
     // The --prove clone ends idle sessions; an unheard pool error exits.
     expect(pool.listenerCount("error")).toBe(1);
+
     await pool.end();
   });
 

@@ -44,6 +44,7 @@ describe.skipIf(!live)("onboarding", () => {
 
       await s.as(member);
       const onboarding = createOnboarding({ transport: sqlTransport(s.sql) });
+
       expect(
         await onboarding
           .complete({ checklist: profile, step: "avatar" })
@@ -95,6 +96,7 @@ describe.skipIf(!live)("onboarding", () => {
       ).toBe("ONBOARDING_SCOPE");
 
       await s.as(owner);
+
       expect(
         await onboarding
           .complete({
@@ -115,6 +117,7 @@ describe.skipIf(!live)("onboarding", () => {
         [tenant, owner.id],
       );
       await s.as(member);
+
       expect(
         await onboarding
           .progress({ checklist: team, organizationId: tenant })
@@ -122,22 +125,29 @@ describe.skipIf(!live)("onboarding", () => {
       ).toMatchObject({ done: true });
 
       await s.asRole(member);
+
       expect(
         await s.rows(
           "select step from better_supabase.enrollment_steps order by step",
         ),
       ).toEqual([{ step: "avatar" }, { step: "billing" }, { step: "invite" }]);
+
       await s.asRole(outsider);
+
       expect(
         await s.rows("select step from better_supabase.enrollment_steps"),
       ).toEqual([]);
+
       await s.as(outsider);
+
       expect(
         await onboarding
           .progress({ checklist: team, organizationId: tenant })
           .then((r) => !r.ok && r.error.hint),
       ).toBe("ONBOARDING_FORBIDDEN");
+
       await s.as("anon");
+
       expect(
         await s.hint(
           "better_supabase.complete_onboarding_step('profile', 'bio')",

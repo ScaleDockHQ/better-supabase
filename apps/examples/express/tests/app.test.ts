@@ -26,6 +26,7 @@ const live = await reachable();
 describe.skipIf(!live)("Express example against the local stack", () => {
   const server = app.listen(0);
   let base = "";
+
   beforeAll(() => {
     const { port } = server.address() as AddressInfo;
     base = `http://127.0.0.1:${String(port)}/api`;
@@ -45,13 +46,17 @@ describe.skipIf(!live)("Express example against the local stack", () => {
 
   it("lists the tenant's customers as the caller", async () => {
     const response = await asMember("/customers");
+
     expect(response.status).toBe(200);
+
     const rows = (await response.json()) as { organizationId: string }[];
+
     expect(rows.every((row) => row.organizationId === ACME)).toBe(true);
   });
 
   it("answers a missing row with Problem Details", async () => {
     const response = await asMember(`/customers/${USER}`);
+
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toContain(
       "application/problem+json",

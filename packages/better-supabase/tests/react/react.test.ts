@@ -170,6 +170,7 @@ describe("react", () => {
     );
 
     await stream.allReady;
+
     expect(await new Response(stream).text()).toContain("<p>as u1</p>");
   });
 
