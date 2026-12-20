@@ -31,7 +31,13 @@ export interface SymbolTier {
    * `undefined` when the checker cannot resolve it (an error type).
    */
   typeOf(file: string, offset: number): string | undefined;
-  /** Stops the TypeScript process. */
+  /**
+   * Why the tier stopped answering, such as a TypeScript process that exited,
+   * or `undefined` while it works. A stopped tier answers like a file it cannot
+   * resolve, so callers fall back to the per-file path.
+   */
+  failure(): string | undefined;
+  /** Releases the snapshot and stops the TypeScript process. */
   close(): void;
 }
 
@@ -91,6 +97,7 @@ interface TsProject {
 
 interface TsSnapshot {
   getDefaultProjectForFile(file: string): TsProject | undefined;
+  update(params: { openFiles: readonly string[] }): TsSnapshot;
   dispose(): void;
 }
 
@@ -211,9 +218,70 @@ export async function openSymbolTier(root: string): Promise<SymbolTierResult> {
   }
 }
 
-function createTier(version: string, api: TsApi, ast: TsAstModule): SymbolTier {
-  const open = (file: string): TsProject | undefined =>
-    api.createSnapshot({ openFiles: [file] }).getDefaultProjectForFile(file);
+/**
+ * Answers every lookup from one snapshot. A file the snapshot's projects
+ * already hold reuses them; any other file updates the snapshot to open it and
+ * disposes the old one, so the TypeScript process keeps one snapshot alive
+ * instead of one per lookup.
+ */
+export function createTier(
+  version: string,
+  api: TsApi,
+  ast: TsAstModule,
+): SymbolTier {
+  let snapshot: TsSnapshot | undefined;
+  let failure: string | undefined;
+  const projects = new Map<string, TsProject | undefined>();
+
+  const holding = (project: TsProject | undefined, file: string): boolean =>
+    project?.program.getSourceFile(file) !== undefined;
+
+  const open = (file: string): TsProject | undefined => {
+    if (projects.has(file)) {
+      return projects.get(file);
+    }
+
+    const loaded = snapshot?.getDefaultProjectForFile(file);
+
+    if (loaded !== undefined && holding(loaded, file)) {
+      projects.set(file, loaded);
+
+      return loaded;
+    }
+
+    const previous = snapshot;
+
+    snapshot =
+      previous === undefined
+        ? api.createSnapshot({ openFiles: [file] })
+        : previous.update({ openFiles: [file] });
+    projects.clear();
+    previous?.dispose();
+
+    const project = snapshot.getDefaultProjectForFile(file);
+
+    projects.set(file, project);
+
+    return project;
+  };
+
+  // A TypeScript process that exits closes its pipes, so the next request
+  // throws (EBADF). The tier then stops and answers like an unresolved file.
+  const guarded = <T>(fallback: T, run: () => T): T => {
+    if (failure !== undefined) {
+      return fallback;
+    }
+
+    try {
+      return run();
+    } catch (error) {
+      failure = `typescript ${version} stopped answering: ${error instanceof Error ? error.message : String(error)}`;
+      snapshot = undefined;
+      projects.clear();
+
+      return fallback;
+    }
+  };
 
   const identifierAt = (
     file: string,
@@ -247,55 +315,81 @@ function createTier(version: string, api: TsApi, ast: TsAstModule): SymbolTier {
 
   return {
     version,
-    references(file, offset) {
-      const found = identifierAt(file, offset);
+    references: (file, offset) =>
+      guarded([], () => {
+        const found = identifierAt(file, offset);
 
-      if (found === undefined) {
-        return [];
-      }
+        if (found === undefined) {
+          return [];
+        }
 
-      return found.project.languageService
-        .getReferencedSymbolsForNode(found.node, found.node.end - 1)
-        .flatMap((entry) => entry.references)
-        .flatMap((handle) => identifierRange(handle, found.name) ?? []);
-    },
-    declaration(file, offset) {
-      const found = identifierAt(file, offset);
-
-      const { checker } = found?.project ?? {};
-
-      const symbol =
-        found === undefined
-          ? undefined
-          : checker?.getSymbolAtLocation(found.node);
-
-      const target =
-        symbol !== undefined && hasFlag(symbol.flags, ALIAS)
-          ? checker?.getAliasedSymbol(symbol)
-          : symbol;
-
-      const [first] = target?.declarations ?? [];
-
-      const node = first?.resolve();
-
-      return node === undefined || first === undefined
-        ? undefined
-        : { file: first.path, start: node.pos, end: node.end };
-    },
-    typeOf(file, offset) {
-      const found = identifierAt(file, offset);
-
-      if (found === undefined) {
-        return;
-      }
-
-      const { checker } = found.project;
-      const type = checker.getTypeAtLocation(found.node);
-
-      return hasFlag(type.flags, ANY) ? undefined : checker.typeToString(type);
-    },
+        return found.project.languageService
+          .getReferencedSymbolsForNode(found.node, found.node.end - 1)
+          .flatMap((entry) => entry.references)
+          .flatMap((handle) => identifierRange(handle, found.name) ?? []);
+      }),
+    declaration: (file, offset) =>
+      guarded(undefined, () => declarationAt(file, offset)),
+    typeOf: (file, offset) => guarded(undefined, () => typeAt(file, offset)),
+    failure: () => failure,
     close() {
-      api.close();
+      const last = snapshot;
+
+      snapshot = undefined;
+      projects.clear();
+
+      // Each step can throw once the process is gone; the others still run.
+      try {
+        last?.dispose();
+      } catch {
+        // The process that held the snapshot is gone.
+      }
+
+      try {
+        api.close();
+      } catch {
+        // The process already exited.
+      }
     },
   };
+
+  function declarationAt(
+    file: string,
+    offset: number,
+  ): SymbolLocation | undefined {
+    const found = identifierAt(file, offset);
+
+    const { checker } = found?.project ?? {};
+
+    const symbol =
+      found === undefined
+        ? undefined
+        : checker?.getSymbolAtLocation(found.node);
+
+    const target =
+      symbol !== undefined && hasFlag(symbol.flags, ALIAS)
+        ? checker?.getAliasedSymbol(symbol)
+        : symbol;
+
+    const [first] = target?.declarations ?? [];
+
+    const node = first?.resolve();
+
+    return node === undefined || first === undefined
+      ? undefined
+      : { file: first.path, start: node.pos, end: node.end };
+  }
+
+  function typeAt(file: string, offset: number): string | undefined {
+    const found = identifierAt(file, offset);
+
+    if (found === undefined) {
+      return;
+    }
+
+    const { checker } = found.project;
+    const type = checker.getTypeAtLocation(found.node);
+
+    return hasFlag(type.flags, ANY) ? undefined : checker.typeToString(type);
+  }
 }

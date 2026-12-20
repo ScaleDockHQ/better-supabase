@@ -129,6 +129,7 @@ describe("BS609 receiver types", () => {
       references: () => [],
       declaration: () => undefined,
       typeOf: () => type,
+      failure: () => undefined,
       close: () => {},
     },
   });
