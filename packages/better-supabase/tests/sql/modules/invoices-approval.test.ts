@@ -98,7 +98,11 @@ describe("purchase invoice approvals", () => {
         {
           modules: {
             approvals: {
-              options: { tenantPolicies: true, conditions: "payload" },
+              options: {
+                externalApprovers: true,
+                tenantPolicies: true,
+                conditions: "payload",
+              },
             },
             invoices: {
               options: {

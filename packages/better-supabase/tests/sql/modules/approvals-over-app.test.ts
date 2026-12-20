@@ -107,6 +107,7 @@ const approvals = {
     },
   },
   options: {
+    externalApprovers: true,
     policies: {
       refund: {
         approve: { steps: [{ approvers: { users: [OWNER] }, required: 1 }] },
@@ -284,5 +285,20 @@ $$;`,
         false,
       ),
     ).rejects.toThrow(/no delegate column/);
+  });
+
+  it("refuses a second pending request on a table without a pending index", async () => {
+    await expect(
+      run(
+        `do $$
+begin
+  ${SERVICE}
+  perform better_supabase.request_approval('${TENANT}', 'refund', 'r-1', 'approve');
+  perform better_supabase.request_approval('${TENANT}', 'refund', 'r-1', 'approve');
+end;
+$$;`,
+        false,
+      ),
+    ).rejects.toThrow(/already has a pending request/);
   });
 });

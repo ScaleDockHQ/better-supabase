@@ -1027,6 +1027,7 @@ ${model === "catalog" ? "" : "\n"}${myPermissionsSql(id)}${model === "roles" || 
 ${[
   "permission_matches(text, text)",
   "scope_permissions(text)",
+  "client_may_use(text, text)",
   "cap_allows(text)",
   "interactive_session()",
   "interactive_only(text)",

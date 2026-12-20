@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { activeMembership } from "../shared.ts";
+import { moduleOperations } from "./permissions-model.ts";
 import { ownerIsEmployee, recordOwner } from "./record-owner.ts";
 
 const WHERE = "blocks.shifts.options";
@@ -96,6 +97,7 @@ export function shiftPeople(ctx: BlockSqlContext): ShiftPeople {
     table: "assignments",
     noun: "assignment",
     helper: "shift_is_mine",
+    key: ctx.permission("request", moduleOperations("shifts").request),
   });
 
   if (!ctx.has("availability", "employee")) {

@@ -24,6 +24,7 @@ import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { declareRead } from "../reads.ts";
 import { loadRecord } from "../record-guard.ts";
 import {
+  endedSessionCheck,
   extraFieldsArg,
   extraFieldsJson,
   fail,
@@ -449,6 +450,7 @@ ${lockTable(taggings, { read: fenced })}
     .join("\n");
 
   const fn = (value: string): string => ctx.fn(value);
+  const ended = endedSessionCheck(ctx);
 
   return `${schemaPreamble(ctx)}
 ${tables}
@@ -474,7 +476,7 @@ declare
   v_slug text := ${patching ? `coalesce(create_tag.slug, ${derivedSlug})` : derivedSlug};
   v_last text;
   v_rank text;
-begin
+begin${ended}
   ${ctx.scope.bind("create_tag.tenant")}if not (auth.role() = 'service_role' or ${ctx.scope.can("create_tag.tenant", create)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;${
@@ -516,7 +518,7 @@ set search_path = ''
 as $$
 declare
   v_kind text;
-begin
+begin${ended}
   ${ctx.scope.bind("tag.tenant")}if not (${mayApply("tag.tenant")}) then
     ${fail("TAG_FORBIDDEN", "not allowed to apply tags")}
   end if;
@@ -591,7 +593,7 @@ set search_path = ''
 as $$
 declare
   v_tenant ${ctx.idType};
-begin
+begin${ended}
   ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = update_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
@@ -632,7 +634,7 @@ set search_path = ''
 as $$
 declare
   v_tenant ${ctx.idType};
-begin
+begin${ended}
   ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = delete_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", remove)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
@@ -656,7 +658,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-begin
+begin${ended}
   ${ctx.scope.bind("untag.tenant")}if not (${mayApply("untag.tenant")}) then
     ${fail("TAG_FORBIDDEN", "not allowed to apply tags")}
   end if;
@@ -684,7 +686,7 @@ stable
 security definer
 set search_path = ''
 as $$
-begin
+begin${ended}
   ${ctx.scope.bind("list_tags.tenant")}if not (auth.role() = 'service_role' or ${ctx.scope.can("list_tags.tenant", read)} or ${ctx.scope.can("list_tags.tenant", manage)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to read tags")}
   end if;
@@ -714,7 +716,7 @@ declare
   v_filters jsonb := coalesce(page_tags.filters, '{}'::jsonb);
   v_search text := ${searchPattern()};
   ${listDeclare(tagPage)}
-begin
+begin${ended}
   ${ctx.scope.bind("page_tags.tenant")}if not (auth.role() = 'service_role' or ${ctx.scope.can("page_tags.tenant", read)} or ${ctx.scope.can("page_tags.tenant", manage)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to read tags")}
   end if;
@@ -733,7 +735,7 @@ set search_path = ''
 as $$
 declare
   v_tenant ${ctx.idType};
-begin
+begin${ended}
   ${loadRecord(`select t.${tenant} into v_tenant from ${tags} t where t.${id} = get_tag.tag_id;`, `return null;`, hidden("return null;"))}
   return (select ${tagJson(ctx, "t", extras)} from ${tags} t where t.${id} = get_tag.tag_id);
 end;
@@ -750,7 +752,7 @@ set search_path = ''
 as $$
 declare
   v_ids uuid[];
-begin
+begin${ended}
   ${ctx.scope.bind("subject_tags.tenant")}if not (auth.role() = 'service_role' or ${ctx.scope.can("subject_tags.tenant", read)} or ${ctx.scope.can("subject_tags.tenant", manage)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to read tags")}
   end if;
@@ -897,6 +899,8 @@ interface RankTagNames {
 function rankTag(ctx: BlockSqlContext, names: RankTagNames): string {
   const { tags, id, tenant, rank, updatedAt, manage, hidden } = names;
 
+  const ended = endedSessionCheck(ctx);
+
   return `
 -- Sets a tag's rank key, from rankBetween over its neighbours' keys.
 create or replace function ${ctx.fn("rank_tag")}(tag_id uuid, rank text)
@@ -907,7 +911,7 @@ set search_path = ''
 as $$
 declare
   v_tenant ${ctx.idType};
-begin
+begin${ended}
   if rank_tag.rank is null or rank_tag.rank !~ ${RANK_KEY_PATTERN} then
     ${fail("TAG_RANK_INVALID", "not a rank key", "22023")}
   end if;

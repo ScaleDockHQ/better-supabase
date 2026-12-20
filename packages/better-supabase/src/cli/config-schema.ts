@@ -260,6 +260,12 @@ const permissionsBlock = v.strictObject({
   ),
   platformClaim: v.optional(v.string()),
   scopes: v.optional(v.record(v.string(), strings)),
+  clients: v.optional(
+    v.record(
+      v.pipe(v.string(), v.minLength(1)),
+      v.union([v.literal(true), strings]),
+    ),
+  ),
   interactiveOnly: v.optional(strings),
   disabled: v.optional(
     v.strictObject({
@@ -562,6 +568,12 @@ const authorization = v.strictObject({
     v.strictObject({
       scopes: v.optional(v.record(v.string(), strings)),
       interactiveOnly: v.optional(strings),
+      clients: v.optional(
+        v.record(
+          v.pipe(v.string(), v.minLength(1)),
+          v.union([v.literal(true), strings]),
+        ),
+      ),
     }),
   ),
   wildcards: v.optional(v.picklist(["all", "prefix", "none"])),

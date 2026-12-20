@@ -5283,6 +5283,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "automations",
         "employees",
+        "sessions",
         "state-machine",
         "document-links",
         "pipelines"
@@ -6610,6 +6611,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "attachments",
         "employees",
         "accounting",
+        "sessions",
         "approvals"
       ],
       "manifest": "expenses",

@@ -28,6 +28,13 @@ export type EmployeesSqlOptions = {
    * offboarded employee, and without a manager when the employee is deleted.
    */
   readonly offboarding?: { readonly reports?: "keep" | "manager" };
+  /**
+   * Columns of the employees table, by logical name (`offboardReason`) or
+   * column name, that `get`, `page`, `create` and `update` leave out of an
+   * employee for callers without `employees.view_sensitive` (the readSensitive
+   * key). Default none.
+   */
+  readonly sensitiveColumns?: readonly string[];
 };
 
 export const employeesSqlOptions: BlockOptionsSchema<EmployeesSqlOptions> =
@@ -41,4 +48,5 @@ export const employeesSqlOptions: BlockOptionsSchema<EmployeesSqlOptions> =
       default: "end",
     }),
     offboarding: option.unknown<{ readonly reports?: "keep" | "manager" }>(),
+    sensitiveColumns: option.strings(),
   });

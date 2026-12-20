@@ -129,7 +129,7 @@ select is(current_setting('test.set_ben'), 'm1,m2,m3', 'Ben, in the same transac
 select is(current_setting('test.set_ben'), current_setting('test.parity_ben'), 'Ben''s set matches approval_eligible');
 select is(current_setting('test.calls_ben'), current_setting('test.perms_ben'), 'Ben''s set checks the permission once for him');
 
-select is(current_setting('test.set_ben_outside'), 'b1', 'outside => true answers the Globex request that names Ben, outside his tenants');
+select is(current_setting('test.set_ben_outside'), '', 'outside => true leaves the Globex request that names Ben: a named user outside the organization decides only with options.externalApprovers');
 select is(current_setting('test.set_ben_outside'), current_setting('test.parity_ben_outside'), 'the outside set matches approval_eligible');
 
 select is(current_setting('test.set_ann_back'), current_setting('test.set_ann'), 'Ann after Ben gets her own set back');

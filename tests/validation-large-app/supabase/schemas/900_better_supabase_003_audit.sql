@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:48d95676ab4e2dc27623c60aa529553011ce2c44cbd0d016854cb920f9b50428
+-- @bsb-hash sha256:3f62d007198dd4010d659143f81fb46bb3ba8dd0f88c17b26c8992ff4f995d30
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -199,6 +199,8 @@ declare
   v_label text;
   path_value text;
   path_step jsonb;
+  v_redact boolean := true;
+  v_skip boolean := false;
 begin
   -- An import run with imports.audit 'summary' audits one entry per entity at
   -- its end instead of one per row (ADR 0141).
@@ -222,7 +224,8 @@ begin
       settings ->> 'target_type' as target_type, settings ->> 'tenant_column' as tenant_column,
       settings ->> 'label_column' as label_column,
       settings -> 'tenant_path' as tenant_path, settings ->> 'tenant_function' as tenant_function,
-      settings ->> 'archive_column' as archive_column, settings ->> 'archive_value' as archive_value
+      settings ->> 'archive_column' as archive_column, settings ->> 'archive_value' as archive_value,
+      settings ->> 'redact_when' as redact_when, settings ->> 'skip_when' as skip_when
     into entry;
   else
     select coalesce(a."ignore", '{}') as ignore, coalesce(a."key_columns", '{id}') as key_columns,
@@ -230,13 +233,23 @@ begin
       a."event_prefix" as event_prefix, a."target_type" as target_type,
       a."tenant_column" as tenant_column, a."label_column" as label_column,
       null::jsonb as tenant_path, null::text as tenant_function,
-      null::text as archive_column, null::text as archive_value
+      null::text as archive_column, null::text as archive_value,
+      null::text as redact_when, null::text as skip_when
     into entry
     from (select 1) one
     left join "better_supabase"."audited_tables" a on a."target" = tg_relid::regclass;
   end if;
   if position(E'\n' || coalesce(entry.target_type, tg_table_name) || ':' || coalesce((select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)), '') || E'\n' in coalesce(current_setting('better_supabase.recorded', true), '') || E'\n') > 0 then
     return null;
+  end if;
+  if entry.skip_when is not null then
+    execute format('select coalesce(%s($1, $2), false)', (entry.skip_when::regprocedure)::oid::regproc) into v_skip using old_row, new_row;
+    if v_skip then
+      return null;
+    end if;
+  end if;
+  if entry.redact_when is not null and cardinality(entry.redact) > 0 then
+    execute format('select coalesce(%s($1, $2), true)', (entry.redact_when::regprocedure)::oid::regproc) into v_redact using old_row, new_row;
   end if;
   row_tenant := case when row_data ->> coalesce(entry.tenant_column, 'organization_id') ~* '^[0-9a-f-]{36}$' then (row_data ->> coalesce(entry.tenant_column, 'organization_id'))::uuid end;
   -- A child row without a tenant column: follow the foreign-key path
@@ -266,8 +279,10 @@ begin
     end if;
   end if;
   -- Redacted columns stay in changed, with their values masked.
-  old_row := old_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where old_row ? k), '{}');
-  new_row := new_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where new_row ? k), '{}');
+  if v_redact then
+    old_row := old_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where old_row ? k), '{}');
+    new_row := new_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where new_row ? k), '{}');
+  end if;
   -- One change per column, values cut at 1000 characters, for revealing a
   -- single change without the whole rows.
   select jsonb_object_agg(k, jsonb_build_object(
@@ -340,7 +355,8 @@ begin
       settings ->> 'target_type' as target_type, settings ->> 'tenant_column' as tenant_column,
       settings ->> 'label_column' as label_column,
       settings -> 'tenant_path' as tenant_path, settings ->> 'tenant_function' as tenant_function,
-      settings ->> 'archive_column' as archive_column, settings ->> 'archive_value' as archive_value
+      settings ->> 'archive_column' as archive_column, settings ->> 'archive_value' as archive_value,
+      settings ->> 'redact_when' as redact_when, settings ->> 'skip_when' as skip_when
     into entry;
   else
     select coalesce(a."ignore", '{}') as ignore, coalesce(a."key_columns", '{id}') as key_columns,
@@ -348,7 +364,8 @@ begin
       a."event_prefix" as event_prefix, a."target_type" as target_type,
       a."tenant_column" as tenant_column, a."label_column" as label_column,
       null::jsonb as tenant_path, null::text as tenant_function,
-      null::text as archive_column, null::text as archive_value
+      null::text as archive_column, null::text as archive_value,
+      null::text as redact_when, null::text as skip_when
     into entry
     from (select 1) one
     left join "better_supabase"."audited_tables" a on a."target" = tg_relid::regclass;
@@ -554,6 +571,10 @@ revoke execute on function better_supabase.audit_statement_change() from public,
 -- ('archived' for a status column). Don't ignore or redact the column.
 -- deferred => true audits at commit, once a block function has recorded its
 -- own entry (bsb.recorded), so the row isn't audited twice.
+-- redact_when and skip_when name functions (old_row jsonb, new_row jsonb)
+-- returning boolean, with null for the row an insert or delete lacks: redact
+-- then masks the redact columns only for rows it answers true for, and a row
+-- skip_when answers true for gets no entry.
 create or replace function better_supabase.audit (
   target          regclass,
   ignore          text[]       default '{}',
@@ -569,7 +590,9 @@ create or replace function better_supabase.audit (
   deferred        boolean      default false,
   statement       boolean      default false,
   archive_column  text         default null,
-  archive_value   text         default null
+  archive_value   text         default null,
+  redact_when     regprocedure default null,
+  skip_when       regprocedure default null
 )
   returns void
   language plpgsql
@@ -592,8 +615,9 @@ declare
   trigger_timing text := case when audit.deferred then 'deferrable initially deferred ' else '' end;
 begin
   if audit.statement then
-    if audit.deferred or audit.tenant_path is not null or audit.tenant_function is not null then
-      raise exception 'audit(statement => true) does not combine with deferred, tenant_path or tenant_function';
+    if audit.deferred or audit.tenant_path is not null or audit.tenant_function is not null
+      or audit.redact_when is not null or audit.skip_when is not null then
+      raise exception 'audit(statement => true) does not combine with deferred, tenant_path, tenant_function, redact_when or skip_when';
     end if;
     if not exists (select 1 from pg_catalog.pg_index i where i.indrelid = audit.target and i.indisprimary) then
       raise exception 'audit(statement => true) needs a primary key on %', audit.target;
@@ -653,7 +677,9 @@ begin
     'tenant_path', case when audit.tenant_path is not null then jsonb_build_object('column', path_column, 'steps', path_steps) end,
     'tenant_function', audit.tenant_function::text,
     'archive_column', audit.archive_column,
-    'archive_value', audit.archive_value
+    'archive_value', audit.archive_value,
+    'redact_when', audit.redact_when::text,
+    'skip_when', audit.skip_when::text
   ));
   execute format('drop trigger if exists bsb_audit on %s', target);
   execute format('drop trigger if exists bsb_audit_update on %s', target);
@@ -831,7 +857,7 @@ $$;
 revoke execute
   on function
     better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text,
-    regprocedure, boolean, boolean, text, text)
+    regprocedure, boolean, boolean, text, text, regprocedure, regprocedure)
   from public, anon, authenticated;
 
 revoke execute on function better_supabase.unaudit(regclass) from public, anon, authenticated;

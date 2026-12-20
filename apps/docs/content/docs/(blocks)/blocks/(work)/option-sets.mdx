@@ -70,7 +70,7 @@ const [priority] = await sets
   .orThrow();
 ```
 
-`ensure` creates the field's default set from the binding on first use, so calling it on every start is safe. `list`, `upsert`, `saveItem`, `reorderItem` and `archiveItem` do the rest.
+`ensure` creates the field's default set from the binding on first use, so calling it on every start is safe. A `scopeId` is refused (`OPTION_SET_SCOPE_INVALID`) unless the field is bound with a `scope` column, and it holds at most 200 characters. A read-only session, such as a read-only agent or support session, gets the set once it exists, and `ACTOR_READ_ONLY` before that, because creating it is a write. `list`, `upsert`, `saveItem`, `reorderItem` and `archiveItem` do the rest.
 
 `restoreItem(itemId)` brings an archived item back and records `option_set_item.restored`; records that moved away stay where they are. `archiveItem({ itemId, replacementId })` moves the records that use the item to the replacement, and writes the replacement's level to them. Without a replacement, an item that is in use is refused (`OPTION_SET_ITEM_IN_USE`). A set keeps at least one item (`OPTION_SET_LAST_ITEM`), and the replacement must be another active item of the same set (`OPTION_SET_REPLACEMENT_INVALID`).
 

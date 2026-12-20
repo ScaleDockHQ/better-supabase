@@ -113,6 +113,7 @@ const NAMES: BlockSqlNames = {
     "salaryUnits",
     "contractOverlap",
     "offboarding",
+    "sensitiveColumns",
   ],
   tables: {
     employees: {
@@ -469,6 +470,35 @@ create trigger ${approvals.trigger("approval_memo")} after insert or update or d
 `;
 }
 
+/**
+ * The keys `options.sensitiveColumns` leaves out of an employee for callers
+ * without the readSensitive key: each logical column under its own and the
+ * block's name, and any other entry as a column name.
+ */
+function sensitiveKeys(ctx: BlockSqlContext): readonly string[] {
+  const columns = NAMES.tables["employees"]?.columns ?? {};
+
+  return [
+    ...new Set(
+      ctx.list("sensitiveColumns", []).flatMap((entry) => {
+        if (!/^[a-z_][a-z0-9_]*$/i.test(entry)) {
+          throw new TypeError(
+            `blocks.employees.options.sensitiveColumns: "${entry}" is not a column name`,
+          );
+        }
+
+        const own = columns[entry];
+
+        return own === undefined
+          ? [entry]
+          : ctx.has("employees", entry)
+            ? [own, ctx.colName("employees", entry)]
+            : [];
+      }),
+    ),
+  ];
+}
+
 function optionalKey(ctx: BlockSqlContext, action: string): string | undefined {
   const key = ctx.namedKey(action);
 
@@ -507,13 +537,21 @@ function build(ctx: BlockSqlContext): string {
       : first;
   };
 
+  const sensitive = ctx.permission("readSensitive", keys.readSensitive);
+  const hidden = sensitiveKeys(ctx);
+
+  const shown = (alias: string, json: string): string =>
+    hidden.length === 0
+      ? json
+      : `(case when auth.role() = 'service_role' or ${ctx.scope.can(`${alias}.${ctx.col("employees", "tenant")}`, sensitive)} then ${json} else ${json} - ${sqlString(`{${hidden.join(",")}}`)}::text[] end)`;
+
   const names: EmployeeNames = {
     fn: (name) => ctx.fn(name),
     t: (table) => ctx.table(table),
     c: (table, column) => ctx.col(table, column),
     read: ctx.permission("read", keys.read),
     write: ctx.permission("write", keys.write),
-    sensitive: ctx.permission("readSensitive", keys.readSensitive),
+    sensitive,
     create: sqlString(
       ctx.namedKey("create") ?? ctx.permissionKey("write", keys.write),
     ),
@@ -531,9 +569,12 @@ function build(ctx: BlockSqlContext): string {
     extras: ctx.extraColumns("employees", RESERVED),
     name: fullName,
     json: (alias) =>
-      ctx.has("employees", "name")
-        ? ctx.rowJson("employees", alias)
-        : `(${ctx.rowJson("employees", alias)} || jsonb_build_object('name', ${fullName(alias)}))`,
+      shown(
+        alias,
+        ctx.has("employees", "name")
+          ? ctx.rowJson("employees", alias)
+          : `(${ctx.rowJson("employees", alias)} || jsonb_build_object('name', ${fullName(alias)}))`,
+      ),
   };
 
   return `${schemaPreamble(ctx)}

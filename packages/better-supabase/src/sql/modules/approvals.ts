@@ -23,9 +23,11 @@ import {
   requireTouched,
 } from "../record-guard.ts";
 import {
+  activeMembership,
   extraFieldsArg,
   extraFieldsJson,
   fail,
+  membershipSuspended,
   pageSize,
   schemaPreamble,
   SERVICE_CALLER,
@@ -473,10 +475,30 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       ? ctx.of("teams")
       : undefined;
 
-  const teamMatch = (member: string, team: string): string =>
+  // The caller is an active member of tenant: not suspended, removed or
+  // disabled. A tenantless request has no membership to check.
+  const activeMember = (tenant: string, user: string): string =>
+    memberIdsFor === undefined
+      ? `(${tenant} is not null and ${tenant} = any(array(select ${ctx.scope.members()})))`
+      : `(${tenant} is not null and ${tenant}::text in (select t.id::text from ${memberIdsFor(user)} as t(id)))`;
+
+  // A named user or a delegate decides as an active member of the request's
+  // tenant; with options.externalApprovers, also as a non-member, but never
+  // with a suspended membership there.
+  const external = ctx.flag("externalApprovers", false);
+
+  const suspended = (tenant: string, user: string): string =>
+    membershipSuspended(ctx, tenant, user) ?? "false";
+
+  const namedApprover = (tenant: string, user: string): string =>
+    external
+      ? `(${tenant} is null or not ${suspended(tenant, user)})`
+      : `(${tenant} is null or ${activeMember(tenant, user)})`;
+
+  const teamMatch = (member: string, team: string, tenant: string): string =>
     teams === undefined
       ? "false"
-      : `exists (select 1 from ${teams.table("members")} tm where tm.${teams.col("members", "team")}::text = ${team} and tm.${teams.col("members", "user")} = ${member})`;
+      : `(exists (select 1 from ${teams.table("members")} tm join ${teams.table("teams")} tt on tt.${teams.col("teams", "id")} = tm.${teams.col("members", "team")} where tm.${teams.col("members", "team")}::text = ${team} and tm.${teams.col("members", "user")} = ${member} and tt.${teams.col("teams", "tenant")} = ${tenant}) and ${activeMember(tenant, member)})`;
 
   const teamMembers =
     teams === undefined
@@ -537,10 +559,10 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     ? `case when v_req.${c("tenant")} is null then ${ctx.staff("v_approvers ->> 'permission'")} else ${ctx.can("tenant", `v_req.${c("tenant")}`, "v_approvers ->> 'permission'")} end`
     : ctx.can("tenant", `v_req.${c("tenant")}`, "v_approvers ->> 'permission'");
 
-  const roleFact = `exists (
+  const roleFact = `(exists (
       select 1 from ${members.table("memberships")} m
-      where m.${mt} = ${factTenant} and m.${mu} = v_me and m.${mr} = ${roleValue(ctx, factValue, factTenant)}
-    )`;
+      where m.${mt} = ${factTenant} and m.${mu} = v_me and m.${mr} = ${roleValue(ctx, factValue, factTenant)}${activeMembership(ctx, "m")}
+    ) and ${activeMember(factTenant, "v_me")})`;
 
   const managerFact =
     manager === undefined
@@ -556,7 +578,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     `${fn("approval_fact")}(v_req.${c("tenant")}, ${sqlString(kind)}, ${value}, ${requester})`;
 
   // Whether v_me is one of the approvers in v_approvers.
-  const approverMatch = `((coalesce(v_approvers -> 'users', '[]'::jsonb) ? v_me::text)
+  const approverMatch = `((coalesce(v_approvers -> 'users', '[]'::jsonb) ? v_me::text and ${namedApprover(`v_req.${c("tenant")}`, "v_me")})
     or (v_approvers ->> 'permission' is not null and ${permissionMatch})
     or (v_approvers ->> 'role' is not null and ${fact("role", "v_approvers ->> 'role'")})
     or (v_approvers ->> 'team' is not null and ${fact("team", "v_approvers ->> 'team'")})${
@@ -819,20 +841,20 @@ ${indent}end if;`;
         : `
     or (coalesce((${ap} ->> 'manager')::boolean, false) and ${managerMatch(ctx, { requester: `q.${c("requestedBy")}`, tenant: tenantOf, user: "q.bsb_me", ...(employee === undefined ? {} : { employee }) })})`;
 
-    return `((coalesce(${ap} -> 'users', '[]'::jsonb) ? q.bsb_me::text)
+    return `((coalesce(${ap} -> 'users', '[]'::jsonb) ? q.bsb_me::text and ${namedApprover(tenantOf, "q.bsb_me")})
     or (${ap} ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from ${tenantOf} and g.p = ${ap} ->> 'permission'))
     or (${ap} ->> 'role' is not null and exists (
       select 1 from ${members.table("memberships")} mm
-      where mm.${mt} = ${tenantOf} and mm.${mu} = q.bsb_me and mm.${mr} = ${roleValue(ctx, `${ap} ->> 'role'`, tenantOf)}
-    ))
-    or (${ap} ->> 'team' is not null and ${teamMatch("q.bsb_me", `${ap} ->> 'team'`)})${managerClause}${deciderClause(ap, "q", "q.bsb_me", setDecides)})`;
+      where mm.${mt} = ${tenantOf} and mm.${mu} = q.bsb_me and mm.${mr} = ${roleValue(ctx, `${ap} ->> 'role'`, tenantOf)}${activeMembership(ctx, "mm")}
+    ) and ${activeMember(tenantOf, "q.bsb_me")})
+    or (${ap} ->> 'team' is not null and ${teamMatch("q.bsb_me", `${ap} ->> 'team'`, tenantOf)})${managerClause}${deciderClause(ap, "q", "q.bsb_me", setDecides)})`;
   };
 
   const decidedHere = (row: string): string =>
     `exists (select 1 from ${decisions} x where x.${d("request")} = ${row}.${c("id")} and x.${d("step")} = ${stepOf(row)} and x.${d("approver")} = ${row}.bsb_me)`;
 
   const delegatedHere = delegation
-    ? `\n    or exists (select 1 from ${decisions} x where x.${d("request")} = q.${c("id")} and x.${d("step")} = ${stepOf("q")} and x.${d("decision")} = 'delegated' and x.${d("delegateTo")} = q.bsb_me)`
+    ? `\n    or exists (select 1 from ${decisions} x where x.${d("request")} = q.${c("id")} and x.${d("step")} = ${stepOf("q")} and x.${d("decision")} = 'delegated' and x.${d("delegateTo")} = q.bsb_me) and ${namedApprover(`q.${c("tenant")}`, "q.bsb_me")}`
     : "";
 
   const stepApprovers = escalates
@@ -954,7 +976,7 @@ ${indent}end if;`;
       and not (coalesce(${policyOf("q")} -> 'excludedUserIds', '[]'::jsonb) ? q.bsb_me::text)`
           : ""
       }
-      and not (coalesce(${approversIn("approvers")} -> 'users', '[]'::jsonb) ? q.bsb_me::text)
+      and not (coalesce(${approversIn("approvers")} -> 'users', '[]'::jsonb) ? q.bsb_me::text and ${namedApprover(`q.${c("tenant")}`, "q.bsb_me")})
       and not (${approversIn("approvers")} ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q.${c("tenant")} and g.p = ${approversIn("approvers")} ->> 'permission'))`;
 
   // A provider with isApproverMany answers them in one call; else isApprover
@@ -1076,7 +1098,7 @@ ${indent}end if;`;
       select x::uuid from jsonb_array_elements_text(coalesce(v_approvers -> 'users', '[]'::jsonb)) x
       union
       select m.${mu} from ${members.table("memberships")} m
-      where m.${mt} = v_req.${c("tenant")} and m.${mr} = ${approverRole}${teamMembers}${managerMember}${
+      where m.${mt} = v_req.${c("tenant")} and m.${mr} = ${approverRole}${activeMembership(ctx, "m")}${teamMembers}${managerMember}${
         delegation
           ? `
       union
@@ -1124,6 +1146,23 @@ ${indent}end if;`;
       : `
   null;`;
 
+  const pending = fail(
+    "APPROVAL_PENDING",
+    "this record already has a pending request for that action",
+    "23505",
+  );
+
+  const pendingConflict = ctx.manages
+    ? `on conflict (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending' do nothing\n  `
+    : "";
+
+  const pendingCheck = ctx.manages
+    ? ""
+    : `
+  if exists (select 1 from ${requests} p where p.${c("tenant")} is not distinct from open_approval.tenant and p.${c("subjectType")} = open_approval.subject_type and p.${c("subjectId")} = open_approval.subject_id and p.${c("action")} = open_approval.action and p.${c("status")} = 'pending') then
+    ${pending}
+  end if;`;
+
   // A column definition, left out when the app maps the column to null.
   const column = (
     table: string,
@@ -1150,7 +1189,8 @@ ${indent}end if;`;
       : ""
   }
 );${has("fingerprint") ? `\nalter table ${requests} add column if not exists ${c("fingerprint")} text check (${c("fingerprint")} is null or ${c("fingerprint")} ~ '^[0-9a-f]{64}$');` : ""}${has("consumedAt") ? `\nalter table ${requests} add column if not exists ${c("consumedAt")} timestamptz;` : ""}
-${tenantless ? `alter table ${requests} alter column ${c("tenant")} drop not null;\n` : ""}create unique index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_pending_idx`)} on ${requests} (${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending';
+${tenantless ? `alter table ${requests} alter column ${c("tenant")} drop not null;\n` : ""}drop index if exists ${sqlIdent(ctx.tableName("requests").schema)}.${sqlIdent(`${ctx.tableName("requests").name}_pending_idx`)};
+create unique index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_pending_tenant_idx`)} on ${requests} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}) nulls not distinct where ${c("status")} = 'pending';
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${c("subjectType")}, ${c("subjectId")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_tenant_idx`)} on ${requests} (${c("tenant")}, ${c("status")}, ${c("createdAt")} desc, ${c("id")} desc);
 ${lockModuleTable(ctx, "requests", { read: true })}
@@ -1230,7 +1270,7 @@ begin
   end if;
   v_result := coalesce(case approval_fact.kind
     when 'role' then ${roleFact}
-    when 'team' then ${teamMatch("v_me", factValue)}
+    when 'team' then ${teamMatch("v_me", factValue, factTenant)}
     when 'manager' then ${managerFact}
     else false
   end, false);
@@ -1309,7 +1349,7 @@ begin
       select 1 from ${decisions} x
       where x.${d("request")} = v_req.${c("id")} and x.${d("step")} = ${stepOf("v_req")}
         and x.${d("decision")} = 'delegated' and x.${d("delegateTo")} = v_me
-    )`,
+    ) and ${namedApprover(`v_req.${c("tenant")}`, "v_me")}`,
           ]
         : []),
       ...(provider
@@ -1462,17 +1502,12 @@ begin
     ["text", "open_approval.subject_type"],
     ["text", "open_approval.subject_id"],
     ["text", "open_approval.action"],
-  ])}${openRefusals}${allHolders}
+  ])}${openRefusals}${allHolders}${pendingCheck}
   ${requireTouched(
     `insert into ${requests} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}${also("requests", "policy")}, ${c("requestedBy")}${also("requests", "reason")}${also("requests", "payload")}${also("requests", "expiresAt")})
   values (open_approval.tenant, open_approval.subject_type, open_approval.subject_id, open_approval.action${alsoValue("requests", "policy", "v_policy")}, v_requester${alsoValue("requests", "reason", "open_approval.reason")}${alsoValue("requests", "payload", "coalesce(open_approval.payload, '{}'::jsonb)")}${has("expiresAt") ? `,\n    case when open_approval.policy ->> 'expiresIn' is not null then now() + (open_approval.policy ->> 'expiresIn')::interval end` : ""})
-  on conflict (${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending' do nothing
-  returning * into v_req;`,
-    fail(
-      "APPROVAL_PENDING",
-      "this record already has a pending request for that action",
-      "23505",
-    ),
+  ${pendingConflict}returning * into v_req;`,
+    pending,
   )}${filled}
   ${record("approval.requested", "v_req", true)}
   perform ${fn("approval_notify")}(v_req.${c("id")}, 'requested');
@@ -1759,7 +1794,8 @@ end;
 $$;
 ${userGrant(`${fn("page_approvals")}(${ctx.idType}, jsonb)`)}
 
--- Whether the subject's latest request for the action was approved.
+-- Whether the subject's latest request for the action was approved, among
+-- the requests of the caller's member tenants (tenantless ones included).
 create or replace function ${fn("is_approved")}(subject_type text, subject_id text, action text)
 returns boolean
 language sql
@@ -1770,6 +1806,7 @@ as $$
   select coalesce((
     select x.${c("status")}::text in ('approved', 'consumed') from ${requests} x
     where x.${c("subjectType")} = is_approved.subject_type and x.${c("subjectId")} = is_approved.subject_id and x.${c("action")} = is_approved.action
+      and (${SERVICE_CALLER} or x.${c("tenant")} is null or x.${c("tenant")} = any(array(select ${ctx.scope.members()})))
     order by x.${c("createdAt")} desc limit 1
   ), false)
 $$;

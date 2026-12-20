@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:8cf712a1aa57fe96c0dbb49d2320603aa95c43e6c6ab3abd83b44711bb59b922
+-- @bsb-hash sha256:a2c8cc20409bea491a364213eae65c26be5d3dfc6e2321d30a959059c424a528
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -87,7 +87,8 @@ create table "better_supabase"."organization_deletions" (
   "purge_at"            timestamptz not null,
   "cancelled_at"        timestamptz,
   "purged_at"           timestamptz,
-  "previously_disabled" boolean     not null default false
+  "previously_disabled" boolean     not null default false,
+  "disabled_at"         timestamptz
 );
 
 create index organization_deletions_due_idx
@@ -2736,6 +2737,7 @@ create or replace function "better_supabase"."request_organization_deletion" (
 declare
   v_row "better_supabase"."organization_deletions";
   v_disabled boolean;
+  v_disabled_at timestamptz;
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2750,14 +2752,16 @@ begin
     raise exception 'The organization was already purged' using errcode = 'P0002', hint = 'ORGANIZATION_PURGED';
   end if;
   select "disabled_at" is not null into v_disabled from "large_app"."organizations" where "id" = request_organization_deletion.tenant;
-  update "large_app"."organizations" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant;
-  insert into "better_supabase"."organization_deletions" as x ("tenant_id", "requested_by", "purge_at", "previously_disabled")
-  values (request_organization_deletion.tenant, auth.uid(), now() + request_organization_deletion.grace, coalesce(v_disabled, false))
+  update "large_app"."organizations" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant
+  returning "disabled_at" into v_disabled_at;
+  insert into "better_supabase"."organization_deletions" as x ("tenant_id", "requested_by", "purge_at", "previously_disabled", "disabled_at")
+  values (request_organization_deletion.tenant, auth.uid(), now() + request_organization_deletion.grace, coalesce(v_disabled, false), v_disabled_at)
   on conflict ("tenant_id") do update set
     "requested_by" = excluded."requested_by",
     "requested_at" = now(),
     "purge_at" = excluded."purge_at",
     "previously_disabled" = case when x."cancelled_at" is null then x."previously_disabled" else excluded."previously_disabled" end,
+    "disabled_at" = case when x."cancelled_at" is null then x."disabled_at" else excluded."disabled_at" end,
     "cancelled_at" = null
   returning * into v_row;
   perform "better_supabase".emit_event('organization.deletion_requested', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'domain');
@@ -2803,7 +2807,8 @@ begin
   where x."tenant_id" = v_row."tenant_id"
   returning * into v_row;
   if not v_row."previously_disabled" then
-    update "large_app"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant;
+    update "large_app"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant
+      and (v_row."disabled_at" is null or "disabled_at" = v_row."disabled_at");
   end if;
   perform "better_supabase".emit_event('organization.deletion_cancelled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'domain');
   perform better_supabase.audit_event(

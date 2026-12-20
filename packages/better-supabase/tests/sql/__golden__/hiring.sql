@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:ab70392c1c8ecd0b9698986e37b961af4da71c360b20ab24895d8ab93e182ab4
+-- @bsb-hash sha256:c1771f9b5f86651e80dbcf573f72f9c71eb9319d0542fde5d1360364bc1d5831
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -328,6 +328,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -347,7 +348,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
-    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."tenant_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   begin
@@ -1006,7 +1007,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:e2db52abbf1b1465e750a469c8f0b26766e71b3f18e3a7a477fe5cc2f400a6f7
+-- @bsb-hash sha256:b72c293a4296d3facb83cdfdd1441be7075764643d92bdf122513534dd5f7158
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1158,6 +1159,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', upsert_job.tenant, 'hiring.manage'), false)) then
     raise exception 'not allowed to manage jobs' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
   end if;
@@ -1224,6 +1228,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_job from "better_supabase"."job_openings" x where x."id" = apply_to_job.job;
   if v_job."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.write'), false)) then
     raise exception 'no such job you can add applications to' using errcode = 'P0002', hint = 'JOB_OPENING_NOT_FOUND';
@@ -1267,6 +1274,9 @@ begin
   end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = close_application.application;
   if v_row."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
@@ -1333,6 +1343,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -1350,9 +1361,12 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
-    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."tenant_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   begin
@@ -1386,6 +1400,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = schedule_interview.application;
   if v_row."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
@@ -1583,6 +1600,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
   if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
     raise exception 'no such job you can change' using errcode = 'P0002', hint = 'HIRING_JOB_NOT_FOUND';
@@ -1639,6 +1659,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
     raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
@@ -1686,6 +1709,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
     raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
   end if;
@@ -1727,6 +1753,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
     raise exception 'no such application you can change' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
@@ -1765,6 +1794,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
     raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
@@ -2068,7 +2100,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:71426cf592362e4a5806355cd5e921760ce539e3a73135cf95b86295baa208ec
+-- @bsb-hash sha256:8c458242fabd26b3e1bb24da32d7f54ca444b3b1493201e970708c655e3e945e
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2400,6 +2432,7 @@ grant execute on function "app_private"."close_application"(uuid, text, text) to
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "app_private"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -2419,7 +2452,7 @@ begin
   end if;
   select * into v_row from "app_private"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
-    select 1 from "app_private"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "app_private"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."tenant_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   begin
@@ -3078,7 +3111,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c978a7b44895352b1b38283ba21c80ebe38f1274f32e1eeae86089aac348f8a6
+-- @bsb-hash sha256:c4ad8b415519e879b2347cdde15e45422379a8f03d92245f771dbe4d5ea278c3
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3405,6 +3438,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -3424,7 +3458,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
-    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."tenant_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   begin
@@ -4237,7 +4271,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:b5de276071c5e96185b9f9d176ee8d1f7782b359afde9b59332a1f88522f85d5
+-- @bsb-hash sha256:9337b109c739a6394ed88fcfb931216bb5d51472907288e59a9b8dc6ba31dfae
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4559,6 +4593,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -4578,7 +4613,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
-    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."tenant_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   if submit_scorecard.rating is null or submit_scorecard.rating not between 1 and 4
@@ -5192,7 +5227,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:f981387b40bf8c21721fc521377944a791bb8b8fbe6946c03e4d463a455cd623
+-- @bsb-hash sha256:3e33bff3743b0d9374e13edc6b0566aa8fee301ad4f0406d5210dc3524590291
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5519,6 +5554,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -5538,7 +5574,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."org_id", 'hiring.write'), false)) or exists (
-    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."org_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   begin

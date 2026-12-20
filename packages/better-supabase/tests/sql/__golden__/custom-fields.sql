@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:85efdf73a38c263032e6c1069c59a218a98307fe715b77a2cf446cead4a0e041
+-- @bsb-hash sha256:393105607513ae67901397a05837e3692d4b5a2516c60f43d3449c6e8809209f
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -119,6 +119,12 @@ begin
     where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
       and d."key" = upsert_field_definition.key and d."archived_at" is not null) then
     raise exception 'field is archived; restore it first' using errcode = '55000', hint = 'CUSTOM_FIELD_ARCHIVED';
+  end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "better_supabase"."field_definitions" d
+    where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   insert into "better_supabase"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive", "rank")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false), v_rank)
@@ -1305,7 +1311,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:4819f83b0bfbc8bc7f659e9d7b53cfe6d01ce20bb737427f5227b9a26904b385
+-- @bsb-hash sha256:6e46123cf6c279968825ab1af86ffb4040c91307e152707522ea0e1e55ce28cf
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1423,6 +1429,12 @@ begin
     where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
       and d."key" = upsert_field_definition.key and d."archived_at" is not null) then
     raise exception 'field is archived; restore it first' using errcode = '55000', hint = 'CUSTOM_FIELD_ARCHIVED';
+  end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "better_supabase"."field_definitions" d
+    where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   insert into "better_supabase"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive", "rank")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false), v_rank)
@@ -2748,7 +2760,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:b4a427663187ab8a6bb1e6e8cdd98f58523b9ca779e93d56bfc3ee603a5c2c27
+-- @bsb-hash sha256:bc5450bfeb0c742b98262965e6bd84bd9730c21e6dec3b0e151c8a867dede659
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2871,6 +2883,12 @@ begin
     where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
       and d."key" = upsert_field_definition.key and d."archived_at" is not null) then
     raise exception 'field is archived; restore it first' using errcode = '55000', hint = 'CUSTOM_FIELD_ARCHIVED';
+  end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "app_private"."field_definitions" d
+    where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   insert into "app_private"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive", "rank")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false), v_rank)
@@ -4057,7 +4075,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:ee048266e7cb1f611f14e5105e9920c7d58da6d98e3a7b3b34ff624004a550bb
+-- @bsb-hash sha256:80c26664377103f3b5c50fc2651602366eb2413d186017c3c2a24d5a15e44cd4
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4175,6 +4193,12 @@ begin
     where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
       and d."key" = upsert_field_definition.key and d."archived_at" is not null) then
     raise exception 'field is archived; restore it first' using errcode = '55000', hint = 'CUSTOM_FIELD_ARCHIVED';
+  end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "better_supabase"."field_definitions" d
+    where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   insert into "better_supabase"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive", "rank")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false), v_rank)
@@ -5555,7 +5579,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:68461c436f47273aedd1f519a572df1b4aa0b1982b9cfe58614ca524ead0fb2b
+-- @bsb-hash sha256:204e387299d671e8d16f78f83889b428a47d8775b47a9e18208abb4188d3fde6
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5667,6 +5691,12 @@ begin
     where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
       and d."key" = upsert_field_definition.key and d."archived_at" is not null) then
     raise exception 'field is archived; restore it first' using errcode = '55000', hint = 'CUSTOM_FIELD_ARCHIVED';
+  end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "better_supabase"."field_definitions" d
+    where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   insert into "better_supabase"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive", "rank")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false), v_rank)
@@ -6853,7 +6883,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:34ce4601a15d41f129d4cc607e25edf729d437f76dd0588c2e4d526cbdf43433
+-- @bsb-hash sha256:ae32b7028d9160f23504b9528935128f92f6c9e506e45af3212d03bd1446be27
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6971,6 +7001,12 @@ begin
     where d."org_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
       and d."key" = upsert_field_definition.key and d."archived_at" is not null) then
     raise exception 'field is archived; restore it first' using errcode = '55000', hint = 'CUSTOM_FIELD_ARCHIVED';
+  end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "better_supabase"."field_definitions" d
+    where d."org_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
   insert into "better_supabase"."field_definitions" ("org_id", "entity", "key", "label", "type", "sensitive", "rank")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false), v_rank)

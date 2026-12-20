@@ -1,4 +1,5 @@
 import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
+import type { RecordOwner } from "./record-owner.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
@@ -11,6 +12,7 @@ import {
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
 import {
+  endedSessionCheck,
   conflict,
   extraFieldsArg,
   extraFieldsJson,
@@ -104,13 +106,17 @@ export const EXPENSE_TABLE: BlockSqlTableSpec = {
   typed: ["status"],
 };
 
-export function expenseStandaloneSql(ctx: BlockSqlContext): string {
-  const owner = recordOwner(ctx, {
+export const expenseOwner = (ctx: BlockSqlContext): RecordOwner =>
+  recordOwner(ctx, {
     block: "expenses",
     table: "expenses",
     noun: "expense",
     helper: "expense_is_mine",
+    key: ctx.permission("submit", moduleOperations("expenses").submit),
   });
+
+export function expenseStandaloneSql(ctx: BlockSqlContext): string {
+  const owner = expenseOwner(ctx);
 
   const employee = owner.employee;
   const table = ctx.table("expenses");
@@ -526,6 +532,8 @@ ${renderPolicy(makePolicy({ table, name: ctx.naming.rename("expenses_read"), com
   // The members who hold the approve key in the expenses' tenants, read once
   // per call: nobodyElse then looks them up instead of asking the access model
   // for every member of every expense.
+  const live = ctx.liveSession();
+
   const holdersCte = answersForOthers
     ? `with bsb_holders as materialized (
     ${approverHolders(ctx, `select hx.${e("tenant")} from ${table} hx where hx.${e("id")} = any (expense_self_decides_many.expense_ids)`, approve)}
@@ -545,7 +553,7 @@ declare
   v_owner uuid;
   v_user uuid;
   v_row ${table}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
 ${
   company
     ? `  if coalesce(create_expense.company, false) then
@@ -613,7 +621,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${table}%rowtype;
-begin${load("update_expense.expense_id")}${ownerOrManager(updateOthers)}${editable}
+begin${endedSessionCheck(ctx)}${load("update_expense.expense_id")}${ownerOrManager(updateOthers)}${editable}
   if update_expense.amount is not null and update_expense.amount < 0 then
     ${invalid("an amount is zero or more minor units")}
   end if;
@@ -644,7 +652,7 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;${linked === undefined ? "" : "\n  v_payload jsonb;\n  v_policy jsonb;"}
-begin${load("submit_expense.expense_id")}${ownerOrManager(updateOthers)}
+begin${endedSessionCheck(ctx)}${load("submit_expense.expense_id")}${ownerOrManager(updateOthers)}
   if ${status("v_row")} = 'submitted' then
     ${conflict("EXPENSE_ALREADY_SUBMITTED", "this expense is already submitted")}
   end if;
@@ -671,7 +679,7 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;
-begin${load("withdraw_expense.expense_id")}${ownerOrManager(withdrawOthers)}
+begin${endedSessionCheck(ctx)}${load("withdraw_expense.expense_id")}${ownerOrManager(withdrawOthers)}
   if ${status("v_row")} in ('approved', 'rejected', 'reimbursed') then
     ${conflict("EXPENSE_ALREADY_DECIDED", "this expense is already decided; it can't be withdrawn")}
   end if;
@@ -699,7 +707,7 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;
-begin${load("purge_expense.expense_id")}${
+begin${endedSessionCheck(ctx)}${load("purge_expense.expense_id")}${
     deleteSubmitted === undefined
       ? ownerOrManager(purgeOthers)
       : `
@@ -735,7 +743,7 @@ declare
   v_row ${table}%rowtype;
   v_decider uuid;
   v_self boolean;
-begin${load("decide_expense.expense_id")}
+begin${endedSessionCheck(ctx)}${load("decide_expense.expense_id")}
   if not (${SERVICE_CALLER} or ${decides("v_row")}) then
     ${forbidden("not allowed to decide this expense")}
   end if;
@@ -827,7 +835,7 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;
-begin${load("reimburse_expense.expense_id")}
+begin${endedSessionCheck(ctx)}${load("reimburse_expense.expense_id")}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${e("tenant")}`, reimburse)}) then
     ${forbidden("not allowed to reimburse expenses")}
   end if;
@@ -858,7 +866,7 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;${linked === undefined ? "" : "\n  v_payload jsonb;\n  v_policy jsonb;"}
-begin${load("reopen_expense.expense_id")}
+begin${endedSessionCheck(ctx)}${load("reopen_expense.expense_id")}
   if not (${SERVICE_CALLER} or (${decides("v_row")} and (not ${selfOf("v_row", "auth.uid()")} or ${nobodyElse("v_row", creatorOf("v_row"))} or ${topSelf("v_row")}))) then
     ${forbidden("not allowed to reopen this expense")}
   end if;
@@ -900,7 +908,7 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;
-begin${load("reverse_expense_reimbursement.expense_id")}
+begin${endedSessionCheck(ctx)}${load("reverse_expense_reimbursement.expense_id")}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${e("tenant")}`, reimburse)}) then
     ${forbidden("not allowed to reverse a reimbursement")}
   end if;
@@ -934,7 +942,7 @@ as $$
   ${holdersCte}select coalesce(array_agg(v_row.${e("id")}), '{}'::uuid[])
   from ${table} v_row${deciderMany === undefined ? "" : `, (select ${deciderMany("expense_self_decides_many.expense_ids")} as bsb_ids) bsb_decided`}
   where v_row.${e("id")} = any (expense_self_decides_many.expense_ids)
-    and auth.uid() is not null
+    and auth.uid() is not null${live === "true" ? "" : `\n    and ${live}`}
     and ((${selfOf("v_row", "auth.uid()")} and ${decides("v_row", deciderMany === undefined ? undefined : ` or coalesce(v_row.${e("id")} = any (bsb_decided.bsb_ids), false)`)} and ${nobodyElse("v_row", creatorOf("v_row"), answersForOthers ? "bsb_holders" : undefined)}) or ${topSelf("v_row")})
 $$;
 ${userGrant(`${fn("expense_self_decides_many")}(uuid[])`)}
@@ -963,9 +971,9 @@ set search_path = ''
 as $$
 declare
   v_row ${table}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
   select * into v_row from ${table} x where x.${e("id")} = get_expense.expense_id;
-  if not found or not (coalesce(${owner.requester("v_row")} = auth.uid(), false) or ${managed("v_row", manage)} or ${ctx.can("tenant", `v_row.${e("tenant")}`, read)}) then
+  if not found or not (${mine("v_row")} or ${managed("v_row", manage)} or ${ctx.can("tenant", `v_row.${e("tenant")}`, read)}) then
     ${fail("EXPENSE_NOT_FOUND", "no such expense", "P0002")}
   end if;
   return ${json("v_row")};
@@ -985,7 +993,7 @@ declare
   v_reader boolean := ${SERVICE_CALLER} or ${ctx.can("tenant", "list_expenses.tenant", read)};
   v_owner uuid;
   v_user uuid;
-begin
+begin${endedSessionCheck(ctx)}
 ${
   employee
     ? `  ${owner.resolve("list_expenses.tenant", "list_expenses.user_id", "list_expenses.employee_id")}
@@ -1034,7 +1042,7 @@ declare
   v_search text := ${searchPattern()};
   v_reader boolean := ${SERVICE_CALLER} or ${ctx.can("tenant", "page_expenses.tenant", read)};
   ${listDeclare(expensePage)}
-begin
+begin${endedSessionCheck(ctx)}
   if not (v_reader or ${ctx.can("tenant", "page_expenses.tenant", submit)}) then
     ${forbidden("not allowed to list expenses")}
   end if;

@@ -519,7 +519,11 @@ names.
 token (an OAuth client or an agent) may use. The access functions narrow
 every check to those keys, and `blocks.permissions.scopes` is merged over it.
 `delegation.interactiveOnly` lists the keys no delegated token or API key
-gets, whatever its scopes; a provider leaves them out of its scopes too. See
+gets, whatever its scopes; a provider leaves them out of its scopes too.
+`delegation.clients` lists the scopes each OAuth client may use, by
+`client_id` (`'*'` for the rest, `true` for every scope), so a provider that
+restricts clients in its own policies hands the same map to the access
+functions. See
 [Access](/docs/repository/permissions#delegated-tokens).
 
 ```ts

@@ -56,6 +56,44 @@ describe("tasks module", () => {
     );
   });
 
+  it("checks the archive key in an invoker trigger only when the app names one", () => {
+    const check = `'not allowed to archive or restore work items'`;
+    const plain = body("tasks");
+
+    expect(plain).not.toContain(check);
+    expect(plain).not.toContain("bsb_task_archive_guard");
+
+    const keyed = body("tasks", {
+      modules: { tasks: { permissions: { archive: "tasks.manage" } } },
+    });
+
+    const archive = keyed.slice(
+      keyed.indexOf("function better_supabase.bsb_task_archive_guard()"),
+      keyed.indexOf(
+        "execute function better_supabase.bsb_task_archive_guard()",
+      ),
+    );
+
+    expect(archive).not.toContain("security definer");
+    expect(archive).toContain(
+      `if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))`,
+    );
+    expect(archive).toContain(
+      `and not coalesce(better_supabase.can('tenant', new."tenant_id", 'tasks.manage'), false) then`,
+    );
+    expect(archive).toContain(check);
+    expect(archive).toContain(
+      'for each row when (old."archived_at" is distinct from new."archived_at")',
+    );
+
+    const guard = keyed.slice(
+      keyed.indexOf("function better_supabase.bsb_task_guard()"),
+      keyed.indexOf("create trigger bsb_task_guard"),
+    );
+
+    expect(guard).not.toContain(check);
+  });
+
   it("leaves out the lock when the app maps locked to null", () => {
     const kept = body("tasks");
 

@@ -98,6 +98,9 @@ declare
   v_at timestamptz := clock_timestamp();
   v_row ${entries}%rowtype;${employeeMode ? `\n  v_owner uuid := ${myEmployee("stop_timer.tenant")};` : ""}
 begin
+  if v_me is null or not ${ctx.can("tenant", "stop_timer.tenant", track)} then
+    ${fail("TIME_FORBIDDEN", "not allowed to track time here")}
+  end if;
   ${loadRecordUnguarded(
     `select * into v_row from ${entries} x
     where x.${e("tenant")} = stop_timer.tenant and x.${eOwner} = ${ownerVar} and ${running("x")}
@@ -127,7 +130,8 @@ security definer
 set search_path = ''
 as $$
   select ${entryJson("x")} from ${entries} x
-  where x.${e("tenant")} = running_timer.tenant and x.${e("user")} = auth.uid() and ${running("x")};
+  where x.${e("tenant")} = running_timer.tenant and x.${e("user")} = auth.uid() and ${running("x")}
+    and ${ctx.can("tenant", "running_timer.tenant", track)};
 $$;
 ${userGrant(`${fn("running_timer")}(${ctx.idType})`)}
 
@@ -140,7 +144,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(${entryJson("x")} order by x.${e("startedAt")} desc), '[]'::jsonb) from ${entries} x
-  where x.${e("tenant")} = running_timers.tenant and x.${e("user")} = auth.uid() and ${running("x")};
+  where x.${e("tenant")} = running_timers.tenant and x.${e("user")} = auth.uid() and ${running("x")}
+    and ${ctx.can("tenant", "running_timers.tenant", track)};
 $$;
 ${userGrant(`${fn("running_timers")}(${ctx.idType})`)}
 ${

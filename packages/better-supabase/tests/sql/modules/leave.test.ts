@@ -23,7 +23,7 @@ const options = (value: Record<string, unknown>): Layout => ({
 describe("leave module", () => {
   it("counts working days from options.workingDays", () => {
     expect(sqlOf(BASE)).toContain(
-      "extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])",
+      "extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5])",
     );
     expect(
       sqlOf(BASE, options({ workingDays: ["sun", "mon", "mon"] })),

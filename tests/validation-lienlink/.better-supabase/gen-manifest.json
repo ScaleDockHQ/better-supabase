@@ -58,7 +58,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
-      "hash": "sha256:58c89a9f491d452357bc8d5d891336136bd6124bf471f998b72cdee24e4c24de",
+      "hash": "sha256:8f1e412eb9ae3857fc587f783131ed0890ed1df1f476ed8c6dde7d9b32f0a067",
       "task": "sql"
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_022_profiles.sql",
-      "hash": "sha256:4191adea565728d9006ff2aaf32fea2ec17e1b1d4d5948a1b2bd67815a89ba05",
+      "hash": "sha256:7dcffd5f69006d1a7f48fc8346bd2856185b20aef3d56aaebe2a3a7fd1cdfa7d",
       "task": "sql"
     },
     {

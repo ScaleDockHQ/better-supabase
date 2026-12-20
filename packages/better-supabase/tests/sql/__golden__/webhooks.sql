@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:344c710cbbfb2e5f30cc5c25bb3a48f01f0b1b56cf67d7505e9a7f6dcc6729a7
+-- @bsb-hash sha256:887ac79410dbdd626e926164a39c72c28720ccd46fd790ee6a80257790d06eb4
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -107,6 +107,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;
@@ -838,7 +848,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:5c11433a850ae7ff50eb001b1b5c7758392d5d09a21501fd6e942bf445a811c4
+-- @bsb-hash sha256:7d4f8072e22879100e30b38853430366bf4c54aec4055c933715acf31eb803ba
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -962,6 +972,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;
@@ -1120,6 +1140,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if coalesce(dispatch_webhook.event_type, '') = '' then
     raise exception 'An event type is required' using errcode = '22023', hint = 'WEBHOOK_TYPE_REQUIRED';
@@ -1362,6 +1385,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
@@ -1413,6 +1439,9 @@ declare
   v_tenant uuid;
   v_enabled boolean;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select v."endpoint_id" into v_endpoint
   from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery;
   if not found then
@@ -1488,6 +1517,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select d."tenant_id", d."enabled" into v_tenant, v_enabled
   from "better_supabase"."webhook_endpoints" d where d."id" = rotate_webhook_secret.endpoint;
@@ -1566,6 +1598,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhooks.manage'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
@@ -1608,6 +1643,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select d."tenant_id" into v_tenant
   from "better_supabase"."webhook_endpoints" d where d."id" = update_webhook_endpoint.endpoint;
@@ -1654,6 +1692,9 @@ declare
   v_tenant uuid := list_webhook_endpoints.tenant;
   v_endpoints jsonb;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhooks.read'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
@@ -1680,6 +1721,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select d."tenant_id" into v_tenant
   from "better_supabase"."webhook_endpoints" d where d."id" = delete_webhook_endpoint.endpoint;
@@ -1772,7 +1816,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:3640833cf1a844badfea2ac9efaea6a7544eda065a97d4a121717d10041c5fd2
+-- @bsb-hash sha256:dfcc26cace39751de46c56e1e6907e3436b43ea7ba9daa455a8e0c63fcd19242
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1883,6 +1927,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "app_private"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;
@@ -2614,7 +2668,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:c1fcf72761393ab834baaa178deb65feb469874bc58d4ffe9bf283737362b2d7
+-- @bsb-hash sha256:0949cfd013ca28693a72e018fce1974989a5603776fa166c52e71f4f8bf50dee
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2720,6 +2774,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;
@@ -3594,7 +3658,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:bd78c2b320c9216f8d2be971afff09b2afb193900e01419b0e8ac47181ee7e8b
+-- @bsb-hash sha256:91ef8ae8193453d3bae7f055e6db9e5551c82804718213b972ff731547743782
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3691,6 +3755,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;
@@ -4418,7 +4492,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:fa7fa511e91cef011d9923071e7039251f14081a754334e79b694e338d525f4c
+-- @bsb-hash sha256:0a3fc6f9d24b96c53305abfa1ff10fa3cde32872c4457994cd0ac9dbebc77b5c
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4524,6 +4598,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;

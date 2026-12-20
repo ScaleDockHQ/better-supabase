@@ -706,6 +706,27 @@ blocks: [
 ],
 ```
 
+An OAuth client uses only the scopes `clients` lists for its `client_id`, or
+`true` for every scope; `'*'` covers the clients the map doesn't name. A scope
+its client may not use grants nothing, as if the token did not carry it.
+Without an entry and without `'*'`, a client may use the scopes `scopes` maps,
+or every scope when you map none. A raw per-permission scope such as
+`platform:user:manage` then grants a dynamically registered client nothing
+until you list it. Tokens without a `client_id`, such as an agent `act` your
+server signs, are not filtered. `authorization.delegation.clients` is the
+provider's map, and `blocks.permissions.clients` is merged over it;
+`better_supabase.client_may_use(client, scope)` answers it in SQL.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "permissions",
+    scopes: { "posts:write": ["posts.*"] },
+    clients: { "first-party-cli": true, "*": ["posts:write"] },
+  },
+],
+```
+
 `cap_allows` also reads the `bsb_permission_cap` claim that
 `forContext(context, { permissions })` sets, and refuses every key outside
 it. A check about another user (an inviter, the holders of a permission) is

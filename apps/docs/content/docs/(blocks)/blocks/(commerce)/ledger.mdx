@@ -86,6 +86,7 @@ accounts of those kinds, each against a source account the app opens once.
 `holder` ties an account to a record (`{ type, id }`), and
 `holderAccounts(subject)` lists a record's accounts with their balances; the
 [ledger binding](/docs/repository/record-bindings) renders them on the record page.
+Without a tenant, the list covers only the organizations the caller is a member of.
 
 `balance` is the sum of the account's entries, `held` what active holds
 reserve, and `available` the balance less what is held. Amounts come back as
@@ -134,7 +135,9 @@ balance, such as a gift card amount during checkout. `capture(holdId,
 { toAccountId, amount })` moves held funds to another account in one
 transaction and releases the rest, and `release(holdId)` gives the amount
 back. Holds past `expiresAt` are released by `expire_ledger_holds`, which the
-service role calls from a cron.
+service role calls from a cron. Placing, capturing and releasing a hold, like
+posting and reversing, refuse a read-only session (`ACTOR_READ_ONLY`), such
+as a read-only support session or an agent token.
 
 ## Blocks that post to the ledger
 

@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:d4f241e1e95da21a208a68e09cd5a0cb4517b93d04aa47b83ea9e9307e887c92
+-- @bsb-hash sha256:5ef99b2ce1140a345fde074caea98f6f4e469f9bf6b093a4acd5ec68aab58e98
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -113,6 +113,25 @@ create or replace function better_supabase.scope_permissions (
   select array[scope]
 $$;
 
+-- Whether the OAuth client client_id may use scope (authorization.delegation.clients,
+-- blocks.permissions.clients). A client the map doesn't name uses the '*'
+-- entry, or the mapped scopes when there is none, so a raw per-permission
+-- scope grants a client nothing until the app lists it.
+create or replace function better_supabase.client_may_use (
+  client text,
+  scope  text
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select coalesce(case client
+    when 'fixture-partner' then scope = any (array['members.read']::text[])
+    else true
+  end, false)
+$$;
+
 -- False when the token is narrower than the permission: an interactive-only
 -- key outside a user's own session, a permission cap (bsb_permission_cap)
 -- without the key, an API key (api_key) or a delegated token whose scopes
@@ -158,6 +177,8 @@ create or replace function better_supabase.cap_allows (
         end) s(scope)
       cross join lateral unnest(better_supabase.scope_permissions(s.scope)) k(key)
       where s.scope <> ''
+        and (coalesce(jwt ->> 'client_id', '') = ''
+          or better_supabase.client_may_use(jwt ->> 'client_id', s.scope))
         and better_supabase.permission_matches(k.key, cap_allows.permission)
     )
   end
@@ -1518,6 +1539,12 @@ grant execute
   on function better_supabase.scope_permissions(text)
   to anon, authenticated, service_role;
 
+revoke execute on function better_supabase.client_may_use(text, text) from public;
+
+grant execute
+  on function better_supabase.client_may_use(text, text)
+  to anon, authenticated, service_role;
+
 revoke execute on function better_supabase.cap_allows(text) from public;
 
 grant execute on function better_supabase.cap_allows(text) to anon, authenticated, service_role;
@@ -1798,6 +1825,21 @@ create or replace function "api"."scope_permissions" (
 revoke execute on function "api"."scope_permissions"(text) from public;
 
 grant execute on function "api"."scope_permissions"(text) to anon, authenticated, service_role;
+
+create or replace function "api"."client_may_use" (
+  client text,
+  scope  text
+)
+  returns boolean
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."client_may_use"($1, $2) $$;
+
+revoke execute on function "api"."client_may_use"(text, text) from public;
+
+grant execute on function "api"."client_may_use"(text, text) to anon, authenticated, service_role;
 
 create or replace function "api"."cap_allows" (
   permission text

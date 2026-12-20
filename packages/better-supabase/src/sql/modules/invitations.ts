@@ -11,6 +11,7 @@ import { sqlString } from "../../core/template.ts";
 import { createTrigger } from "../emit/trigger.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  endedSessionCheck,
   extraFieldsArg,
   memberAddedRecord,
   organizationMissing,
@@ -19,6 +20,7 @@ import {
   SERVICE_CALLER,
   writeExtraColumns,
 } from "../shared.ts";
+import { inviterRemovedSql } from "./invitations-inviter.ts";
 import {
   defaultRole,
   onAcceptColumns,
@@ -213,7 +215,7 @@ ${columns.join(",\n")}
 ${rerunnableUpgrade}${onAcceptColumns(ctx, t)}create unique index if not exists invitations_open_email_idx
   on ${t.table} (${c("tenant")}, lower(${c("email")})) where ${where};
 ${t.has("createdAt") ? `create index if not exists invitations_tenant_created_idx on ${t.table} (${c("tenant")}, ${c("createdAt")});\n` : `create index if not exists invitations_tenant_idx on ${t.table} (${c("tenant")});\n`}${updatedAtTrigger}${t.has("invitedBy") ? `create index if not exists invitations_invited_by_idx on ${t.table} (${c("invitedBy")});\n` : ""}${t.has("acceptedBy") ? `create index if not exists invitations_accepted_by_idx on ${t.table} (${c("acceptedBy")});\n` : ""}
-alter table ${t.table} enable row level security;
+${inviterRemovedSql(ctx, t, "invitation")}alter table ${t.table} enable row level security;
 ${revokeTable(t.table)}
 grant select on ${t.table} to authenticated;
 grant all on ${t.table} to service_role;
@@ -300,7 +302,7 @@ ${columns.join(",\n")}
 ${rerunnableUpgrade}${openEmailIndex}
   on ${p.table} (lower(${c("email")})) where ${where};
 ${updatedAtTrigger}${p.has("invitedBy") ? `create index if not exists platform_invitations_invited_by_idx on ${p.table} (${c("invitedBy")});\n` : ""}${p.has("acceptedBy") ? `create index if not exists platform_invitations_accepted_by_idx on ${p.table} (${c("acceptedBy")});\n` : ""}
-alter table ${p.table} enable row level security;
+${sharesTable(ctx) ? "" : inviterRemovedSql(ctx, p, "platform_invitation")}alter table ${p.table} enable row level security;
 ${revokeTable(p.table)}
 grant select on ${p.table} to authenticated;
 grant all on ${p.table} to service_role;
@@ -480,7 +482,7 @@ declare
   service boolean := ${SERVICE_CALLER};
   token text := encode(extensions.gen_random_bytes(${String(bytes)}), 'hex');
   created ${t.table};${p ? `\n  platform_created ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   ${validity(ctx)}
   if tenant is null then
     ${platformInvite(ctx, p)}
@@ -550,7 +552,7 @@ as $$
 declare
   token text := encode(extensions.gen_random_bytes(${String(bytes)}), 'hex');
   updated ${t.table};${p ? `\n  platform_updated ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   ${validity(ctx)}
   update ${t.table} i
   set ${c("tokenHash")} = ${tokenHash(ctx, "token")},
@@ -636,7 +638,7 @@ as $$
 #variable_conflict use_variable
 declare
   tenant text;
-begin
+begin${endedSessionCheck(ctx)}
   ${end(t, "revokedAt", `i.${t.col("id")} = invitation_id and (${SERVICE_CALLER} or ${canManage(ctx, "i")})`)}
   returning i.${t.col("tenant")}::text into tenant;
   if found then
@@ -658,7 +660,7 @@ as $$
 declare
   declined_id uuid;
   tenant text;
-begin
+begin${endedSessionCheck(ctx)}
   ${end(t, "declinedAt", `${hash(t)} and i.${t.col("expiresAt")} >= now()`)}
   returning i.${t.col("id")}, i.${t.col("tenant")}::text into declined_id, tenant;
   if declined_id is not null then
@@ -680,7 +682,7 @@ declare
   declined_id uuid;
   tenant text;
   invitee_email text;
-begin
+begin${endedSessionCheck(ctx)}
   select lower(u.email) into invitee_email
   from auth.users u
   where u.id = auth.uid()${confirmed};
@@ -921,7 +923,7 @@ as $$
 declare
   me uuid := auth.uid();
   invite ${t.table};${p ? `\n  pinvite ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   if me is null then
     ${fail("INVITATION_SIGN_IN", "Sign in to accept an invitation")}
   end if;

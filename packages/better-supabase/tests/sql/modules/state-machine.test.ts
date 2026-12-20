@@ -603,6 +603,12 @@ describe("state machine", () => {
     expect(sql).toContain("STATE_ACTOR_INVALID");
   });
 
+  it("takes who made a status change from the service role only", () => {
+    expect(machineSql(undefined)).toContain(
+      `perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(transition.actor::text, '') else coalesce(nullif(transition.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);`,
+    );
+  });
+
   it("writes no history for history: app and refuses to read it", () => {
     const sql = machineSql("app");
 

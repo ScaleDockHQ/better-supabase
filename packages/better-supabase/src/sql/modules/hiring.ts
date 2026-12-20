@@ -15,6 +15,7 @@ import { asColumnType } from "../column-type.ts";
 import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  endedSessionCheck,
   extraFieldsArg,
   fail,
   insertExtraColumns,
@@ -267,6 +268,7 @@ function build(ctx: BlockSqlContext): string {
   const appFields = extraFieldsArg(appExtras);
   const fn = (name: string): string => ctx.fn(name);
   const t = (table: string): string => ctx.table(table);
+  const sessionLive = endedSessionCheck(ctx);
 
   const appInsert = insertExtraColumns(
     t("applications"),
@@ -341,6 +343,17 @@ function build(ctx: BlockSqlContext): string {
     }
 
     return `(${checks.join(" or ")})`;
+  };
+
+  const memberInterviewer = (
+    row: string,
+    tenant: string,
+  ): string | undefined => {
+    const check = interviewerOf(row, "auth.uid()");
+
+    return check === undefined
+      ? undefined
+      : `(${check} and ${tenant} = any(array(select ${ctx.scope.members()})))`;
   };
 
   const interviewJson = (alias: string): string =>
@@ -602,7 +615,7 @@ as $$
 declare
   v_job ${t("jobs")};
   v_was text;
-begin
+begin${sessionLive}
   if not (${service} or ${jobAccess}) then
     ${fail("HIRING_FORBIDDEN", "not allowed to manage jobs")}
   end if;
@@ -692,7 +705,7 @@ declare
   v_row ${t("applications")};
   v_type text := coalesce(apply_to_job.candidate ->> 'type', ${sqlString(candidate)});
   v_id text := apply_to_job.candidate ->> 'id';
-begin
+begin${sessionLive}
   select * into v_job from ${t("jobs")} x where x.${j("id")} = apply_to_job.job;
   if v_job.${j("id")} is null or not (${service} or ${ctx.scope.can(`v_job.${j("tenant")}`, createKey)}) then
     ${fail("JOB_OPENING_NOT_FOUND", "no such job you can add applications to", "P0002")}
@@ -736,7 +749,7 @@ as $$
 declare
   v_row ${t("applications")};
   v_stage ${stages === undefined ? "uuid" : `${stages.table}.${stages.id}%type`};
-begin
+begin${sessionLive}
   select * into v_row from ${t("applications")} x where x.${a("id")} = close_application.application;
   if v_row.${a("id")} is null or not ${editable(`v_row.${a("tenant")}`)} then
     ${fail("HIRING_APPLICATION_NOT_FOUND", "no such application you can change", "P0002")}
@@ -773,6 +786,7 @@ ${userGrant(`${fn("close_application")}(uuid, text, text)`)}
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to ${ratingMax} and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 ${scoreRows ? `drop function if exists ${fn("submit_scorecard")}(uuid, integer, text, text);\n` : ""}-- @bsb-human-only
 create or replace function ${fn("submit_scorecard")}(application uuid, rating integer, recommendation text, notes text${scoreRows ? ", scores jsonb default null" : ""})
 returns jsonb
@@ -783,9 +797,9 @@ as $$
 declare
   v_row ${t("applications")};
   v_card ${t("scorecards")};
-begin
+begin${sessionLive}
   select * into v_row from ${t("applications")} x where x.${a("id")} = submit_scorecard.application;
-  if v_row.${a("id")} is null or not ${reviewable(interviewerOf("y", "auth.uid()"), `(${service} or ${ctx.scope.can(`v_row.${a("tenant")}`, scoreKey)})`, `${t("interviews")} y where y.${v("application")} = v_row.${a("id")}`)} then
+  if v_row.${a("id")} is null or not ${reviewable(memberInterviewer("y", `v_row.${a("tenant")}`), `(${service} or ${ctx.scope.can(`v_row.${a("tenant")}`, scoreKey)})`, `${t("interviews")} y where y.${v("application")} = v_row.${a("id")}`)} then
     ${fail("HIRING_APPLICATION_NOT_FOUND", "no such application you can review", "P0002")}
   end if;${refuse("scorecards", "notes", "submit_scorecard.notes", "HIRING_NOTES_UNSUPPORTED", "this scorecards table has no notes column")}${refuse("scorecards", "recommendation", "submit_scorecard.recommendation", "HIRING_RECOMMENDATION_UNSUPPORTED", "this scorecards table has no recommendation column")}${
     ctx.appOwned.includes("scorecards")
@@ -828,7 +842,7 @@ as $$
 declare
   v_row ${t("applications")};
   v_interview ${t("interviews")};
-begin
+begin${sessionLive}
   select * into v_row from ${t("applications")} x where x.${a("id")} = schedule_interview.application;
   if v_row.${a("id")} is null or not ${editable(`v_row.${a("tenant")}`)} then
     ${fail("HIRING_APPLICATION_NOT_FOUND", "no such application you can change", "P0002")}
@@ -1009,7 +1023,7 @@ export const HIRING: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "subjects", "pipelines"],
   // The pipelines module binds the applications table, so the table comes first.
   before: "pipelines",
-  integrates: ["outbox", "automations", "employees"],
+  integrates: ["outbox", "automations", "employees", "sessions"],
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,

@@ -59,8 +59,9 @@ ${indent}where not exists (select 1 from pg_catalog.pg_class c where c.oid = a.$
 /** The argument checks of `audit(..., statement => true)`. */
 function statementChecks(): string {
   return `  if audit.statement then
-    if audit.deferred or audit.tenant_path is not null or audit.tenant_function is not null then
-      raise exception 'audit(statement => true) does not combine with deferred, tenant_path or tenant_function';
+    if audit.deferred or audit.tenant_path is not null or audit.tenant_function is not null
+      or audit.redact_when is not null or audit.skip_when is not null then
+      raise exception 'audit(statement => true) does not combine with deferred, tenant_path, tenant_function, redact_when or skip_when';
     end if;
     if not exists (select 1 from pg_catalog.pg_index i where i.indrelid = audit.target and i.indisprimary) then
       raise exception 'audit(statement => true) needs a primary key on %', audit.target;
@@ -82,6 +83,7 @@ drop function if exists better_supabase.audit(regclass, text[], boolean, text[],
 drop function if exists better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure);
 drop function if exists better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure, boolean);
 drop function if exists better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure, boolean, boolean);
+drop function if exists better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure, boolean, boolean, text, text);
 
 -- select better_supabase.audit('public.customers', ignore => '{updated_at}');
 -- redact => '{api_key}' masks values but keeps them in changed;
@@ -107,6 +109,10 @@ drop function if exists better_supabase.audit(regclass, text[], boolean, text[],
 -- ('archived' for a status column). Don't ignore or redact the column.
 -- deferred => true audits at commit, once a block function has recorded its
 -- own entry (bsb.recorded), so the row isn't audited twice.
+-- redact_when and skip_when name functions (old_row jsonb, new_row jsonb)
+-- returning boolean, with null for the row an insert or delete lacks: redact
+-- then masks the redact columns only for rows it answers true for, and a row
+-- skip_when answers true for gets no entry.
 create or replace function better_supabase.audit(
   target regclass,
   ignore text[] default '{}',
@@ -122,7 +128,9 @@ create or replace function better_supabase.audit(
   deferred boolean default false,
   statement boolean default false,
   archive_column text default null,
-  archive_value text default null
+  archive_value text default null,
+  redact_when regprocedure default null,
+  skip_when regprocedure default null
 )
 returns void
 language plpgsql
@@ -199,7 +207,9 @@ ${statementChecks()}
     'tenant_path', case when audit.tenant_path is not null then jsonb_build_object('column', path_column, 'steps', path_steps) end,
     'tenant_function', audit.tenant_function::text,
     'archive_column', audit.archive_column,
-    'archive_value', audit.archive_value
+    'archive_value', audit.archive_value,
+    'redact_when', audit.redact_when::text,
+    'skip_when', audit.skip_when::text
   ));
   execute format('drop trigger if exists bsb_audit on %s', target);
   execute format('drop trigger if exists bsb_audit_update on %s', target);
@@ -361,7 +371,7 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure, boolean, boolean, text, text) from public, anon, authenticated;
+revoke execute on function better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure, boolean, boolean, text, text, regprocedure, regprocedure) from public, anon, authenticated;
 revoke execute on function better_supabase.unaudit(regclass) from public, anon, authenticated;
 revoke execute on function better_supabase.unaudit(text) from public, anon, authenticated;
 revoke execute on function better_supabase.audit_forget_dropped() from public, anon, authenticated;

@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:330803573b7f47eab23ad9d77a950cfe75c897e323b05ef0ea6a4123613585b0
+-- @bsb-hash sha256:e8f0991bcf65f6c32812eb8ee1bd9f72f5f3dccf772e9fcea89d61a2d98bd0f6
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1545,7 +1545,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(issue_invoice.actor::text, '') else coalesce(nullif(issue_invoice.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -1826,7 +1826,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(record_invoice_payment.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(record_invoice_payment.actor::text, '') else coalesce(nullif(record_invoice_payment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   -- A recorded reference is a replay that adds nothing, so it skips the check.
   v_reference := nullif(trim(record_invoice_payment.reference), '');
   if v_reference is not null and exists (
@@ -2542,7 +2542,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(void_invoice.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(void_invoice.actor::text, '') else coalesce(nullif(void_invoice.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(void_invoice.reason), ''), ''), true);
   update "better_supabase"."invoices" x set "status" = 'void', "voided_at" = now(),
     "void_reason" = nullif(trim(void_invoice.reason), ''), "updated_at" = now()
@@ -2634,7 +2634,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(write_off_invoice.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(write_off_invoice.actor::text, '') else coalesce(nullif(write_off_invoice.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   select * into v_row from "better_supabase"."invoices" x where x."id" = write_off_invoice.invoice;
   if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.manage' end), false))) is not true then
     if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
@@ -2731,7 +2731,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(reverse_invoice_payment.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(reverse_invoice_payment.actor::text, '') else coalesce(nullif(reverse_invoice_payment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(reverse_invoice_payment.reason), ''), ''), true);
   v_amount := coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   v_reversal := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.payment_reversal',
@@ -2924,7 +2924,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(create_invoice_charge.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(create_invoice_charge.actor::text, '') else coalesce(nullif(create_invoice_charge.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   insert into "better_supabase"."invoice_charges" ("tenant_id", "invoice_id", "amount", "currency", "description", "created_by")
   values (v_row."tenant_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
@@ -3013,7 +3013,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(delete_invoice_charge.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(delete_invoice_charge.actor::text, '') else coalesce(nullif(delete_invoice_charge.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   delete from "better_supabase"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "better_supabase"."invoices" x set
@@ -3456,7 +3456,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(record_party_payment.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(record_party_payment.actor::text, '') else coalesce(nullif(record_party_payment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   for v_alloc in
     select (x.value ->> 'invoiceId')::uuid as invoice, (x.value ->> 'amount')::bigint as amount
     from jsonb_array_elements(v_allocations) with ordinality x
@@ -3580,7 +3580,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(apply_party_credit.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(apply_party_credit.actor::text, '') else coalesce(nullif(apply_party_credit.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   v_was := v_row."status";
   v_payment := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.credit_applied',
     jsonb_build_array(
@@ -5678,7 +5678,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(allocate_payment.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(allocate_payment.actor::text, '') else coalesce(nullif(allocate_payment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   for v_alloc in
     select (x.value ->> 'invoiceId')::uuid as invoice, (x.value ->> 'amount')::bigint as amount,
       coalesce((x.value ->> 'takeDiscount')::boolean, true) as take
@@ -5887,7 +5887,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(unallocate_payment.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(unallocate_payment.actor::text, '') else coalesce(nullif(unallocate_payment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   for v_alloc in
     select * from "better_supabase"."invoice_allocations" b
     where b."tenant_id" = v_tenant and b."reference" = unallocate_payment.reference and b."unallocated_at" is null

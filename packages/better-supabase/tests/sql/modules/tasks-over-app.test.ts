@@ -260,13 +260,152 @@ const NUMBERED: AnyBlocksConfig = {
 };
 
 // One database per layout for the file; each check is rolled back.
-const db = liteLayouts([layoutOf(BLOCKS), layoutOf(NUMBERED, ["numbering"])]);
+const ARCHIVE_KEY: AnyBlocksConfig = {
+  tasks: { ...BLOCKS["tasks"], permissions: { archive: "tasks.archive" } },
+};
+
+const db = liteLayouts([
+  layoutOf(BLOCKS),
+  layoutOf(NUMBERED, ["numbering"]),
+  layoutOf(ARCHIVE_KEY),
+]);
 
 const run = (
   check: string,
   modules: AnyBlocksConfig = BLOCKS,
   extra: readonly string[] = [],
 ): Promise<void> => db.run(layoutOf(modules, extra), check);
+
+describe("tasks with permissions.archive", BOOT, () => {
+  it("archives and restores only with the archive key, not with write", async () => {
+    const MEMBER = "22222222-2222-4222-8222-222222222222";
+
+    await expect(
+      run(
+        `create table public.denied (permission text);
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.permission = can.permission) $$;
+do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
+  insert into public.denied values ('tasks.archive');
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  if better_supabase.archive_task(v_id, true)
+    or better_supabase.archive_tasks(array[v_id], true) -> 'skipped' <> to_jsonb(array[v_id]) then
+    raise exception 'archived without the archive key';
+  end if;
+  delete from public.denied;
+  if not better_supabase.archive_task(v_id, true) or not better_supabase.archive_task(v_id, false) then
+    raise exception 'the archive key did not archive and restore';
+  end if;
+end;
+$$;`,
+        ARCHIVE_KEY,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("checks the archive key on a direct update of archived_at, not in definer code", async () => {
+    const MEMBER = "22222222-2222-4222-8222-222222222222";
+
+    await expect(
+      run(
+        `create table public.denied (permission text);
+grant select on public.denied to authenticated;
+grant usage on schema auth to authenticated;
+grant execute on all functions in schema auth to authenticated;
+grant select, update on public.tickets to authenticated;
+create policy app_tickets_member on public.tickets for all to authenticated using (true) with check (true);
+create or replace function better_supabase.member_organization_ids(roles text[] default null)
+returns setof uuid language sql stable as $$ select '${TENANT}'::uuid $$;
+create or replace function better_supabase.tenant_ids_with(permission text)
+returns setof uuid language sql stable as $$ select '${TENANT}'::uuid $$;
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.permission = can.permission) $$;
+create or replace function public.app_archive(v_id uuid, archived boolean) returns void
+language sql security definer set search_path = '' as $$
+  update public.tickets set archived_at = case when archived then now() end where id = v_id
+$$;
+grant execute on function public.app_archive(uuid, boolean) to authenticated;
+create or replace function public.refused(v_id uuid, v_at timestamptz) returns boolean language plpgsql as $$
+begin
+  update public.tickets set archived_at = v_at where id = v_id;
+  return false;
+exception when insufficient_privilege then
+  return sqlerrm = 'not allowed to archive or restore work items';
+end;
+$$;
+grant execute on function public.refused(uuid, timestamptz) to authenticated;
+do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
+  insert into public.denied values ('tasks.archive');
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  update public.tickets set notes = 'edited' where id = v_id;
+  if not public.refused(v_id, now()) then
+    raise exception 'archived by a direct update without the archive key';
+  end if;
+  perform public.app_archive(v_id, true);
+  if (select archived_at from public.tickets where id = v_id) is null then
+    raise exception 'definer code did not archive for a member without the key';
+  end if;
+  if not public.refused(v_id, now() - interval '1 day') then
+    raise exception 'rewrote the archive time without the archive key';
+  end if;
+  if not public.refused(v_id, null) then
+    raise exception 'restored by a direct update without the archive key';
+  end if;
+  perform public.app_archive(v_id, false);
+  reset role;
+  ${SERVICE}
+  update public.tickets set archived_at = now() where id = v_id;
+  update public.tickets set archived_at = null where id = v_id;
+  delete from public.denied;
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  update public.tickets set archived_at = now() where id = v_id;
+  update public.tickets set archived_at = now() - interval '1 day' where id = v_id;
+  update public.tickets set archived_at = null where id = v_id;
+  if (select archived_at from public.tickets where id = v_id) is not null then
+    raise exception 'the archive key did not restore by a direct update';
+  end if;
+  reset role;
+end;
+$$;`,
+        ARCHIVE_KEY,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("leaves a direct update of archived_at to the write check without the key", async () => {
+    await expect(
+      run(
+        `${ALLOW}
+do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
+  ${AS_USER}
+  update public.tickets set archived_at = now() where id = v_id;
+  update public.tickets set archived_at = null where id = v_id;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+});
 
 describe("tasks over the app's numbered tickets", BOOT, () => {
   it("numbers a member's item through the entity trigger and returns the block's keys", async () => {

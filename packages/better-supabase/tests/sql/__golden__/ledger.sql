@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:bc3a0434da2dbf516dd57663b50d2ded795160799331e1978e2315cbeb4c0737
+-- @bsb-hash sha256:1c8faa5d26e695f148186a23e0ffeb8dca4663e7c4acabcdd1e217bc2f743735
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -461,6 +461,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -498,6 +501,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
@@ -587,6 +593,9 @@ declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_account from "better_supabase"."ledger_accounts" x where x."id" = place_ledger_hold.account_id;
   if not found or v_account."closed_at" is not null then
     raise exception 'ledger account not found' using errcode = 'P0002', hint = 'LEDGER_ACCOUNT_NOT_FOUND';
@@ -682,6 +691,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -730,6 +742,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = release_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -781,7 +796,7 @@ grant execute on function "better_supabase"."expire_ledger_holds"(integer) to se
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function "better_supabase"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -795,6 +810,7 @@ as $$
     from "better_supabase"."ledger_accounts" x
     left join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
     where (list_ledger_accounts.tenant is null or x."tenant_id" = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."tenant_id" = any(array(select better_supabase.member_organization_ids())))
       and (list_ledger_accounts.kind is null or x."kind" = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x."holder_type" = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x."holder_id" = list_ledger_accounts.holder_id)
@@ -988,7 +1004,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:a00a5c190254e34e0e3818cec896581621d87db0dce13604a33d3730ab9cb329
+-- @bsb-hash sha256:37b9e907556e9a8f9a3554898c7ec959bbca0269423a2b6322720d0c3902e101
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1479,6 +1495,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -1516,6 +1535,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
@@ -1615,6 +1637,9 @@ declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_account from "better_supabase"."ledger_accounts" x where x."id" = place_ledger_hold.account_id;
   if not found or v_account."closed_at" is not null then
     raise exception 'ledger account not found' using errcode = 'P0002', hint = 'LEDGER_ACCOUNT_NOT_FOUND';
@@ -1710,6 +1735,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -1758,6 +1786,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = release_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -1809,7 +1840,7 @@ grant execute on function "better_supabase"."expire_ledger_holds"(integer) to se
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function "better_supabase"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -1823,6 +1854,7 @@ as $$
     from "better_supabase"."ledger_accounts" x
     left join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
     where (list_ledger_accounts.tenant is null or x."tenant_id" = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."tenant_id" = any(array(select better_supabase.member_organization_ids())))
       and (list_ledger_accounts.kind is null or x."kind" = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x."holder_type" = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x."holder_id" = list_ledger_accounts.holder_id)
@@ -2021,7 +2053,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:c91d0342c4872ed1a27e291749f235e5dda758c5525016273a9fd81efb117eb2
+-- @bsb-hash sha256:887430b82c7d346c19407df85710da9fcbf2857d0cda882a195ddc080c12c24f
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2486,6 +2518,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -2523,6 +2558,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_old from "app_private"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
@@ -2612,6 +2650,9 @@ declare
   v_account "app_private"."ledger_accounts"%rowtype;
   v_row "app_private"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_account from "app_private"."ledger_accounts" x where x."id" = place_ledger_hold.account_id;
   if not found or v_account."closed_at" is not null then
     raise exception 'ledger account not found' using errcode = 'P0002', hint = 'LEDGER_ACCOUNT_NOT_FOUND';
@@ -2707,6 +2748,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "app_private"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -2755,6 +2799,9 @@ as $$
 declare
   v_row "app_private"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "app_private"."ledger_holds" x where x."id" = release_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -2806,7 +2853,7 @@ grant execute on function "app_private"."expire_ledger_holds"(integer) to servic
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function "app_private"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -2820,6 +2867,7 @@ as $$
     from "app_private"."ledger_accounts" x
     left join "app_private"."ledger_balances" y on y."account_id" = x."id"
     where (list_ledger_accounts.tenant is null or x."tenant_id" = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."tenant_id" = any(array(select better_supabase.member_organization_ids())))
       and (list_ledger_accounts.kind is null or x."kind" = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x."holder_type" = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x."holder_id" = list_ledger_accounts.holder_id)
@@ -3013,7 +3061,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:6d87e94fcc88af264efe09a4842b420ce4196b5de9c9eb0f22d4760c66367c56
+-- @bsb-hash sha256:77e6ed440505711d30f2d15fa82d026ab32ebe6c5cb3b097c60bad152cf55627
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3473,6 +3521,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -3510,6 +3561,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
@@ -3599,6 +3653,9 @@ declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_account from "better_supabase"."ledger_accounts" x where x."id" = place_ledger_hold.account_id;
   if not found or v_account."closed_at" is not null then
     raise exception 'ledger account not found' using errcode = 'P0002', hint = 'LEDGER_ACCOUNT_NOT_FOUND';
@@ -3694,6 +3751,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -3742,6 +3802,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = release_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -3793,7 +3856,7 @@ grant execute on function "better_supabase"."expire_ledger_holds"(integer) to se
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function "better_supabase"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -3807,6 +3870,7 @@ as $$
     from "better_supabase"."ledger_accounts" x
     left join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
     where (list_ledger_accounts.tenant is null or x."tenant_id" = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."tenant_id" = any(array(select better_supabase.member_organization_ids())))
       and (list_ledger_accounts.kind is null or x."kind" = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x."holder_type" = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x."holder_id" = list_ledger_accounts.holder_id)
@@ -4119,7 +4183,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:4bb4189dd95adca1a9a8ddf1d31db3b2e6b3f84e566770c0345b2f15e36a7ceb
+-- @bsb-hash sha256:9a75adf6d850ed155ddf0355187820c4d4189e02f297085ab883570c4f76d45b
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4565,6 +4629,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -4602,6 +4669,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
@@ -4691,6 +4761,9 @@ declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_account from "better_supabase"."ledger_accounts" x where x."id" = place_ledger_hold.account_id;
   if not found or v_account."closed_at" is not null then
     raise exception 'ledger account not found' using errcode = 'P0002', hint = 'LEDGER_ACCOUNT_NOT_FOUND';
@@ -4786,6 +4859,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -4834,6 +4910,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = release_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -4885,7 +4964,7 @@ grant execute on function "better_supabase"."expire_ledger_holds"(integer) to se
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function "better_supabase"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -4899,6 +4978,7 @@ as $$
     from "better_supabase"."ledger_accounts" x
     left join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
     where (list_ledger_accounts.tenant is null or x."tenant_id" = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."tenant_id" = any(array(select better_supabase.member_organization_ids())))
       and (list_ledger_accounts.kind is null or x."kind"::text = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x."holder_type" = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x."holder_id" = list_ledger_accounts.holder_id)
@@ -5092,7 +5172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:6c2ec0829524b260061da629bc40505dc503c00bb65e85e94f8387bef5839c0e
+-- @bsb-hash sha256:ed5be9465d4cab85e168640890ef41bb3a3690d2c5cbe6aa5d6937be27e3e2e9
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5552,6 +5632,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', post_ledger_transaction.tenant, 'ledger.post'), false)) then
     raise exception 'not allowed to post ledger transactions' using errcode = '42501', hint = 'LEDGER_FORBIDDEN';
   end if;
@@ -5589,6 +5672,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_old from "better_supabase"."ledger_transactions" x where x."id" = reverse_ledger_transaction.transaction_id;
   if not found then
@@ -5678,6 +5764,9 @@ declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_account from "better_supabase"."ledger_accounts" x where x."id" = place_ledger_hold.account_id;
   if not found or v_account."closed_at" is not null then
     raise exception 'ledger account not found' using errcode = 'P0002', hint = 'LEDGER_ACCOUNT_NOT_FOUND';
@@ -5773,6 +5862,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = capture_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -5821,6 +5913,9 @@ as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into v_row from "better_supabase"."ledger_holds" x where x."id" = release_ledger_hold.hold_id;
   if not found then
     raise exception 'ledger hold not found' using errcode = 'P0002', hint = 'LEDGER_HOLD_NOT_FOUND';
@@ -5872,7 +5967,7 @@ grant execute on function "better_supabase"."expire_ledger_holds"(integer) to se
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function "better_supabase"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -5886,6 +5981,7 @@ as $$
     from "better_supabase"."ledger_accounts" x
     left join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
     where (list_ledger_accounts.tenant is null or x."org_id" = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."org_id" = any(array(select better_supabase.member_organization_ids())))
       and (list_ledger_accounts.kind is null or x."kind" = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x."holder_type" = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x."holder_id" = list_ledger_accounts.holder_id)

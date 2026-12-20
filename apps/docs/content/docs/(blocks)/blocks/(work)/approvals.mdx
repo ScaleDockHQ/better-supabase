@@ -82,7 +82,7 @@ blocks: [
 | `mode`                                        | `"authorize"` | `"confirm"` lets the requester approve their own request as a second look; see [confirm or authorize](#confirm-or-authorize)                         |
 | `run`                                         | none          | `{ transition: "<status>" }` through the [state machine](/docs/blocks/state-machine), or `{ queue: "<queue>" }` through [jobs](/docs/blocks/queue)   |
 
-A subject can have one pending request per action (`APPROVAL_PENDING`). The subject types that leave, expenses and time tracking file themselves (`leave_request`, `expense`, `timesheet`) are refused from `request_approval` for anyone but the service role (`APPROVAL_SUBJECT_BLOCK_FILED`), and those blocks only act on a decision of the request their own row points at. A rejection on any step closes the request. An approver decides a step once, and `delegate(id, userId)` hands their place on the step to another member of the organization, who is then asked.
+A subject can have one pending request per action in an organization (`APPROVAL_PENDING`); the same subject id in another organization has its own. The unique index `approval_requests_pending_tenant_idx` on `(tenant, subject_type, subject_id, action) where status = 'pending'` enforces it, and `open_approval` names that index as its conflict target, so any other unique violation raises as itself. Keep that shape if you create the index yourself: an index with other columns or another predicate under that name leaves `open_approval` without an arbiter, and it fails with SQLSTATE `42P10`. In custom mode, where your tables back the block, `open_approval` looks for the pending request before it inserts; add the same unique index to your table to close the race between two concurrent requests. The subject types that leave, expenses and time tracking file themselves (`leave_request`, `expense`, `timesheet`) are refused from `request_approval` for anyone but the service role (`APPROVAL_SUBJECT_BLOCK_FILED`), and those blocks only act on a decision of the request their own row points at. A rejection on any step closes the request. An approver decides a step once, and `delegate(id, userId)` hands their place on the step to another member of the organization, who is then asked.
 
 An action name may have dotted segments, such as `quote.send` or `access.member.role.update`, so an action catalog keeps its own keys. A floor under the action `"*"` covers every action of its subject type that has no floor of its own, such as every tool an AI agent can call. A floor under the subject type `"*"` holds an action for every subject type, so one floor covers `quote.send` whether it is filed on a chat thread, an MCP client or a workflow run. The most specific floor wins: the subject type and action, then the subject type's `"*"`, then the action under `"*"`, then `"*"` under `"*"`.
 
@@ -292,7 +292,7 @@ const done = await approvals
 
 ## Use an approval once
 
-`isApproved` answers whether a subject was approved, which suits a status change. For an operation such as a refund or an export, bind the approval to the exact request and use it once. Pass a fingerprint when you file the request, and call `consume` with the same fingerprint right before the operation runs:
+`isApproved` answers whether a subject was approved, among the requests of the organizations the caller is a member of, which suits a status change. For an operation such as a refund or an export, bind the approval to the exact request and use it once. Pass a fingerprint when you file the request, and call `consume` with the same fingerprint right before the operation runs:
 
 ```ts
 import { approvalFingerprint } from "better-supabase/blocks/approvals";
@@ -507,6 +507,15 @@ the comment "the requester left the organization".
 `cancel_approvals_for(member, tenant)` does the same on demand, for the
 service role, and returns how many requests it cancelled.
 
+An approver decides as an active member of the request's organization: a
+member who is removed, suspended or disabled no longer matches a policy's
+`users`, `role` or `team`, and a delegation to them lapses. A `team` matches
+only a team of the request's organization. Set `options.externalApprovers` to
+`true` when a policy names people outside the organization, such as an outside
+accountant: named users and delegates then decide without a membership, and a
+suspended membership there still refuses them. Requests without an organization
+keep their named users either way.
+
 ## Expiry and reminders
 
 Schedule both functions with pg_cron or the [jobs](/docs/blocks/queue) drain. `remind_approvals(after)` asks the current step's approvers again for requests pending longer than `after` (default one day), once per `after`.
@@ -625,6 +634,18 @@ const client = createApprovals({
   transport,
   fields: z.object({ priority: z.number().int().positive().nullable() }),
 });
+```
+
+Any caller who may file a request sets these fields. A column that records
+where a request came from, such as the agent run, tool call or workflow behind
+it, belongs to your server: list it in `options.serviceFields` and only the
+service role sets it, while another caller passing it gets `APPROVAL_FORBIDDEN`.
+Each name must be one of the columns your schema files add.
+
+```ts title="better-supabase.config.ts"
+approvals: {
+  options: { serviceFields: ["agent_run_id", "tool_call_id", "source"] },
+},
 ```
 
 Columns you add to `approval_policies` with `alter table` in your own schema files are fields of the block ([details](/docs/blocks/sql#columns-your-files-add-to-a-block-table)): the same way, such as a description. It needs `tenantPolicies`. `savePolicy` writes them from `fields`, where a key left out keeps its value, and `listPolicies` and `savePolicy` return them under `fields`.

@@ -1,6 +1,6 @@
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:1a2f5f09efd0f519a1b661804d6ffb67c28395b7383e1fa10054b43a82a253ac
+-- @bsb-hash sha256:da4710cc6709b2fc394b44975938ff5d718b397d8cb9d7a5366c8b0378485cdf
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,6 +46,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."username" is distinct from old."username"
+    and lower(new."username") = any (array['admin', 'administrator', 'api', 'app', 'auth', 'billing', 'help', 'login', 'logout', 'me', 'null', 'root', 'settings', 'signup', 'support', 'system', 'www']) then
+    raise exception 'This username is reserved' using errcode = '22023', hint = 'PROFILE_USERNAME_RESERVED';
   end if;
   return new;
 end;

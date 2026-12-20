@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:ec6a398bbe66fea4c282e43a0b038093b4055ae550dbe8ac59872ea53fd401c2
+-- @bsb-hash sha256:ef3c433ca865ee2b55be3bacc5f0db795dc7012dc1099c86a3b7ca1073e85ef1
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -514,15 +514,22 @@ revoke execute on function "better_supabase"."close_leave_year"(uuid, integer) f
 grant execute on function "better_supabase"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.
 create or replace function "better_supabase"."leave_working_days"(starts_on date, ends_on date)
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
+  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * 5
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5]))
+  end
 $$;
 revoke execute on function "better_supabase"."leave_working_days"(date, date) from public, anon;
 grant execute on function "better_supabase"."leave_working_days"(date, date) to authenticated, service_role;
@@ -887,7 +894,8 @@ grant execute on function "better_supabase"."cancel_leave_request"(uuid) to auth
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.
 
 create or replace function "better_supabase"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
 returns jsonb
@@ -1653,7 +1661,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:3ad6a9e51fcd9d3d398d5d43e6ee2e8d6959f50ea35f696da64b276f56fb8eb5
+-- @bsb-hash sha256:2535fce10e89a69b27af8c8f15fc1f5c4443808306f6056bac61a9139be3a853
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2222,15 +2230,22 @@ revoke execute on function "better_supabase"."close_leave_year"(uuid, integer) f
 grant execute on function "better_supabase"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.
 create or replace function "better_supabase"."leave_working_days"(starts_on date, ends_on date)
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
+  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * 5
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5]))
+  end
 $$;
 revoke execute on function "better_supabase"."leave_working_days"(date, date) from public, anon;
 grant execute on function "better_supabase"."leave_working_days"(date, date) to authenticated, service_role;
@@ -2673,7 +2688,8 @@ grant execute on function "better_supabase"."cancel_leave_request"(uuid) to auth
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.
 
 create or replace function "better_supabase"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
 returns jsonb
@@ -3690,7 +3706,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:d6d5572e81ba0ec9a284b19364242d2319621a394757c3d55c0ef841be1548f6
+-- @bsb-hash sha256:fe4f747a0414737716043a052cf26ec103c246582cd7d0ce09e2d934c3999060
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4208,15 +4224,22 @@ revoke execute on function "app_private"."close_leave_year"(uuid, integer) from 
 grant execute on function "app_private"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.
 create or replace function "app_private"."leave_working_days"(starts_on date, ends_on date)
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
+  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * 5
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5]))
+  end
 $$;
 revoke execute on function "app_private"."leave_working_days"(date, date) from public, anon;
 grant execute on function "app_private"."leave_working_days"(date, date) to authenticated, service_role;
@@ -4581,7 +4604,8 @@ grant execute on function "app_private"."cancel_leave_request"(uuid) to authenti
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.
 
 create or replace function "app_private"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
 returns jsonb
@@ -5347,7 +5371,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:d4da761cc8139d9b327425bcb4ca6a302b020172fcb8d8197cb659bdaa8ce98c
+-- @bsb-hash sha256:6f2e5b149c941d0e499dcbffa0fd219be558cd0e56643536f2d82cf6d19092b9
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5860,15 +5884,22 @@ revoke execute on function "better_supabase"."close_leave_year"(uuid, integer) f
 grant execute on function "better_supabase"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.
 create or replace function "better_supabase"."leave_working_days"(starts_on date, ends_on date)
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
+  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * 5
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5]))
+  end
 $$;
 revoke execute on function "better_supabase"."leave_working_days"(date, date) from public, anon;
 grant execute on function "better_supabase"."leave_working_days"(date, date) to authenticated, service_role;
@@ -6233,7 +6264,8 @@ grant execute on function "better_supabase"."cancel_leave_request"(uuid) to auth
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.
 
 create or replace function "better_supabase"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
 returns jsonb
@@ -7194,7 +7226,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:fbaef913e9ec3f03a4b49070fe05718be652f9ef27b1563453158a906c937b2a
+-- @bsb-hash sha256:a19b36b0810d1080c6c5c836cfdfe8defe23439f80d50320fe0a895bccf38dfd
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7698,15 +7730,22 @@ revoke execute on function "better_supabase"."close_leave_year"(uuid, integer) f
 grant execute on function "better_supabase"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.
 create or replace function "better_supabase"."leave_working_days"(starts_on date, ends_on date)
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
+  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * 5
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5]))
+  end
 $$;
 revoke execute on function "better_supabase"."leave_working_days"(date, date) from public, anon;
 grant execute on function "better_supabase"."leave_working_days"(date, date) to authenticated, service_role;
@@ -8067,7 +8106,8 @@ grant execute on function "better_supabase"."cancel_leave_request"(uuid) to auth
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.
 
 create or replace function "better_supabase"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
 returns jsonb
@@ -8826,7 +8866,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:da51d78e41d885e950599ea666a1bf904232038bd961784c6623223cf54e6098
+-- @bsb-hash sha256:de2094f6f1d05baf85ab6a4c737079150ebc4df9880a0df978b756d8dd5cfb06
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9339,15 +9379,22 @@ revoke execute on function "better_supabase"."close_leave_year"(uuid, integer) f
 grant execute on function "better_supabase"."close_leave_year"(uuid, integer) to authenticated, service_role;
 
 -- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.
 create or replace function "better_supabase"."leave_working_days"(starts_on date, ends_on date)
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (array[1, 2, 3, 4, 5])
+  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * 5
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (array[1, 2, 3, 4, 5]))
+  end
 $$;
 revoke execute on function "better_supabase"."leave_working_days"(date, date) from public, anon;
 grant execute on function "better_supabase"."leave_working_days"(date, date) to authenticated, service_role;
@@ -9712,7 +9759,8 @@ grant execute on function "better_supabase"."cancel_leave_request"(uuid) to auth
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.
 
 create or replace function "better_supabase"."update_leave_request"(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null)
 returns jsonb

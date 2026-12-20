@@ -63,6 +63,7 @@ const BLOCKS: AnyBlocksConfig = {
   permissions: { model: "provider" },
   approvals: {
     options: {
+      externalApprovers: true,
       tenantPolicies: true,
       conditions: "payload",
       policyExtraColumns: { description: "text" },

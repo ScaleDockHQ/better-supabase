@@ -43,6 +43,9 @@ export function moduleLayout(
     ...(config.authorization?.delegation?.scopes
       ? { delegationScopes: config.authorization.delegation.scopes }
       : {}),
+    ...(config.authorization?.delegation?.clients
+      ? { delegationClients: config.authorization.delegation.clients }
+      : {}),
     ...(config.authorization?.delegation?.interactiveOnly
       ? {
           delegationInteractiveOnly:

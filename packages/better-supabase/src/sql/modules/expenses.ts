@@ -27,21 +27,20 @@ import { expenseAccountingSources } from "./expenses-accounting.ts";
 import {
   EXPENSE_REPORT_RESERVED,
   EXPENSE_REPORT_SUBJECT,
-  expenseApprovals,
   expensePolicy,
   expensesFunctions,
 } from "./expenses-functions.ts";
 import { standaloneContract } from "./expenses-standalone-contract.ts";
 import {
+  expenseApprovals,
   EXPENSE_SUBJECT,
   expensesStandalone,
   standaloneApprovals,
   standalonePolicy,
 } from "./expenses-standalone-policy.ts";
-import { EXPENSE_TABLE } from "./expenses-standalone.ts";
+import { EXPENSE_TABLE, expenseOwner } from "./expenses-standalone.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
-import { recordOwner } from "./record-owner.ts";
 
 const REPORT_PAYLOAD = [
   "organizationId",
@@ -489,12 +488,7 @@ const CONTRIBUTES: BlockContributes = {
                           id: own.col("expenses", "id"),
                           tenant: own.col("expenses", "tenant"),
                           requester: (alias) =>
-                            recordOwner(own, {
-                              block: "expenses",
-                              table: "expenses",
-                              noun: "expense",
-                              helper: "expense_is_mine",
-                            }).requester(alias),
+                            expenseOwner(own).requester(alias),
                         },
                         subjectId,
                       ),
@@ -548,7 +542,14 @@ export const EXPENSES: BlockSqlDefinition = {
       ? REQUIRES.filter((name) => name !== "approvals")
       : [...REQUIRES];
   },
-  integrates: ["outbox", "audit", "attachments", "employees", "accounting"],
+  integrates: [
+    "outbox",
+    "audit",
+    "attachments",
+    "employees",
+    "accounting",
+    "sessions",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

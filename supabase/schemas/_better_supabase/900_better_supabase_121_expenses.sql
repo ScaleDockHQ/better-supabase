@@ -1,6 +1,6 @@
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:f4f2683a22d7ce6249d9258f6885c77325b211c15d1b76fec67dc89e43edaf4b
+-- @bsb-hash sha256:8db1e37055c22c509223a242d5b82d8298f8048f3faa25f01ee579f1089e2fe2
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -168,6 +168,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_expense_category.tenant, 'expenses.manage'), false)) then
     raise exception 'not allowed to manage expense categories' using errcode = '42501', hint = 'EXPENSES_FORBIDDEN';
   end if;
@@ -218,6 +221,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."expense_categories" c where c."id" = archive_expense_category.category_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'expenses.manage'), false)) then
     raise exception 'no such expense category you can manage' using errcode = 'P0002', hint = 'EXPENSE_CATEGORY_NOT_FOUND';
@@ -259,6 +265,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."expense_categories" c where c."id" = restore_expense_category.category_id for update;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'expenses.manage'), false)) then
     raise exception 'no such expense category you can manage' using errcode = 'P0002', hint = 'EXPENSE_CATEGORY_NOT_FOUND';
@@ -298,6 +307,9 @@ create or replace function "better_supabase"."list_expense_categories" (
   as $$
 #variable_conflict use_column
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_expense_categories.tenant, 'expenses.read'), false)) or coalesce(better_supabase.can('tenant', list_expense_categories.tenant, 'expenses.submit'), false)) then
     raise exception 'not allowed to read expense categories' using errcode = '42501', hint = 'EXPENSES_FORBIDDEN';
   end if;
@@ -351,6 +363,9 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_expense_categories.tenant, 'expenses.read'), false)) or coalesce(better_supabase.can('tenant', page_expense_categories.tenant, 'expenses.submit'), false)) then
     raise exception 'not allowed to read expense categories' using errcode = '42501', hint = 'EXPENSES_FORBIDDEN';
   end if;
@@ -556,13 +571,20 @@ create or replace function "better_supabase"."expense_report_state" (
   report_id uuid
 )
   returns text
-  language sql
+  language plpgsql
   stable
   security definer
   set search_path = ''
   as $$
-  select case when (case when p."cancelled_at" is not null then 'cancelled' when p."reimbursed_at" is not null then 'reimbursed' when p."approved_at" is not null then 'approved' when p."submitted_at" is not null then 'submitted' else 'draft' end) in ('approved', 'reimbursed', 'cancelled') then 'locked' when ((case when p."cancelled_at" is not null then 'cancelled' when p."reimbursed_at" is not null then 'reimbursed' when p."approved_at" is not null then 'approved' when p."submitted_at" is not null then 'submitted' else 'draft' end) = 'draft' or ((case when p."cancelled_at" is not null then 'cancelled' when p."reimbursed_at" is not null then 'reimbursed' when p."approved_at" is not null then 'approved' when p."submitted_at" is not null then 'submitted' else 'draft' end) = 'submitted' and exists (select 1 from "better_supabase"."approval_requests" ap where ap."id" = p."approval_id" and ap."status" in ('rejected', 'expired')))) then 'open' else 'submitted' end
-  from "better_supabase"."expense_reports" p where p."id" = expense_report_state.report_id
+begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
+  return (
+    select case when (case when p."cancelled_at" is not null then 'cancelled' when p."reimbursed_at" is not null then 'reimbursed' when p."approved_at" is not null then 'approved' when p."submitted_at" is not null then 'submitted' else 'draft' end) in ('approved', 'reimbursed', 'cancelled') then 'locked' when ((case when p."cancelled_at" is not null then 'cancelled' when p."reimbursed_at" is not null then 'reimbursed' when p."approved_at" is not null then 'approved' when p."submitted_at" is not null then 'submitted' else 'draft' end) = 'draft' or ((case when p."cancelled_at" is not null then 'cancelled' when p."reimbursed_at" is not null then 'reimbursed' when p."approved_at" is not null then 'approved' when p."submitted_at" is not null then 'submitted' else 'draft' end) = 'submitted' and exists (select 1 from "better_supabase"."approval_requests" ap where ap."id" = p."approval_id" and ap."status" in ('rejected', 'expired')))) then 'open' else 'submitted' end
+    from "better_supabase"."expense_reports" p where p."id" = expense_report_state.report_id
+  );
+end;
 $$;
 
 revoke execute on function "better_supabase"."expense_report_state"(uuid) from public, anon;
@@ -719,6 +741,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if auth.uid() is null or not coalesce(better_supabase.can('tenant', create_expense_report.tenant, 'expenses.submit'), false) then
     raise exception 'not allowed to submit expenses here' using errcode = '42501', hint = 'EXPENSES_FORBIDDEN';
   end if;
@@ -780,6 +805,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."expense_reports" x where x."id" = create_expense_line.report_id for update;
   if not found then
@@ -863,6 +891,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_line from "better_supabase"."expense_lines" l where l."id" = update_expense_line.line_id;
   if not found then
     raise exception 'no such expense line' using errcode = 'P0002', hint = 'EXPENSE_LINE_NOT_FOUND';
@@ -941,6 +972,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_line from "better_supabase"."expense_lines" l where l."id" = delete_expense_line.line_id;
   if not found then
     raise exception 'no such expense line' using errcode = 'P0002', hint = 'EXPENSE_LINE_NOT_FOUND';
@@ -986,6 +1020,9 @@ declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."expense_reports" x where x."id" = check_expense_report.report_id;
   if not found then
     raise exception 'no such expense report' using errcode = 'P0002', hint = 'EXPENSE_REPORT_NOT_FOUND';
@@ -1025,6 +1062,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."expense_reports" x where x."id" = submit_expense_report.report_id for update;
   if not found then
@@ -1162,6 +1202,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."expense_reports" x where x."id" = reimburse_expense_report.report_id for update;
   if not found then
     raise exception 'no such expense report' using errcode = 'P0002', hint = 'EXPENSE_REPORT_NOT_FOUND';
@@ -1231,6 +1274,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."expense_reports" x where x."id" = cancel_expense_report.report_id for update;
   if not found then
     raise exception 'no such expense report' using errcode = 'P0002', hint = 'EXPENSE_REPORT_NOT_FOUND';
@@ -1286,6 +1332,9 @@ declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select * into v_row from "better_supabase"."expense_reports" x where x."id" = get_expense_report.report_id;
   if not found then
     raise exception 'no such expense report' using errcode = 'P0002', hint = 'EXPENSE_REPORT_NOT_FOUND';
@@ -1324,6 +1373,9 @@ create or replace function "better_supabase"."list_expense_reports" (
 declare
   v_reader boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_expense_reports.tenant, 'expenses.read'), false));
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (v_reader or coalesce(better_supabase.can('tenant', list_expense_reports.tenant, 'expenses.submit'), false)) then
     raise exception 'not allowed to list expense reports' using errcode = '42501', hint = 'EXPENSES_FORBIDDEN';
   end if;
@@ -1394,6 +1446,9 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (v_reader or coalesce(better_supabase.can('tenant', page_expense_reports.tenant, 'expenses.submit'), false)) then
     raise exception 'not allowed to list expense reports' using errcode = '42501', hint = 'EXPENSES_FORBIDDEN';
   end if;

@@ -649,7 +649,14 @@ export default defineConfig({
     // (seeded by a data migration), and admins override a role's keys per
     // organization in `permission_overrides`. switch_organization writes
     // app_metadata.tenant_id; the token hook copies it into the access token.
-    { block: "permissions", model: "catalog", activeTenant: "claim" },
+    {
+      block: "permissions",
+      model: "catalog",
+      activeTenant: "claim",
+      // The pgTAP suite signs a token for this OAuth client: it may use only
+      // members.read, whatever else its scope claim carries.
+      clients: { "fixture-partner": ["members.read"] },
+    },
     // Internal per-record shares: a member reaches one work item without the
     // role. Tasks opt in with tasks.share.
     "record-shares",
@@ -951,6 +958,7 @@ export default defineConfig({
     {
       block: "tasks",
       tables: { projects: "work_projects" },
+      permissions: { archive: "tasks.manage" },
       names: {
         task: { name: "work_item", url: "/work" },
         // The app table `public.projects` is already the `project` subject.

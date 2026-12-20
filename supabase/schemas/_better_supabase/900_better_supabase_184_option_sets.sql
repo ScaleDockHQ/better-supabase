@@ -1,6 +1,6 @@
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:fdc01aac2aba80a3d09b5b3f75b93ffdfc507b92e609b46c2ba462546b2a106f
+-- @bsb-hash sha256:dd81ba7c2428794be9e7b26f2bef491bae7e67773891c865a7c2660e739b6e88
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -560,7 +560,8 @@ revoke execute on function "better_supabase"."get_option_set"(uuid) from public,
 grant execute on function "better_supabase"."get_option_set"(uuid) to authenticated, service_role;
 
 -- The default option set of a field, created from its template on first use.
--- Returns it with its items.
+-- Returns it with its items. A scope_id needs a field bound with a scope
+-- column. A read-only session reads an existing set but can't create one.
 create or replace function "better_supabase"."ensure_option_set" (
   tenant       uuid,
   subject_type text,
@@ -577,6 +578,18 @@ declare
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', ensure_option_set.tenant, 'option_sets.read'), false)) then
     raise exception 'not allowed to read option sets' using errcode = '42501', hint = 'OPTION_SET_FORBIDDEN';
+  end if;
+  if ensure_option_set.scope_id is not null and (length(ensure_option_set.scope_id) > 200
+    or not (ensure_option_set.subject_type || '.' || ensure_option_set.field = any ('{}'::text[]))) then
+    raise exception 'scope_id is for a field bound with a scope column, in at most 200 characters' using errcode = '22023', hint = 'OPTION_SET_SCOPE_INVALID';
+  end if;
+  if not (auth.role() = 'service_role' or better_supabase.actor_may_write()) and not exists (
+    select 1 from "better_supabase"."option_sets" x
+    where x."tenant_id" = ensure_option_set.tenant and x."subject_type" = ensure_option_set.subject_type
+      and x."field" = ensure_option_set.field
+      and x."scope_id" is not distinct from ensure_option_set.scope_id and x."archived_at" is null
+  ) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   v_set := "better_supabase"."default_option_set"(ensure_option_set.tenant, ensure_option_set.subject_type, ensure_option_set.field, ensure_option_set.scope_id);
   return (select to_jsonb(y) || jsonb_build_object('items', coalesce((

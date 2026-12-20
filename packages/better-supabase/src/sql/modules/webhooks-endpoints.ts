@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { HookNames } from "./webhooks-sql.ts";
 
 import { loadRecordUnguarded } from "../record-guard.ts";
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import { endedSessionCheck, fail, SERVICE_CALLER } from "../shared.ts";
 import { grants, guard, hidden, touched } from "./webhooks-sql.ts";
 
 const VARIABLES = "#variable_conflict use_column";
@@ -244,7 +244,7 @@ declare
   v_tenant ${ctx.idType} := create_webhook_endpoint.tenant;
   v_id uuid;
   v_endpoint jsonb;
-begin
+begin${endedSessionCheck(ctx)}
   ${guard(n, "v_tenant", "create")}
   ${checkFields(n, fields, createdBy)}
   ${checkUrl(n, `${fields} ->> 'url'`)}
@@ -295,7 +295,7 @@ ${VARIABLES}
 declare
   v_tenant ${ctx.idType};
   v_endpoint jsonb;
-begin
+begin${endedSessionCheck(ctx)}
   ${findEndpoint(n, "update_webhook_endpoint.endpoint")}
   ${guard(n, "v_tenant", "update")}
   ${checkFields(n, fields)}
@@ -332,7 +332,7 @@ ${VARIABLES}
 declare
   v_tenant ${ctx.idType} := list_webhook_endpoints.tenant;
   v_endpoints jsonb;
-begin
+begin${endedSessionCheck(ctx)}
   ${guard(n, "v_tenant", "read")}
   select coalesce(jsonb_agg(${endpointJson(n)} order by d.${d("createdAt")} desc, d.${d("id")}), '[]')
   into v_endpoints
@@ -358,7 +358,7 @@ as $$
 ${VARIABLES}
 declare
   v_tenant ${ctx.idType};
-begin
+begin${endedSessionCheck(ctx)}
   ${findEndpoint(n, "delete_webhook_endpoint.endpoint")}
   ${guard(n, "v_tenant", "delete")}
   delete from ${n.table("endpoints")} d
