@@ -60,7 +60,8 @@ export function entryLoadSql(ctx: BlockSqlContext): string {
       settings ->> 'target_type' as target_type, settings ->> 'tenant_column' as tenant_column,
       settings ->> 'label_column' as label_column,
       settings -> 'tenant_path' as tenant_path, settings ->> 'tenant_function' as tenant_function,
-      settings ->> 'archive_column' as archive_column, settings ->> 'archive_value' as archive_value
+      settings ->> 'archive_column' as archive_column, settings ->> 'archive_value' as archive_value,
+      settings ->> 'redact_when' as redact_when, settings ->> 'skip_when' as skip_when
     into entry;
   else
     select coalesce(${a("ignore", "null")}, '{}') as ignore, coalesce(${a("keyColumns", "null")}, '{id}') as key_columns,
@@ -68,7 +69,8 @@ export function entryLoadSql(ctx: BlockSqlContext): string {
       ${a("eventPrefix", "null::text")} as event_prefix, ${a("targetType", "null::text")} as target_type,
       ${a("tenantColumn", "null::text")} as tenant_column, ${a("labelColumn", "null::text")} as label_column,
       null::jsonb as tenant_path, null::text as tenant_function,
-      null::text as archive_column, null::text as archive_value
+      null::text as archive_column, null::text as archive_value,
+      null::text as redact_when, null::text as skip_when
     into entry
     from (select 1) one
     left join ${ctx.table("registry")} a on a.${ctx.col("registry", "target")} = tg_relid::regclass;

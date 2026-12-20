@@ -203,3 +203,41 @@ ${COUNT("event_type = 'customers.updated'", 4)}`),
     ).resolves.toBeUndefined();
   });
 });
+
+describe("audit(redact_when, skip_when)", BOOT, () => {
+  const FUNCTIONS = `create function public.not_internal(old_row jsonb, new_row jsonb)
+returns boolean language sql immutable
+as $$ select coalesce(new_row, old_row) ->> 'status' is distinct from 'internal' $$;
+create function public.is_draft(old_row jsonb, new_row jsonb)
+returns boolean language sql immutable
+as $$ select coalesce(new_row, old_row) ->> 'status' = 'draft' $$;`;
+
+  it("masks the redact columns only where redact_when holds and skips rows skip_when holds for", async () => {
+    await expect(
+      run(`${FUNCTIONS}
+select better_supabase.audit('public.customers', redact => '{name}',
+  redact_when => 'public.not_internal(jsonb, jsonb)', skip_when => 'public.is_draft(jsonb, jsonb)');
+insert into public.customers (organization_id, name, status)
+values ('${ORG}', 'Ada', 'internal'), ('${ORG}', 'Bob', 'partner'), ('${ORG}', 'Cy', 'draft');
+${COUNT("new_record ->> 'status' = 'internal' and new_record ->> 'name' = 'Ada'", 1)}
+${COUNT("new_record ->> 'status' = 'partner' and new_record ->> 'name' = '[redacted]'", 1)}
+${COUNT("new_record ->> 'status' = 'draft'", 0)}
+delete from public.customers where status = 'partner';
+${COUNT("op = 'delete' and old_record ->> 'name' = '[redacted]'", 1)}`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses the conditions with statement => true", async () => {
+    await expect(
+      run(`${FUNCTIONS}
+do $$
+begin
+  perform better_supabase.audit('public.customers', statement => true, skip_when => 'public.is_draft(jsonb, jsonb)');
+  raise exception 'combined skip_when';
+exception when others then
+  if sqlerrm not like '%does not combine%' then raise; end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+});
