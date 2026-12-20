@@ -11,13 +11,13 @@ them from the same config and snapshot `gen` reads. The types are identical
 to the files `gen` writes otherwise; the repository no longer holds
 `database.types.ts` or the type half of `generated.ts`.
 
-Content mappers need TypeScript 7.1, which is in beta (`7.1.0-beta`). Files
-mode stays the default and works on every supported TypeScript version.
+Content mappers need TypeScript 7.1 or later. Files mode stays the default
+and works on every supported TypeScript version.
 
 ## Set it up
 
 ```bash
-pnpm add -D typescript@7.1.0-beta
+pnpm add -D typescript@^7.1.2
 pnpm better-supabase init --content-mapper
 pnpm better-supabase gen
 ```
@@ -127,6 +127,10 @@ that `tsconfig.json`:
 - TypeScript 7.1 only. Tools that read types without running `tsc` 7.1 (an
   older editor, a bundler's type stripping) see `schema.bsb` as an untyped
   module; the runtime values in `generated.ts` still load everywhere.
+- Type-aware linters that embed TypeScript 7.1 without running external code,
+  such as Oxlint's `oxlint-tsgolint`, reject a `tsconfig.json` that lists
+  content mappers. Lint the project without type information there;
+  `tsc --runExternalCode` still checks its types.
 - The mapper is a Node process. It runs where `tsc` runs, never in the app.
 - It speaks protocol 1 of TypeScript's content mapper protocol, pinned as
   `SPEC_PINS.typescriptContentMapper` ([standards](/docs/standards)).
