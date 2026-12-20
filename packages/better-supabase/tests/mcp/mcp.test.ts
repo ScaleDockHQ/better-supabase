@@ -1232,7 +1232,7 @@ describe("createMcp list budgets and untrusted rows", () => {
     expect(api.requests.at(-1)?.query["limit"]).toBe("6");
   });
 
-  it("re-reads a cursor page at the size that fits the byte budget", async () => {
+  it("slices a cursor page to the byte budget in one query and derives nextCursor", async () => {
     const api = serve(
       Array.from({ length: 10 }, (_, index) => tag(index, "x".repeat(200))),
     );
@@ -1256,16 +1256,15 @@ describe("createMcp list budgets and untrusted rows", () => {
 
     expect(returned).toBeGreaterThan(0);
     expect(returned).toBeLessThan(10);
+    expect(result.structuredContent.nextCursor).toEqual(expect.any(String));
     expect(result.structuredContent.truncated).toMatchObject({
       returned,
       reason: "maxBytes",
       maxBytes: 1200,
     });
-    // The second read asked for exactly the rows that fit, so its cursor
-    // continues after the last row returned.
+    // Deriving nextCursor from the last kept row avoids a second DB query.
     expect(api.requests.map((request) => request.query["limit"])).toEqual([
       "11",
-      String(returned + 1),
     ]);
   });
 

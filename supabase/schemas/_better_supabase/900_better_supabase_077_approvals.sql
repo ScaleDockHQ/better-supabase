@@ -1,6 +1,6 @@
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:a662b73403b6d8fbd21f1653953f12376945b2078bc9c7469f25889164763ff0
+-- @bsb-hash sha256:a67a2247b1d35edc423bde6d7687565d98133609efd6d2bfb7c3e29f480dac2c
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -97,6 +97,7 @@ create table "better_supabase"."approval_links" (
   "used_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index "approval_links_tenant_idx" on "better_supabase"."approval_links" ("tenant_id");
 create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
@@ -3969,7 +3970,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."approval_requests" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))) and not "subject_type" in ('support_request', 'ai_tool_approval')) or "requested_by" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))))
+    or ("requested_by" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."approval_requests" as restrictive
   for insert to public

@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:c6677fb80a426e60d4e5b31e107ea114211fe20080c423717bfc11d134b9bc16
+-- @bsb-hash sha256:2adb1032e30834873430ff284fc4dde150cf0d42349c1ed99d326938a0f3f157
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3446,7 +3446,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_mess
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -3462,7 +3462,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public

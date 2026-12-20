@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:2fd7d4a55897058caab4bbf6b50c6aebdb38b95e9e1954aa5b74bd7c7b5274f8
+-- @bsb-hash sha256:838f4941f3068103f31e25298d861c44d5e32cb2bd5ce602564a3b839823dbaa
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5965,6 +5965,7 @@ create table "better_supabase"."accounting_recognition_rows" (
   "entry_id" uuid,
   "posted_at" timestamptz
 );
+create index accounting_recognition_rows_tenant_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id");
 create index accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
@@ -6805,6 +6806,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "accounting_entry_lines_tenant_idx" on "better_supabase"."accounting_entry_lines" ("tenant_id");
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
@@ -6881,7 +6883,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:a855550dec2d125e48c9dfbf538edaf5311966c087e954d78b6b645833ded3e2
+-- @bsb-hash sha256:136c9ee1555283010b4dc2d2463b2f75d1f99f749a4291d9657ca83a0f59ba96
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13078,6 +13080,7 @@ create table "better_supabase"."accounting_recognition_rows" (
   "entry_id" uuid,
   "posted_at" timestamptz
 );
+create index accounting_recognition_rows_tenant_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id");
 create index accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
@@ -13942,6 +13945,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "accounting_entry_lines_tenant_idx" on "better_supabase"."accounting_entry_lines" ("tenant_id");
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
@@ -14028,7 +14032,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:58f06bce91edf8c4070f886dd5b1f6cf74c92c670c7bc2764757f70bea12e78f
+-- @bsb-hash sha256:1b893d25f72f496dd42bc132dd8c1835ed7b983b3e6e37cbe6d5e541c759f2cc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19997,6 +20001,7 @@ create table "app_private"."accounting_recognition_rows" (
   "entry_id" uuid,
   "posted_at" timestamptz
 );
+create index accounting_recognition_rows_tenant_idx on "app_private"."accounting_recognition_rows" ("tenant_id");
 create index accounting_recognition_rows_schedule_idx on "app_private"."accounting_recognition_rows" ("schedule_id");
 create index accounting_recognition_rows_due_idx on "app_private"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "app_private"."accounting_recognition_rows" enable row level security;
@@ -20837,6 +20842,7 @@ create policy bsb_tenant_scope_delete on "app_private"."accounting_budget_lines"
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "accounting_entry_lines_tenant_idx" on "app_private"."accounting_entry_lines" ("tenant_id");
 create index "accounting_dimension_values_tenant_idx" on "app_private"."accounting_dimension_values" ("tenant_id");
 create index "accounting_allocation_targets_tenant_idx" on "app_private"."accounting_allocation_targets" ("tenant_id");
 create index "accounting_allocation_runs_tenant_idx" on "app_private"."accounting_allocation_runs" ("tenant_id");
@@ -20913,7 +20919,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:d3346490d9795379d375034dbcea5ef493ccb0359f2a995bc46d23c1a6935558
+-- @bsb-hash sha256:3a19853158956fe4617d5bcf234701403d53e19da8095512cf5a89ca34cd39f8
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26877,6 +26883,7 @@ create table "better_supabase"."accounting_recognition_rows" (
   "entry_id" uuid,
   "posted_at" timestamptz
 );
+create index accounting_recognition_rows_tenant_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id");
 create index accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
@@ -27717,6 +27724,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "accounting_entry_lines_tenant_idx" on "better_supabase"."accounting_entry_lines" ("tenant_id");
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
@@ -28691,7 +28699,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:c3fff2194587a9c6e84f683ce1a7634f3b2dec2524baa47a2bbadbf1c529f179
+-- @bsb-hash sha256:d4e9d03166347cd15f9b98feedc70b042666ed05fa4a0f022c8b8e3f7d24b077
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -34556,6 +34564,7 @@ alter table "better_supabase"."accounting_recognition_rows" add column if not ex
 alter table "better_supabase"."accounting_recognition_rows" add column if not exists "entry_id" uuid;
 alter table "better_supabase"."accounting_recognition_rows" add column if not exists "posted_at" timestamptz;
 create index if not exists "accounting_recognition_rows_id_idx" on "better_supabase"."accounting_recognition_rows" ("id");
+create index if not exists accounting_recognition_rows_tenant_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id");
 create index if not exists accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index if not exists accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
@@ -35361,6 +35370,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index if not exists "accounting_entry_lines_tenant_idx" on "better_supabase"."accounting_entry_lines" ("tenant_id");
 create index if not exists "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index if not exists "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
 create index if not exists "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
@@ -35437,7 +35447,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:676ae537fc24186be6e57cc34345b8c6a1076ee92436cba1b9a0c900bb107a72
+-- @bsb-hash sha256:fff7cc89618e803de3b8958e0895f3a2df7bae7851231c354fa0b1b9ea64daa3
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -41401,6 +41411,7 @@ create table "better_supabase"."accounting_recognition_rows" (
   "entry_id" uuid,
   "posted_at" timestamptz
 );
+create index accounting_recognition_rows_tenant_idx on "better_supabase"."accounting_recognition_rows" ("org_id");
 create index accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("org_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
@@ -42241,6 +42252,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "accounting_entry_lines_tenant_idx" on "better_supabase"."accounting_entry_lines" ("org_id");
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("org_id");
 create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("org_id");
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("org_id");

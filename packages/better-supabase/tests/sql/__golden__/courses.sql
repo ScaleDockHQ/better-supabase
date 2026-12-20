@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:2911d573005c6c08ad568dbce6886f275452841cfc14c9319b067361f678bd4b
+-- @bsb-hash sha256:f0e793d09a5f7f0ce4aef2217b8f918c15dcc4d3b679472cd2053c073106ac82
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1355,7 +1355,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."courses" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."courses" as restrictive
   for insert to public
@@ -1469,7 +1470,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:f8039250b12ad90514f508d4cef8b8d5d0e447d22eebb204843ea09701e13ccd
+-- @bsb-hash sha256:6c7f0584567242a150c9c4c2dddcddab058c73afc2449083636fd7fcb3f4f493
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2976,7 +2977,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."courses" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."courses" as restrictive
   for insert to public
@@ -3096,7 +3098,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:a0e58f77aa1cae6ca1408e3974446ed4f2b1657648116759a7de109e1ed47042
+-- @bsb-hash sha256:ccd26c16252b75456da930684943cf09627d29283f800e05102885b005227248
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4455,7 +4457,8 @@ create policy bsb_tenant_scope_select on "app_private"."courses" as restrictive
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."courses" as restrictive
   for insert to public
@@ -4569,7 +4572,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:a1c01bf54a12cd8ee7ef028805ead35e4baefc507689a2ff2a991b5c43889ff2
+-- @bsb-hash sha256:d265fa2ab7d1ee2152f8f06f0203009586092d8d57362c0db1c2946fd3d8cdee
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5923,7 +5926,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."courses" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."courses" as restrictive
   for insert to public
@@ -6218,7 +6222,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:14372e360f70f3b7e739fe03c90ba6c91ee297aa4f2def5b27424059a8b8a865
+-- @bsb-hash sha256:6464ed4fff0fa892c68b183fa8d01a6843fe59701e23a896a6d444581338e041
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7563,7 +7567,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."courses" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."courses" as restrictive
   for insert to public
@@ -7677,7 +7682,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:c1e6fe99158c3f18c3081a1975cf33bbbf9cd500ddc04098fb389e7660a63062
+-- @bsb-hash sha256:632ffb4a081b0fdf42cc62e737ff935b1ac174c2d44b0183d8d4d72ffc312cdb
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9031,7 +9036,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."courses" as restrict
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "org_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "org_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."courses" as restrictive
   for insert to public

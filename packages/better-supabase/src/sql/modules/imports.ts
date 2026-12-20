@@ -16,7 +16,6 @@ import {
   lockTable,
   quotedTable,
   schemaPreamble,
-  SERVICE_CALLER,
   serviceGrant,
   sha256HexSql,
   userGrant,
@@ -51,8 +50,13 @@ import {
   importIssueHelpers,
   importIssuesTable,
   importRunGuard,
+  ISSUES,
 } from "./imports-issues.ts";
-import { importLifecycleSql, rebaseImportSql } from "./imports-lifecycle.ts";
+import {
+  beginImportSessionSql,
+  importLifecycleSql,
+  rebaseImportSql,
+} from "./imports-lifecycle.ts";
 import { mappingSql } from "./imports-mappings.ts";
 import { IMPORT_NAMES } from "./imports-names.ts";
 import { auditModeOf, clientHashOf } from "./imports-options.ts";
@@ -108,8 +112,8 @@ function build(ctx: BlockSqlContext): string {
 
   const revert = revertHooks(ctx);
 
-  const runJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)}${revert.json(alias)})`;
+  const runJson = (alias: string, includeDetails = true): string =>
+    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${includeDetails ? `${alias}.${r("errors")}` : `'[]'::jsonb`}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`, includeDetails)}${revert.json(alias)})`;
 
   const list = {
     name: "list_import_runs",
@@ -193,6 +197,7 @@ create table if not exists ${records} (
   constraint ${sqlIdent(`${recordsName}_key`)} unique ${unique}
 );
 create index if not exists ${sqlIdent(`${recordsName}_subject_idx`)} on ${records} (${x("tenant")}, ${x("subjectType")}, ${x("subjectId")});
+create index if not exists ${sqlIdent(`${recordsName}_export_hashes_idx`)} on ${records} (${x("tenant")}, ${x("source")}, ${x("role")}, ${x("entity")}, ${x("scope")}, ${x("externalKey")});
 alter table ${records} add column if not exists ${x("ownedHash")} text;
 alter table ${records} add column if not exists ${x("sourceUpdatedAt")} timestamptz;
 ${lockTable(records, { read: true })}
@@ -319,6 +324,104 @@ ${writeArms}
     ) d)
   where r.${r("id")} = v_run_id;`;
 
+  const itemBody = `      v_done := false;
+      ${prefetch.lookup}
+      v_source_at := nullif(v_item ->> 'sourceUpdatedAt', '')::timestamptz;
+      if v_found and v_source_at is not null and v_rec.${x("sourceUpdatedAt")} is not null and v_source_at <= v_rec.${x("sourceUpdatedAt")} then
+        v_unchanged := v_unchanged + 1;
+        v_done := true;
+      else
+        v_hash := ${contentHash};
+      end if;
+
+      if v_done then
+        null;
+      elsif not v_found then
+        v_natural := null;
+        ${naturalLookup}
+        if v_natural is not null then
+          v_found := true;
+          v_rec.${x("subjectId")} := v_natural;
+          v_rec.${x("contentHash")} := '';
+        end if;
+      end if;
+
+      if v_done then
+        null;
+      elsif not v_found then
+        -- A cloned administration reuses the subjects of the scope it aliases
+        -- when the content is equal there.
+        for v_other in
+          select a."of" from jsonb_to_recordset(v_run.${r("scopeAliases")}) as a(scope text, "of" text, entities jsonb)
+          where a.scope = v_scope
+            and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? v_entity)
+        loop
+          if exists (
+            select 1 from ${records} x
+            where x.${x("tenant")} = v_run.${r("tenant")} and x.${x("source")} = v_run.${r("source")} and x.${x("scope")} = v_other
+              and x.${x("entity")} = v_entity and x.${x("externalKey")} = v_key and x.${x("role")} = 'primary' and x.${x("contentHash")} = v_hash
+          ) then
+            insert into ${records} (${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")}, ${x("subjectType")}, ${x("subjectId")}, ${x("contentHash")}, ${x("firstRun")}, ${x("lastRun")}, ${x("subjectUpdatedAt")})
+            select x.${x("tenant")}, x.${x("source")}, v_scope, x.${x("entity")}, x.${x("externalKey")}, x.${x("role")}, x.${x("subjectType")}, x.${x("subjectId")}, x.${x("contentHash")}, v_run_id, v_run_id, x.${x("subjectUpdatedAt")}
+            from ${records} x
+            where x.${x("tenant")} = v_run.${r("tenant")} and x.${x("source")} = v_run.${r("source")} and x.${x("scope")} = v_other
+              and x.${x("entity")} = v_entity and x.${x("externalKey")} = v_key
+            on conflict ${unique} do nothing;
+            v_unchanged := v_unchanged + 1;
+            v_done := true;
+            exit;
+          end if;
+        end loop;
+      elsif v_rec.${x("contentHash")} = v_hash then
+        update ${records} x set ${x("lastRun")} = v_run_id, ${x("missingSince")} = null
+        where x.${x("tenant")} = v_rec.${x("tenant")} and x.${x("source")} = v_rec.${x("source")} and x.${x("scope")} = v_rec.${x("scope")}
+          and x.${x("entity")} = v_rec.${x("entity")} and x.${x("externalKey")} = v_rec.${x("externalKey")}
+          and (x.${x("lastRun")} is distinct from v_run_id or x.${x("missingSince")} is not null);
+        v_unchanged := v_unchanged + 1;
+        v_done := true;
+      else
+        -- A row a user changed after the last import stays as it is.
+        v_current := null;
+        v_owned := null;
+        ${currentUpdated}
+        ${currentOwned}
+        if v_owned is not null and v_rec.${x("ownedHash")} is not null and v_owned is distinct from v_rec.${x("ownedHash")} then
+          update ${records} x set ${x("lastRun")} = v_run_id, ${x("missingSince")} = null
+          where x.${x("id")} = v_rec.${x("id")};
+          v_conflicted := v_conflicted + 1;
+          v_issue := 'conflict';
+          v_done := true;
+        elsif v_owned is not null and v_current is not null and v_rec.${x("subjectUpdatedAt")} is not null and v_current > v_rec.${x("subjectUpdatedAt")} then
+          update ${records} x set ${x("lastRun")} = v_run_id, ${x("subjectUpdatedAt")} = v_current, ${x("ownedHash")} = v_owned
+          where x.${x("id")} = v_rec.${x("id")};
+        elsif v_owned is null and v_current is not null and v_rec.${x("subjectUpdatedAt")} is not null and v_current > v_rec.${x("subjectUpdatedAt")} then
+          update ${records} x set ${x("lastRun")} = v_run_id, ${x("missingSince")} = null
+          where x.${x("id")} = v_rec.${x("id")};
+          v_conflicted := v_conflicted + 1;
+          v_issue := 'conflict';
+          v_done := true;
+        end if;
+      end if;
+
+      if v_issue = 'conflict' then
+        if jsonb_array_length(v_conflict_keys) < 100 then
+          v_conflict_keys := v_conflict_keys || to_jsonb(v_key);
+        end if;
+        perform ${ctx.fn("import_note_issue")}(v_run_id, v_entity, v_key, 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+      end if;
+
+      if not v_done and v_run.${r("dryRun")} and jsonb_typeof(v_item -> 'previous') = 'object' and jsonb_array_length(v_diff) < 20 then
+        v_diff := v_diff || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'fields', (
+          select coalesce(jsonb_agg(jsonb_build_object('field', k, 'old', v_item -> 'previous' -> k, 'new', v_data -> k)), '[]'::jsonb)
+          from jsonb_object_keys(v_data) k where (v_data -> k) is distinct from (v_item -> 'previous' -> k))));
+      end if;
+      if not v_done then
+        v_subject_id := case when v_found then v_rec.${x("subjectId")} else null end;
+        v_call := v_item || jsonb_build_object('tenant', v_run.${r("tenant")}, 'scope', v_scope);
+        ${resolvedRefs.attach}
+        ${writeBlock}
+      end if;`;
+
   return `${schemaPreamble(ctx)}
 ${tables}
 create or replace function ${ctx.fn("start_import_run")}(tenant ${ctx.idType}, source text, options jsonb default '{}'::jsonb)
@@ -377,7 +480,8 @@ as $$
 $$;
 ${userGrant(`${ctx.fn("start_import")}(${ctx.idType}, text, jsonb)`)}
 
-create or replace function ${ctx.fn("get_import_run")}(id uuid)
+drop function if exists ${ctx.fn("get_import_run")}(uuid);
+create or replace function ${ctx.fn("get_import_run")}(id uuid, include_details boolean default true)
 returns jsonb
 language plpgsql
 security definer
@@ -389,10 +493,13 @@ declare
   v_run ${runs};
 begin
   ${loadRecord(`select * into v_run from ${runs} r where r.${r("id")} = get_import_run.id;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to read this import" }))}
-  return ${runJson("v_run")};
+  if coalesce(get_import_run.include_details, true) then
+    return ${runJson("v_run", true)};
+  end if;
+  return ${runJson("v_run", false)};
 end;
 $$;
-${userGrant(`${ctx.fn("get_import_run")}(uuid)`)}
+${userGrant(`${ctx.fn("get_import_run")}(uuid, boolean)`)}
 
 -- Newest first. filters is { source, status (each a value or a list), sort,
 -- direction, facet, count, limit, after, paged, total, totalCap }
@@ -551,7 +658,9 @@ declare
   v_issue text;
   v_message text;
   v_hint text;
-${revert.declare}${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n  v_calls jsonb[] := '{}';\n  v_pending_keys text[] := '{}';\n  v_raw jsonb;\n  v_results jsonb[];\n  v_p jsonb;\n  v_i integer;\n"}begin
+  v_isolate boolean := false;
+  v_clear_keys text[] := '{}';
+${revert.declare}${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n  v_calls jsonb[] := '{}';\n  v_pending_keys jsonb := '{}'::jsonb;\n  v_raw jsonb;\n  v_results jsonb[];\n  v_p jsonb;\n  v_i integer;\n"}begin
   select * into v_run from ${runs} r where r.${r("id")} = v_run_id;
   if v_entity <> all (${known}) then
     ${fail("IMPORT_TARGET_UNKNOWN", "no import target for this entity", "22023")}
@@ -563,137 +672,77 @@ ${revert.declare}${prefetch.declare}${batched.length === 0 ? "" : "  v_pending j
   v_ref_map := ${resolvedRefs.map};
   ${prefetch.load}
 
-  for v_item in
-    select e.value from jsonb_array_elements(v_items) e
-    order by e.value #>> '{data,orderBy}', e.value #>> '{data,readAt}', e.value ->> 'key'
+  -- Happy path runs the whole batch inside one subtransaction to avoid
+  -- exceeding Postgres's 64-entry subtransaction cache; any failure rolls
+  -- back and replays row-by-row with per-item isolation.
   loop
-    v_issue := null;
-    v_key := v_item ->> 'key';
-    v_scope := coalesce(v_item ->> 'scope', '');
-    v_data := v_item -> 'data';
+    v_diff := '[]'::jsonb;
+    v_inserted := 0;
+    v_updated := 0;
+    v_unchanged := 0;
+    v_conflicted := 0;
+    v_conflict_keys := '[]'::jsonb;
+    v_errors := '[]'::jsonb;
+    v_warnings := '[]'::jsonb;
+    v_clear_keys := '{}';
+    v_seen := '{}'::jsonb;
+${batched.length === 0 ? "" : "    v_pending := '{}';\n    v_calls := '{}';\n    v_pending_keys := '{}'::jsonb;\n"}    begin
+      for v_item in
+        select e.value from jsonb_array_elements(v_items) e
+        order by e.value #>> '{data,orderBy}', e.value #>> '{data,readAt}', e.value ->> 'key'
+      loop
+        v_issue := null;
+        v_key := v_item ->> 'key';
+        v_scope := coalesce(v_item ->> 'scope', '');
+        v_data := v_item -> 'data';
 
-    if v_key is null or v_key = '' or jsonb_typeof(v_data) is distinct from 'object' then
-      v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', 'IMPORT_ITEM_INVALID', 'message', 'an item needs a key and a data object'));
-      perform ${ctx.fn("import_note_issue")}(v_run_id, v_entity, coalesce(v_key, ''), 'error', 'IMPORT_ITEM_INVALID', 'an item needs a key and a data object');
-      continue;
-    end if;
+        if v_key is null or v_key = '' or jsonb_typeof(v_data) is distinct from 'object' then
+          v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', 'IMPORT_ITEM_INVALID', 'message', 'an item needs a key and a data object'));
+          perform ${ctx.fn("import_note_issue")}(v_run_id, v_entity, coalesce(v_key, ''), 'error', 'IMPORT_ITEM_INVALID', 'an item needs a key and a data object');
+          continue;
+        end if;
 
-    ${
-      batchCondition === "false"
-        ? ""
-        : `if v_scope || chr(31) || v_key = any (v_pending_keys) then
+        ${
+          batchCondition === "false"
+            ? ""
+            : `if v_pending_keys ? (v_scope || chr(31) || v_key) then
+          ${flushPending}
+        end if;`
+        }
+
+        if not v_isolate then
+${itemBody}
+        else
+          begin
+${itemBody}
+          exception when others then
+            get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+            v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), 'message', v_message));
+            perform ${ctx.fn("import_note_issue")}(v_run_id, v_entity, coalesce(v_key, ''), 'error', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), v_message);
+          end;
+        end if;
+      end loop;
+
       ${flushPending}
-    end if;`
-    }
 
-    begin
-      v_done := false;
-      ${prefetch.lookup}
-      v_source_at := nullif(v_item ->> 'sourceUpdatedAt', '')::timestamptz;
-      if v_found and v_source_at is not null and v_rec.${x("sourceUpdatedAt")} is not null and v_source_at <= v_rec.${x("sourceUpdatedAt")} then
-        v_unchanged := v_unchanged + 1;
-        v_done := true;
-      else
-        v_hash := ${contentHash};
+      if cardinality(v_clear_keys) > 0 then
+        update ${ISSUES(ctx)} i
+        set "resolved_at" = now()
+        where i.${ctx.col("issues", "tenant")} = v_run.${r("tenant")}
+          and i."source" = v_run.${r("source")}
+          and i."entity" = v_entity
+          and i."key" = any (v_clear_keys)
+          and i."resolved_at" is null;
       end if;
 
-      if v_done then
-        null;
-      elsif not v_found then
-        v_natural := null;
-        ${naturalLookup}
-        if v_natural is not null then
-          v_found := true;
-          v_rec.${x("subjectId")} := v_natural;
-          v_rec.${x("contentHash")} := '';
-        end if;
-      end if;
-
-      if v_done then
-        null;
-      elsif not v_found then
-        -- A cloned administration reuses the subjects of the scope it aliases
-        -- when the content is equal there.
-        for v_other in
-          select a."of" from jsonb_to_recordset(v_run.${r("scopeAliases")}) as a(scope text, "of" text, entities jsonb)
-          where a.scope = v_scope
-            and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? v_entity)
-        loop
-          if exists (
-            select 1 from ${records} x
-            where x.${x("tenant")} = v_run.${r("tenant")} and x.${x("source")} = v_run.${r("source")} and x.${x("scope")} = v_other
-              and x.${x("entity")} = v_entity and x.${x("externalKey")} = v_key and x.${x("role")} = 'primary' and x.${x("contentHash")} = v_hash
-          ) then
-            insert into ${records} (${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")}, ${x("subjectType")}, ${x("subjectId")}, ${x("contentHash")}, ${x("firstRun")}, ${x("lastRun")}, ${x("subjectUpdatedAt")})
-            select x.${x("tenant")}, x.${x("source")}, v_scope, x.${x("entity")}, x.${x("externalKey")}, x.${x("role")}, x.${x("subjectType")}, x.${x("subjectId")}, x.${x("contentHash")}, v_run_id, v_run_id, x.${x("subjectUpdatedAt")}
-            from ${records} x
-            where x.${x("tenant")} = v_run.${r("tenant")} and x.${x("source")} = v_run.${r("source")} and x.${x("scope")} = v_other
-              and x.${x("entity")} = v_entity and x.${x("externalKey")} = v_key
-            on conflict ${unique} do nothing;
-            v_unchanged := v_unchanged + 1;
-            v_done := true;
-            exit;
-          end if;
-        end loop;
-      elsif v_rec.${x("contentHash")} = v_hash then
-        update ${records} x set ${x("lastRun")} = v_run_id, ${x("missingSince")} = null
-        where x.${x("tenant")} = v_rec.${x("tenant")} and x.${x("source")} = v_rec.${x("source")} and x.${x("scope")} = v_rec.${x("scope")}
-          and x.${x("entity")} = v_rec.${x("entity")} and x.${x("externalKey")} = v_rec.${x("externalKey")}
-          and (x.${x("lastRun")} is distinct from v_run_id or x.${x("missingSince")} is not null);
-        v_unchanged := v_unchanged + 1;
-        v_done := true;
-      else
-        -- A row a user changed after the last import stays as it is.
-        v_current := null;
-        v_owned := null;
-        ${currentUpdated}
-        ${currentOwned}
-        if v_owned is not null and v_rec.${x("ownedHash")} is not null and v_owned is distinct from v_rec.${x("ownedHash")} then
-          update ${records} x set ${x("lastRun")} = v_run_id, ${x("missingSince")} = null
-          where x.${x("id")} = v_rec.${x("id")};
-          v_conflicted := v_conflicted + 1;
-          v_issue := 'conflict';
-          v_done := true;
-        elsif v_owned is not null and v_current is not null and v_rec.${x("subjectUpdatedAt")} is not null and v_current > v_rec.${x("subjectUpdatedAt")} then
-          update ${records} x set ${x("lastRun")} = v_run_id, ${x("subjectUpdatedAt")} = v_current, ${x("ownedHash")} = v_owned
-          where x.${x("id")} = v_rec.${x("id")};
-        elsif v_owned is null and v_current is not null and v_rec.${x("subjectUpdatedAt")} is not null and v_current > v_rec.${x("subjectUpdatedAt")} then
-          update ${records} x set ${x("lastRun")} = v_run_id, ${x("missingSince")} = null
-          where x.${x("id")} = v_rec.${x("id")};
-          v_conflicted := v_conflicted + 1;
-          v_issue := 'conflict';
-          v_done := true;
-        end if;
-      end if;
-
-      if v_issue = 'conflict' then
-        if jsonb_array_length(v_conflict_keys) < 100 then
-          v_conflict_keys := v_conflict_keys || to_jsonb(v_key);
-        end if;
-        perform ${ctx.fn("import_note_issue")}(v_run_id, v_entity, v_key, 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
-      else
-        perform ${ctx.fn("import_clear_issues")}(v_run_id, v_entity, v_key);
-      end if;
-
-      if not v_done and v_run.${r("dryRun")} and jsonb_typeof(v_item -> 'previous') = 'object' and jsonb_array_length(v_diff) < 20 then
-        v_diff := v_diff || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'fields', (
-          select coalesce(jsonb_agg(jsonb_build_object('field', k, 'old', v_item -> 'previous' -> k, 'new', v_data -> k)), '[]'::jsonb)
-          from jsonb_object_keys(v_data) k where (v_data -> k) is distinct from (v_item -> 'previous' -> k))));
-      end if;
-      if not v_done then
-        v_subject_id := case when v_found then v_rec.${x("subjectId")} else null end;
-        v_call := v_item || jsonb_build_object('tenant', v_run.${r("tenant")}, 'scope', v_scope);
-        ${resolvedRefs.attach}
-        ${writeBlock}
-      end if;
+      exit;
     exception when others then
-      get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
-      v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), 'message', v_message));
-      perform ${ctx.fn("import_note_issue")}(v_run_id, v_entity, coalesce(v_key, ''), 'error', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), v_message);
+      if v_isolate then
+        raise;
+      end if;
+      v_isolate := true;
     end;
   end loop;
-
-  ${flushPending}
 
   perform ${ctx.fn("import_note_warnings")}(v_run_id, v_entity, v_warnings);
 
@@ -702,37 +751,7 @@ end;
 $$;
 ${serviceGrant(`${ctx.fn("import_apply_batch")}(uuid, text, jsonb)`)}
 
--- Turns import mode on for the rest of the transaction (ADR 0141): the outbox
--- applies the imports.events policy, the audit log tags entries as
--- integration with the correlation id import:<run> (imports.audit decides rows
--- or one summary per entity) and ctx.importing() guards skip their side
--- effects. The setting is transaction-local and better_supabase.import_run()
--- only reports it to the service role, so no user session can turn it on.
-create or replace function ${ctx.fn("begin_import_session")}(run uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  v_status text;
-begin
-  if not (${SERVICE_CALLER}) then
-    ${fail("IMPORT_FORBIDDEN", "only the service role can begin an import session")}
-  end if;
-  ${loadRecordUnguarded(`select r.${r("status")}::text into v_status from ${runs} r where r.${r("id")} = begin_import_session.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
-  if v_status <> 'running' then
-    ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
-  end if;
-  perform set_config('better_supabase.import_run', begin_import_session.run::text, true);
-  perform set_config('better_supabase.correlation_id', 'import:' || begin_import_session.run::text, true);
-  perform set_config('better_supabase.import_events', ${eventsPolicy}, true);
-  perform set_config('better_supabase.import_audit', '${auditMode}', true);
-  return begin_import_session.run;
-end;
-$$;
-${serviceGrant(`${ctx.fn("begin_import_session")}(uuid)`)}
+${beginImportSessionSql(ctx, eventsPolicy, auditMode)}
 
 -- The single write path of an import (service role). It begins the import
 -- session for its writes and restores the caller's settings afterwards. A dry

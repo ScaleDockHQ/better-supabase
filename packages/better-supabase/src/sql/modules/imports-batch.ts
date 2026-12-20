@@ -84,11 +84,12 @@ ${revert.note}    insert into ${records} (${x("tenant")}, ${x("source")}, ${x("s
   else
     v_inserted := v_inserted + 1;
   end if;
+  v_clear_keys := v_clear_keys || v_key;
   `;
 
   const deferPending = `v_pending := v_pending || jsonb_build_object('subjectId', v_subject_id, 'found', v_found, 'key', v_key, 'scope', v_scope, 'hash', v_hash);
             v_calls := v_calls || (v_call || jsonb_build_object('subjectId', v_subject_id));
-            v_pending_keys := v_pending_keys || (v_scope || chr(31) || v_key);`;
+            v_pending_keys := v_pending_keys || jsonb_build_object(v_scope || chr(31) || v_key, true);`;
 
   const batchArms = batched
     .map(
@@ -115,7 +116,7 @@ ${revert.note}    insert into ${records} (${x("tenant")}, ${x("source")}, ${x("s
     batched.length === 0
       ? ""
       : `if cardinality(v_pending) > 0 then
-          begin
+          if not v_isolate then
             case v_entity
   ${batchArms}
             else
@@ -125,36 +126,62 @@ ${revert.note}    insert into ${records} (${x("tenant")}, ${x("source")}, ${x("s
               raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
             end if;
             v_results := array(select e.value from jsonb_array_elements(v_raw) e);
-          exception when others then
-            v_results := null;
-          end;
-          for v_i in 1 .. cardinality(v_pending) loop
-            v_p := v_pending[v_i];
-            v_key := v_p ->> 'key';
-            v_scope := v_p ->> 'scope';
-            v_hash := v_p ->> 'hash';
-            v_found := (v_p ->> 'found')::boolean;
-            v_subject_id := v_p ->> 'subjectId';
-            begin
-              if v_results is null then
-                v_call := v_calls[v_i];
-                ${dispatch}
-              else
-                v_out := v_results[v_i];
-                if jsonb_typeof(v_out) = 'object' and v_out ? 'error' then
-                  raise exception '%', coalesce(v_out -> 'error' ->> 'message', 'the import target refused the item')
-                    using hint = coalesce(v_out -> 'error' ->> 'code', 'IMPORT_ITEM_INVALID');
-                end if;
+            for v_i in 1 .. cardinality(v_pending) loop
+              v_p := v_pending[v_i];
+              v_key := v_p ->> 'key';
+              v_scope := v_p ->> 'scope';
+              v_hash := v_p ->> 'hash';
+              v_found := (v_p ->> 'found')::boolean;
+              v_subject_id := v_p ->> 'subjectId';
+              v_out := v_results[v_i];
+              if jsonb_typeof(v_out) = 'object' and v_out ? 'error' then
+                raise exception '%', coalesce(v_out -> 'error' ->> 'message', 'the import target refused the item')
+                  using hint = coalesce(v_out -> 'error' ->> 'code', 'IMPORT_ITEM_INVALID');
               end if;
               ${afterWrite}
+            end loop;
+          else
+            begin
+              case v_entity
+  ${batchArms}
+              else
+                v_raw := null;
+              end case;
+              if jsonb_typeof(v_raw) is distinct from 'array' or jsonb_array_length(v_raw) <> cardinality(v_pending) then
+                raise exception 'a batch target returns one result per item' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+              end if;
+              v_results := array(select e.value from jsonb_array_elements(v_raw) e);
             exception when others then
-              get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
-              v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), 'message', v_message));
+              v_results := null;
             end;
-          end loop;
+            for v_i in 1 .. cardinality(v_pending) loop
+              v_p := v_pending[v_i];
+              v_key := v_p ->> 'key';
+              v_scope := v_p ->> 'scope';
+              v_hash := v_p ->> 'hash';
+              v_found := (v_p ->> 'found')::boolean;
+              v_subject_id := v_p ->> 'subjectId';
+              begin
+                if v_results is null then
+                  v_call := v_calls[v_i];
+                  ${dispatch}
+                else
+                  v_out := v_results[v_i];
+                  if jsonb_typeof(v_out) = 'object' and v_out ? 'error' then
+                    raise exception '%', coalesce(v_out -> 'error' ->> 'message', 'the import target refused the item')
+                      using hint = coalesce(v_out -> 'error' ->> 'code', 'IMPORT_ITEM_INVALID');
+                  end if;
+                end if;
+                ${afterWrite}
+              exception when others then
+                get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+                v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), 'message', v_message));
+              end;
+            end loop;
+          end if;
           v_pending := '{}';
           v_calls := '{}';
-          v_pending_keys := '{}';
+          v_pending_keys := '{}'::jsonb;
         end if;`;
 
   return { batched, batchCondition, writeBlock, flushPending };

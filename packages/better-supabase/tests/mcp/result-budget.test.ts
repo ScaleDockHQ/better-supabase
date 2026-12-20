@@ -1,14 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Result } from "../../src/core/result.ts";
 
 import { dbError } from "../../src/core/errors.ts";
+import { attachPageCursor } from "../../src/core/page-cursor.ts";
 import { err, ok } from "../../src/core/result.ts";
 import { textResult } from "../../src/mcp/protocol.ts";
 import {
   budgetedResult,
   fitValue,
   listWithin,
+  rowResult,
 } from "../../src/mcp/result-budget.ts";
 
 const failure = (error: { readonly message: string }) =>
@@ -274,5 +276,41 @@ describe("listWithin with one row over the budget", () => {
         values: [{ path: "/items/0/body" }],
       },
     });
+  });
+
+  it("derives nextCursor in memory without a second query when page cursors are attached", async () => {
+    const items = rows(4);
+    const page = { items, nextCursor: "c4" };
+    attachPageCursor(page, items, (index) => `derived-${String(index)}`);
+
+    const { handler, queries } = resource("cursor", [ok(page)]);
+
+    const result = await listWithin(
+      handler,
+      {},
+      { size: 4 },
+      { maxRows: 10, maxBytes: 80 },
+      failure,
+    );
+
+    expect(queries).toEqual([{ size: 4 }]);
+    expect(result.structuredContent).toMatchObject({
+      items: items.slice(0, 2),
+      nextCursor: "derived-1",
+      truncated: { returned: 2, omitted: 2, reason: "maxBytes", maxBytes: 80 },
+    });
+  });
+
+  it("serializes rowResult once instead of double-stringifying through textResult", () => {
+    const spy = vi.spyOn(JSON, "stringify");
+
+    try {
+      const result = rowResult({ id: 1, name: "Acme" }, "contacts_get");
+      expect(spy).toHaveBeenCalledOnce();
+      expect(result.structuredContent).toEqual({ id: 1, name: "Acme" });
+      expect(result.content[0]?.text).toContain('"name":"Acme"');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

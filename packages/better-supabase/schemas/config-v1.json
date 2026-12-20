@@ -3405,6 +3405,9 @@
           "description": "lazy loads each server table module on first use and function metadata on the first rpc call. eager imports every table from the server schema.",
           "default": "lazy"
         },
+        "descriptions": {
+          "type": "boolean"
+        },
         "constants": {
           "type": "boolean"
         },

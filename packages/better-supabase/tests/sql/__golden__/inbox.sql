@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:6319703335e3eb5f895b59dfe6d7c23e433d7b513b00f2ecbd04bf21622d2ae5
+-- @bsb-hash sha256:115c956daa5d85e578c36ef1e107396ff3972b61e6c4579adf443eb638b6e84d
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3291,7 +3291,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_mess
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -3307,7 +3307,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
@@ -3345,7 +3345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:455aa47962d81a65808832a18a73008226e03da58debb0b16b420ee72895555d
+-- @bsb-hash sha256:e95c3784fcf189ac5f6db8468949d562e9df8274167db55626edf603cc55381e
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6791,7 +6791,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_mess
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -6807,7 +6807,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
@@ -6852,7 +6852,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:851d37649c9bccecb7d05743bb2ce254700a0c353a7452b75aa40b445dc1af07
+-- @bsb-hash sha256:2ac1f5c7cc067b8bdb594aacc59a9ed09f26a55c8f28d6dd1a0e48f958af759a
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10147,7 +10147,7 @@ create policy bsb_tenant_scope_select on "app_private"."scheduled_inbox_messages
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -10163,7 +10163,7 @@ create policy bsb_tenant_scope_select on "app_private"."inbox_drafts" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_drafts" as restrictive
   for insert to public
@@ -10201,7 +10201,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:e0ed207975601faed883b9b8091c47b400f9c908ec9eeec950fd95b7a6be31af
+-- @bsb-hash sha256:0e8008b3ec84f1d5db8e01e7b575f1e76afa8d08ddb253c198263ddd18e842f5
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13491,7 +13491,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_mess
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -13507,7 +13507,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
@@ -14017,7 +14017,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:0522666657ad3a542b1453ec8c30af198066840f7f65c373d15d671b8fc90840
+-- @bsb-hash sha256:4d71f64124ec498a3d3dc8b7c8c0d93d4732cfd3b0bcb9807aac5b1a4961e08c
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17300,7 +17300,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_mess
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -17316,7 +17316,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
@@ -17354,7 +17354,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:8ffccffe391b7406f3d6208abb6f6cb24a1dcff589bc342a3019cde1e3e4d400
+-- @bsb-hash sha256:6eb48531fd3bc128b47d8a0b366be61e5c5c01d68cf2baa0f75a84e22e9e5e24
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20644,7 +20644,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_mess
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("author_id" = (select auth.uid()) and "org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
@@ -20660,7 +20660,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as res
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:112e05576a15d1cc3d38efc9cf5b2c50807ce86c1666d693cfb46bfd21f4f5b2
+-- @bsb-hash sha256:b440f780634d0c6194f248e76de5eb73ecad874ff36691ea18d5160d0bed111f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7179,6 +7179,7 @@ create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchas
 create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
 create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_lots_tenant_idx" on "better_supabase"."stock_lots" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."inventory_locations"
@@ -7232,7 +7233,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:19b89944ebd0ccb5b85b03b9b1f5d9183c62038472c78ca83e94b9fcd58f5249
+-- @bsb-hash sha256:37c9b8584faa502d3cf2d56ea09a9e05fa150e63b46604c5973b97915f26bb7b
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14632,6 +14633,7 @@ create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchas
 create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
 create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_lots_tenant_idx" on "better_supabase"."stock_lots" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."inventory_locations"
@@ -14691,7 +14693,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:cc26d8eec7a13de4d828731ceee18fd3ec1d9c2d38ca6db9fcf1d08905e29548
+-- @bsb-hash sha256:fda4e845c6e8f8d8f46dee1fb585faa738ff0f4280ef5832256cedafb9110c31
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21874,6 +21876,7 @@ create index "purchase_order_tax_lines_tenant_idx" on "app_private"."purchase_or
 create index "purchase_requisition_lines_tenant_idx" on "app_private"."purchase_requisition_lines" ("tenant_id");
 create index "inventory_receipts_tenant_idx" on "app_private"."inventory_receipts" ("tenant_id");
 create index "inventory_receipt_lines_tenant_idx" on "app_private"."inventory_receipt_lines" ("tenant_id");
+create index "stock_lots_tenant_idx" on "app_private"."stock_lots" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "app_private"."stock_count_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "app_private"."inventory_locations"
@@ -21927,7 +21930,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:4d38dbd25450184392d81c8149eabc3232d0d179173077e2908572a2bd561fe8
+-- @bsb-hash sha256:76f975a7e3346a4f35aea1c91404ca8059727aee7df301cc207abbd31649c74d
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29105,6 +29108,7 @@ create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchas
 create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
 create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_lots_tenant_idx" on "better_supabase"."stock_lots" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."inventory_locations"
@@ -29930,7 +29934,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:d48c6e459d1ffedd37dda931ce31e9c2806f187c041d4b9db91785adfe931b8d
+-- @bsb-hash sha256:c5047aba9b0f30a2269b9e6ca7f991ba2206a7e13fc5a2bd11702281efb3b428
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37007,6 +37011,7 @@ create index if not exists "purchase_order_tax_lines_tenant_idx" on "better_supa
 create index if not exists "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
 create index if not exists "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
 create index if not exists "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index if not exists "stock_lots_tenant_idx" on "better_supabase"."stock_lots" ("tenant_id");
 create index if not exists "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."inventory_locations"
@@ -37060,7 +37065,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:e66d6a84e4d4b47c7eb1ffa0d128353d13a8f592787393cc23c2af4766dc9bca
+-- @bsb-hash sha256:204f4f788455d957f4ac56b942b259cf5e03c04294557733901f2f5691877f5a
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -44238,6 +44243,7 @@ create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchas
 create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("org_id");
 create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("org_id");
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("org_id");
+create index "stock_lots_tenant_idx" on "better_supabase"."stock_lots" ("org_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."inventory_locations"

@@ -46,6 +46,7 @@ const PURE = new Set([
   join(SRC, "sql/table-facts.ts"),
   join(SRC, "sql/value-maps.ts"),
   join(SRC, "core/column-kind.ts"),
+  join(SRC, "config/names.ts"),
   join(SRC, "config/shares.ts"),
   join(SRC, "sql/row-audit.ts"),
   // The policy set-test regexes the generator and doctor BS246 and BS247 share.

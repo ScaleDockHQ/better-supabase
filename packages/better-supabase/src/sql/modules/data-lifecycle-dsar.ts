@@ -261,6 +261,7 @@ create table if not exists ${t} (
   check (${c("restrictedAt")} is null or ${c("kind")} = 'restriction'),
   check (${c("liftedAt")} is null or (${c("restrictedAt")} is not null and ${c("notifiedAt")} is not null and ${c("notifiedAt")} <= ${c("liftedAt")}))
 );
+create index if not exists ${ctx.naming.rename("data_subject_requests_tenant_idx")} on ${t} (${c("tenant")});
 create index if not exists ${ctx.naming.rename("data_subject_requests_open_idx")} on ${t} (${c("tenant")}, ${c("dueAt")}) where ${c("closedAt")} is null;
 create index if not exists ${ctx.naming.rename("data_subject_requests_restricted_idx")} on ${t} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}) where ${c("restrictedAt")} is not null and ${c("liftedAt")} is null;
 ${lockTable(t)}

@@ -90,7 +90,8 @@ function hasLeadingIndex(
 ): boolean {
   if (
     indexes.some(
-      (index) => index.table === target && index.columns[0] === column,
+      (index) =>
+        !index.partial && index.table === target && index.columns[0] === column,
     )
   ) {
     return true;

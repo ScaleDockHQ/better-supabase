@@ -74,4 +74,48 @@ end;
 $$;`),
     ).resolves.toBeUndefined();
   });
+
+  it("rejects duplicate scope and key pairs in check_rate_limits with 0-based indices", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_err text;
+begin
+  perform better_supabase.set_rate_limit('ai', 5);
+  begin
+    perform better_supabase.check_rate_limits(jsonb_build_array(
+      jsonb_build_object('scope', 'ai', 'key', 'dup'),
+      jsonb_build_object('scope', 'ai', 'key', 'other'),
+      jsonb_build_object('scope', 'ai', 'key', 'dup')
+    ));
+    raise exception 'expected duplicate check_rate_limits error';
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+    if v_err not like '%Hits 0 and 2%' then
+      raise exception 'unexpected duplicate error: %', v_err;
+    end if;
+  end;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("parses JWT claims and headers after the HTTP method guard and indexes window_started_at", () => {
+    const sql = renderBlocks(["rate-limit"])
+      .filter((file) => file.module === "rate-limit" && file.kind === "schema")
+      .map((file) => file.contents)
+      .join("\n");
+
+    const checkStart = sql.indexOf("function better_supabase.check_request(");
+    const checkBody = sql.slice(checkStart, sql.indexOf("$$;", checkStart));
+    const methodGuard = checkBody.indexOf("transaction_read_only");
+    const claimsParse = checkBody.indexOf("request.jwt.claims");
+    const headersParse = checkBody.indexOf("request.headers");
+
+    expect(methodGuard).toBeGreaterThan(-1);
+    expect(claimsParse).toBeGreaterThan(methodGuard);
+    expect(headersParse).toBeGreaterThan(claimsParse);
+    expect(sql).toContain("bsb_rate_limits_window_idx");
+    expect(sql).toContain("bsb_rate_limit_rules_tenant_idx");
+  });
 });

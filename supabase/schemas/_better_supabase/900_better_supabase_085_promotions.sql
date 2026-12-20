@@ -1,6 +1,6 @@
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:c1a1bcbe0f7f1cdbfd267fc7bae0384f52aa628bd749b66eaba9be253fc57429
+-- @bsb-hash sha256:450922180793a7fb9673a7b456b8900f145fa68f18eaf8a5ba48af008a95859b
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1203,9 +1203,9 @@ create policy bsb_tenant_scope_select on "better_supabase"."document_discounts" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read')))
-  or ("subject_type" = 'quote' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
-  or ("subject_type" = 'invoice' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read')))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_discounts" as restrictive
   for insert to public

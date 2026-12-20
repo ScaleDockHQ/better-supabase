@@ -142,6 +142,7 @@ export function linksTableSql(
   ${l("usedAt")} timestamptz,
   ${l("createdAt")} timestamptz not null default now()
 );
+create index if not exists ${sqlIdent(`${ctx.tableName("links").name}_tenant_idx`)} on ${links} (${l("tenant")});
 create index if not exists ${sqlIdent(`${ctx.tableName("links").name}_request_idx`)} on ${links} (${l("request")}, ${l("approver")});
 ${lockModuleTable(ctx, "links")}
 `;

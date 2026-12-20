@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:820a6b5b1ffecda3cf604963b53ef1bc19dc863924b5ad2cc95f47c18610cddc
+-- @bsb-hash sha256:3fb569a840b05e495f622fd56fd69c79cc9a387b919f9ffacb640cfb643fc9be
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -779,7 +779,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
@@ -794,6 +794,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("tenant_id");
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
@@ -821,7 +822,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:700e78568484f4d36feaf3f47e538a38ec139d17f73790bb2fa2d23f4bd03d8e
+-- @bsb-hash sha256:5231ffc132f743d816c7acef42c0f76786b2e27342883113ce5e3fe64ab9cb0a
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1687,7 +1688,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
@@ -1702,6 +1703,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("tenant_id");
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
@@ -1733,7 +1735,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:329812794e68250e0051d358f5a0d3d912371c664fe0af9eab772a0846e93dc8
+-- @bsb-hash sha256:cd9cc5bb49255d60dce10721f37fa492301f5d29c822fe774723324376c71d53
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2516,7 +2518,7 @@ create policy bsb_tenant_scope_select on "app_private"."sla_clocks" as restricti
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("app_private"."sla_clocks"."subject_type", "app_private"."sla_clocks"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."sla_clocks" as restrictive
   for insert to public
@@ -2531,6 +2533,7 @@ create policy bsb_tenant_scope_delete on "app_private"."sla_clocks" as restricti
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "sla_policies_tenant_idx" on "app_private"."sla_policies" ("tenant_id");
 create index "sla_escalations_tenant_idx" on "app_private"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "app_private"."sla_clocks" ("tenant_id");
 
@@ -2558,7 +2561,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:c1f9b69a368be9cc781b0e33e7e6afc761cfb9b7c9cf0873d86fd4417ef8ff64
+-- @bsb-hash sha256:fcb1f59f7ae036e5d3606fd81073f5283d38bc6daaf53d2352ab1babd0d4c428
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3336,7 +3339,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
@@ -3351,6 +3354,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("tenant_id");
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
@@ -3489,7 +3493,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:63c482ef5aedb9f4b1e1f8009f03505f0b3e6550097f9384f451b6cddf5b4437
+-- @bsb-hash sha256:605e95603ea57acdef030d34406f7b16e1214e3bc2b041e3b7409a2186b8ff7e
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4262,7 +4266,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
@@ -4277,6 +4281,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index if not exists "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("tenant_id");
 create index if not exists "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index if not exists "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
@@ -4304,7 +4309,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:96e0e3decfa7abe84db974d769920d28827e8b19849dd82d6844545e7f4dac76
+-- @bsb-hash sha256:9f48a4229c7628ebd633571f3fb05018f0293dbdf517c034547c997de0addbbc
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5082,7 +5087,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
@@ -5097,6 +5102,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("org_id");
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("org_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("org_id");
 

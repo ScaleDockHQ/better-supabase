@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:872aa95cdb26853060dba16eaaf046ee88fb868b9a617261c79cd9b763fe5188
+-- @bsb-hash sha256:a52dfa9648c2701ecb1c526ca702e8834b880709e2a1b9da8b8f28bbafaba0fa
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1184,7 +1184,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
   for insert to public
@@ -1200,7 +1200,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
   for insert to public
@@ -1272,7 +1272,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:57c863cfcf5afa1bf2749d5421209b5bc0938e3184dee5a9ea57fd1e220cad17
+-- @bsb-hash sha256:437d4d36ce6ef52b63bcf6fd739fabf5a769dc0a0fb0651072b31e34fc192c59
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2819,7 +2819,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
   for insert to public
@@ -2835,7 +2835,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
   for insert to public
@@ -2914,7 +2914,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:5f2d702184425f999064993b716164a66438b345007c4e9cebb685694507b03c
+-- @bsb-hash sha256:79844a40a72d70e378d6cbf2bcd37f82839bbf36b68a0c18ad2f5d652d098da2
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4102,7 +4102,7 @@ create policy bsb_tenant_scope_select on "app_private"."funding_awards" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and coalesce("better_supabase"."can_subject"("app_private"."funding_awards"."subject_type", "app_private"."funding_awards"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."funding_awards" as restrictive
   for insert to public
@@ -4118,7 +4118,7 @@ create policy bsb_tenant_scope_select on "app_private"."funding_deliveries" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "app_private"."funding_awards" x where x."tenant_id" = "app_private"."funding_deliveries"."tenant_id" and x."id" = "app_private"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."funding_deliveries" as restrictive
   for insert to public
@@ -4190,7 +4190,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:3ec90e31649f3abb4d9ba6eee051834cce1acf6b27a06e39a0ab107e0000157d
+-- @bsb-hash sha256:40e33c8b51edf95c1060d5e3337e706f7f5729bb946b320168533d4bbf0a41c6
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5373,7 +5373,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
   for insert to public
@@ -5389,7 +5389,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
   for insert to public
@@ -5624,7 +5624,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:6616a8c65a00c05535591ca60f3e82810b7023f1377e2b34771fd5716bb3d3ea
+-- @bsb-hash sha256:9da363c113b5553ab14e9ad9324f8cb2e22a556b3d5c6f0f728faebf16c8d2ed
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6779,7 +6779,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
   for insert to public
@@ -6795,7 +6795,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
   for insert to public
@@ -6867,7 +6867,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:25cb8b483482a65866a4ceda2d3f7cc1e698193da3067f3d2b741b2e054ea4ac
+-- @bsb-hash sha256:2add301a6fae365ba116da9dcd48106860c7c61bdc846934784ec688b8fdcdb6
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8050,7 +8050,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as r
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
   for insert to public
@@ -8066,7 +8066,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" 
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."org_id" = "better_supabase"."funding_deliveries"."org_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
   for insert to public

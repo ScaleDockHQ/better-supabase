@@ -130,7 +130,9 @@ export async function parseRouteInput(
 
   const raw: SectionValues = {
     params,
-    query: queryObject(new URL(request.url).searchParams),
+    query: schemas?.query
+      ? queryObject(new URL(request.url).searchParams)
+      : undefined,
     body,
   };
 
@@ -284,13 +286,33 @@ export async function runTypedRoute(
     return err(read.error);
   }
 
+  const handlerInput: Record<string, unknown> = {
+    ...read.data,
+    // SAFETY: `ctx` is the narrowed route context `RouteContext` matching `services`'s parameter.
+    services: services?.(ctx as never),
+    request,
+  };
+
+  if (input?.query === undefined) {
+    let parsedQuery: Record<string, string | string[]> | undefined;
+
+    Object.defineProperty(handlerInput, "query", {
+      enumerable: true,
+      configurable: true,
+      get(): Record<string, string | string[]> {
+        parsedQuery ??= request.url.includes("?")
+          ? queryObject(new URL(request.url).searchParams)
+          : {};
+
+        return parsedQuery;
+      },
+    });
+  }
+
   try {
     // SAFETY: `ctx` is the route's context, which `services` and the handler
     // are typed to take; the input holds the validated sections.
-    const value: unknown = await handler(
-      { ...read.data, services: services?.(ctx as never), request } as never,
-      ctx as never,
-    );
+    const value: unknown = await handler(handlerInput as never, ctx as never);
 
     return routeValue(value, problem);
   } catch (cause) {

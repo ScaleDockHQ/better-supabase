@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:27f647b1506620de0f981303674be1875a4ad9026b4c7603397abce6f96742ff
+-- @bsb-hash sha256:d2fb4a7e902637a744d06504c33da5948b8429aa7c2df96691ed9903f617ee06
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2148,6 +2148,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 -- don't start with it.
 create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("tenant_id");
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
+create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
@@ -2166,7 +2167,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:aec614257348d11417761a3bd4891aa3658dc49f46a3332de73f01d7348e3b62
+-- @bsb-hash sha256:cc0183d7d99a6c47744f6eed66a36d02992edcf07f2e5245ac64e2587bdd9edd
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4711,6 +4712,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 -- don't start with it.
 create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("tenant_id");
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
+create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');
@@ -4734,7 +4736,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:c862ee8d607515093685dfd2a9bff74002aae2ee37801f8f9d9a202aac3321e1
+-- @bsb-hash sha256:308cf93abb219267a7528b5a7c3fd52e2c2e6a9b6a56243d3f3cf1a98bb29c43
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6886,6 +6888,7 @@ create policy bsb_tenant_scope_delete on "app_private"."billing_charges" as rest
 -- don't start with it.
 create index "hours_card_debits_tenant_idx" on "app_private"."hours_card_debits" ("tenant_id");
 create index "hours_approval_entries_tenant_idx" on "app_private"."hours_approval_entries" ("tenant_id");
+create index "billing_charge_rules_tenant_id_idx" on "app_private"."billing_charge_rules" ("tenant_id");
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
@@ -6904,7 +6907,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:3a10e1a9a10ec9ac25be18c9d18b82efa0c843fd04221d689237e1d078bf37b1
+-- @bsb-hash sha256:a9b7ad38e3a901e18067df259491b9dca35a341779b55b62b98a4d69d9e73ce0
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9051,6 +9054,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 -- don't start with it.
 create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("tenant_id");
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
+create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
 -- blocks.billable-time.api: entry points for the Data API.
 create schema if not exists "api";
@@ -9337,7 +9341,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:5f3a8c8582e11c57658fd2e5a79de8ad93499790ee7ea1b9b5a6a03a8ae4231d
+-- @bsb-hash sha256:d8c7beb2eb5ce7b4229dafa1d790caa29652ca6c76394064c04eff6a523f8df5
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11437,6 +11441,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 -- don't start with it.
 create index if not exists "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("tenant_id");
 create index if not exists "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
+create index if not exists "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
@@ -11455,7 +11460,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:451a817ad91c9e619faa69af14bb857ea5dbcaea8e39c5d06bee54b43b6de11c
+-- @bsb-hash sha256:46534a05fd09d0e343299aa02348050bbcbf986e3d201dd9f609707f7e145901
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13602,6 +13607,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 -- don't start with it.
 create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("org_id");
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("org_id");
+create index "billing_charge_rules_org_id_idx" on "better_supabase"."billing_charge_rules" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time

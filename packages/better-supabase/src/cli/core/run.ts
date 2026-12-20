@@ -11,7 +11,7 @@ import type { CliErrorCode } from "./errors.ts";
 import type { CliIo, CommandResult, RunResult } from "./io.ts";
 import type { CommandSpec } from "./manifest.ts";
 import type { Rendered } from "./output.ts";
-import type { CommandNode, Loader } from "./parse.ts";
+import type { CommandNode, HelpLoader, Loader } from "./parse.ts";
 import type { ExecEvent, HttpEvent } from "./trace.ts";
 
 import { builtinCommands } from "../builtin-commands.ts";
@@ -64,6 +64,11 @@ export interface CommandTreeInit {
    * add"`).
    */
   readonly loaders: ReadonlyMap<string, Loader>;
+  /**
+   * Optional lightweight help-metadata loaders keyed by command path, so
+   * `<command> --help` avoids loading heavy command modules.
+   */
+  readonly helpLoaders?: ReadonlyMap<string, HelpLoader>;
 }
 
 export interface Cli {
@@ -210,7 +215,7 @@ export function cliFromTree(
   init: CommandTreeInit,
   extra: Readonly<Record<string, CliCommand>> = {},
 ): Cli {
-  const tree = commandTree(init.commands, init.loaders);
+  const tree = commandTree(init.commands, init.loaders, [], init.helpLoaders);
 
   for (const [name, command] of Object.entries(extra)) {
     tree.set(name, extraCommand(tree, name, command));

@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:12d4ebc7bdc5a6edd3a84b1b79d4e99d56d745d6ce73e5248c5872b8e1f5c6ec
+-- @bsb-hash sha256:64f86496acfec2c08e145ed6bee678445a0c1a792bfcd3c39e54bf7b6dd2370e
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1753,6 +1753,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."incident_status_page
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_pages" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "incident_regulatory_filings_tenant_id_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
   for each row

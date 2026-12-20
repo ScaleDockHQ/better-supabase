@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:814b192bf6ad1f164a7922867d86bc684cf0cf6ea4da4e81e5a3121360bc3e37
+-- @bsb-hash sha256:1a48b693a484080043871c1dacad6383cb640e76a30f3b1f0dd60742efee9bb6
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1438,6 +1438,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -1462,7 +1466,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:1900dc83d2a71304734607d5c4d5e545a75d839331a2100dc12640eb9579a4b1
+-- @bsb-hash sha256:ce9590b500d43c36eb90356c517221d3bc1e06fe45dfd9f00ce2833ac43db1e3
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3024,6 +3028,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -3052,7 +3060,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:82da705303334d056c228f1f524ff3ba2290cc511937c5f9e0315b8a8ceab8f3
+-- @bsb-hash sha256:13d2730c7803d0970950fc4d41e2b9c7c6bbd0dd976f1838889a1a079a0eb577
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4494,6 +4502,10 @@ create policy bsb_tenant_scope_delete on "app_private"."enrollment_steps" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "enrollment_steps_tenant_idx" on "app_private"."enrollment_steps" ("tenant_id");
+
 create trigger bsb_updated_at before update on "app_private"."enrollment_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -4518,7 +4530,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:dca26ebf49f1d9deffc2e7a234685a9370ae546df60c915868e4a7e92e147f20
+-- @bsb-hash sha256:33a0ff88b263ee711e12e5bfab0530efc615e1a827dd81d5925e0bd9deecb962
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5955,6 +5967,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -6142,7 +6158,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:fd0af60c3a62081d001995a981cd4339ba842714959308aabf0bb380a9590da4
+-- @bsb-hash sha256:9e33ae7b2c57d578d290552a3bfc07b137a87ef83cce7f6b35ebe9a1da764d0a
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7570,6 +7586,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -7594,7 +7614,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:9163942a6490da268517cc45557620832fdfa5017e99e8d0216cbc2e03da62a2
+-- @bsb-hash sha256:32ec3b7cfd0be92d17f50b6945ce6c4128880abb4cd163b299678792b224a877
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9030,6 +9050,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."enrollment_steps" as
 create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
   for each row

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:6a13a05dd2f9d9d26a693a1e4b4d53f786c4292c659a6ae2c84fef2ca16a960f
+-- @bsb-hash sha256:a71e586d0e45b76f81ebe2ed0ea6b0df828d8e94c43a5e8275c42cce7c92a1a8
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -387,6 +387,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 -- don't start with it.
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
+create index "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifecycles" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
   for each row
@@ -409,7 +410,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:a2561a0d7ab542b2f88944d22c5787fea25615d61604b453ffe5b9cb2bba435d
+-- @bsb-hash sha256:28d528539265a92a86eb3092ad32af0b6548bb4288771398908258d77fc6b79b
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1239,6 +1240,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 -- don't start with it.
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
+create index "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifecycles" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
   for each row
@@ -1261,7 +1263,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:b1cd6b7efb76ef59fecfa00a4a499af988013a68be5fd3629d6cb7d1330be89c
+-- @bsb-hash sha256:c22f1fe7850bd70f4e2da4d7f389db3af14ea20c22cebfcb8a2fe70c917524c0
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1652,6 +1654,7 @@ create policy bsb_tenant_scope_delete on "app_private"."subject_lifecycles" as r
 -- don't start with it.
 create index "status_history_tenant_idx" on "app_private"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "app_private"."status_stages" ("tenant_id");
+create index "subject_lifecycles_tenant_idx" on "app_private"."subject_lifecycles" ("tenant_id");
 
 create trigger bsb_updated_at before update on "app_private"."subject_lifecycles"
   for each row
@@ -1674,7 +1677,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:caabd4724a1210d43a847d6a601d30d08687def20900d88d61a98d9723b118e7
+-- @bsb-hash sha256:6048ee5385783bd8f9c714d36c4f52c37400491270da82fc9e2f54b8a01c8b9e
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2060,6 +2063,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 -- don't start with it.
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
+create index "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifecycles" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
   for each row
@@ -2171,7 +2175,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:71d6117600f7f427eacd530696839da3a6c2ca7df1d36c1b86fc07ffb28a6fe5
+-- @bsb-hash sha256:235d4e38efc280e266752b7b939d497b674677fa0de6eab2a5b84ba974870919
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2551,6 +2555,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 -- don't start with it.
 create index if not exists "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index if not exists "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
+create index if not exists "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifecycles" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
   for each row
@@ -2573,7 +2578,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:05742bf9da44072c9f4a26cc7536af0f4727f2e4670816f25a80d8aef9d75544
+-- @bsb-hash sha256:82ce5cc90855ebff8786b8981bb28370ce1155c9e4fcfa54f3b803c74caf5e06
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2959,6 +2964,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 -- don't start with it.
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("org_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("org_id");
+create index "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifecycles" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
   for each row

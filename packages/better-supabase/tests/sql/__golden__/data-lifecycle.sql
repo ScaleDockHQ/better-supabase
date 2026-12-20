@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:3e58fc94268c49d8d218b1c73a66d87bcef0c78250054214f1ff5958b700ca8b
+-- @bsb-hash sha256:ddc3567da5087849054f034e47a199c9b9346ffbc9242bfc35ed0df541c1f670
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -77,7 +77,7 @@ create table "better_supabase"."retention_policies" (
   constraint bsb_retention_policies_check check ("tenant_id" is null or "plan" is null),
   unique nulls not distinct ("kind", "tenant_id", "plan")
 );
-create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id") where "tenant_id" is not null;
+create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id");
 alter table "better_supabase"."retention_policies" enable row level security;
 revoke all on "better_supabase"."retention_policies" from public, anon, authenticated;
 grant all on "better_supabase"."retention_policies" to service_role;
@@ -95,6 +95,7 @@ create table "better_supabase"."legal_holds" (
   "released_by" uuid references auth.users (id) on delete set null,
   "released_at" timestamptz
 );
+create index legal_holds_tenant_idx on "better_supabase"."legal_holds" ("tenant_id");
 create index legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
 create index legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
@@ -663,6 +664,7 @@ create table "better_supabase"."data_subject_requests" (
   constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
   constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
+create index data_subject_requests_tenant_idx on "better_supabase"."data_subject_requests" ("tenant_id");
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
 create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
@@ -2308,6 +2310,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "data_exports_tenant_idx" on "better_supabase"."data_exports" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -2336,7 +2342,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:5c76bcb4ea6af0834f08eaf13dc069dd395f46f1cd3cc6b4747165a971362dc7
+-- @bsb-hash sha256:e95c5847bf359335f2066b9fda3c69f8b59cf2bd52aa04e82f6b9fba1a87810b
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2412,7 +2418,7 @@ create table "better_supabase"."retention_policies" (
   constraint bsb_retention_policies_check check ("tenant_id" is null or "plan" is null),
   unique nulls not distinct ("kind", "tenant_id", "plan")
 );
-create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id") where "tenant_id" is not null;
+create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id");
 alter table "better_supabase"."retention_policies" enable row level security;
 revoke all on "better_supabase"."retention_policies" from public, anon, authenticated;
 grant all on "better_supabase"."retention_policies" to service_role;
@@ -2430,6 +2436,7 @@ create table "better_supabase"."legal_holds" (
   "released_by" uuid references auth.users (id) on delete set null,
   "released_at" timestamptz
 );
+create index legal_holds_tenant_idx on "better_supabase"."legal_holds" ("tenant_id");
 create index legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
 create index legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
@@ -3239,6 +3246,7 @@ create table "better_supabase"."data_subject_requests" (
   constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
   constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
+create index data_subject_requests_tenant_idx on "better_supabase"."data_subject_requests" ("tenant_id");
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
 create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
@@ -6450,6 +6458,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "data_exports_tenant_idx" on "better_supabase"."data_exports" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -6478,7 +6490,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:15a553d6df9d7ba10e2e3eab91e762c1b9382443182f3e2da44465456c5a0ffa
+-- @bsb-hash sha256:a341f12f23f0a1a35192e9af2ee8af43c277d900a06757e88f131d3f9cc156a5
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6559,7 +6571,7 @@ create table "app_private"."retention_policies" (
   constraint bsb_retention_policies_check check ("tenant_id" is null or "plan" is null),
   unique nulls not distinct ("kind", "tenant_id", "plan")
 );
-create index retention_policies_tenant_idx on "app_private"."retention_policies" ("tenant_id") where "tenant_id" is not null;
+create index retention_policies_tenant_idx on "app_private"."retention_policies" ("tenant_id");
 alter table "app_private"."retention_policies" enable row level security;
 revoke all on "app_private"."retention_policies" from public, anon, authenticated;
 grant all on "app_private"."retention_policies" to service_role;
@@ -6577,6 +6589,7 @@ create table "app_private"."legal_holds" (
   "released_by" uuid references auth.users (id) on delete set null,
   "released_at" timestamptz
 );
+create index legal_holds_tenant_idx on "app_private"."legal_holds" ("tenant_id");
 create index legal_holds_active_idx on "app_private"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
 create index legal_holds_placed_by_idx on "app_private"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index legal_holds_released_by_idx on "app_private"."legal_holds" ("released_by") where "released_by" is not null;
@@ -7145,6 +7158,7 @@ create table "app_private"."data_subject_requests" (
   constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
   constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
+create index data_subject_requests_tenant_idx on "app_private"."data_subject_requests" ("tenant_id");
 create index data_subject_requests_open_idx on "app_private"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
 create index data_subject_requests_restricted_idx on "app_private"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "app_private"."data_subject_requests" enable row level security;
@@ -8790,6 +8804,10 @@ create policy bsb_tenant_scope_delete on "app_private"."fiscal_archive" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "data_exports_tenant_idx" on "app_private"."data_exports" ("tenant_id");
+
 create trigger bsb_updated_at before update on "app_private"."retention_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -8818,7 +8836,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:a55b092d4e342e629b5597cf2b1b69700fd04b66350612f7b46cb90475e91b31
+-- @bsb-hash sha256:784729a88680314c9070a92aa01f7f172be714493ab7b40443e2041ed5c9b688
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8894,7 +8912,7 @@ create table "better_supabase"."retention_policies" (
   constraint bsb_retention_policies_check check ("tenant_id" is null or "plan" is null),
   unique nulls not distinct ("kind", "tenant_id", "plan")
 );
-create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id") where "tenant_id" is not null;
+create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id");
 alter table "better_supabase"."retention_policies" enable row level security;
 revoke all on "better_supabase"."retention_policies" from public, anon, authenticated;
 grant all on "better_supabase"."retention_policies" to service_role;
@@ -8912,6 +8930,7 @@ create table "better_supabase"."legal_holds" (
   "released_by" uuid references auth.users (id) on delete set null,
   "released_at" timestamptz
 );
+create index legal_holds_tenant_idx on "better_supabase"."legal_holds" ("tenant_id");
 create index legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
 create index legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
@@ -9480,6 +9499,7 @@ create table "better_supabase"."data_subject_requests" (
   constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
   constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
+create index data_subject_requests_tenant_idx on "better_supabase"."data_subject_requests" ("tenant_id");
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
 create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
@@ -11125,6 +11145,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "data_exports_tenant_idx" on "better_supabase"."data_exports" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -11679,7 +11703,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:1edcf024050ec41dfe0bc5a9f7935aff1a1161f7d6c6da80a65088618a8dbb9b
+-- @bsb-hash sha256:d0c033868b12356267313a1ec3eb473c2da7af1ebe01728ad28552b725222ad1
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11741,7 +11765,7 @@ alter table "better_supabase"."retention_policies" add column if not exists "kee
 alter table "better_supabase"."retention_policies" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "retention_policies_id_idx" on "better_supabase"."retention_policies" ("id");
 create unique index if not exists "bsb_retention_policies_kind_key" on "better_supabase"."retention_policies" ("kind", "tenant_id", "plan") nulls not distinct;
-create index if not exists retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id") where "tenant_id" is not null;
+create index if not exists retention_policies_tenant_idx on "better_supabase"."retention_policies" ("tenant_id");
 alter table "better_supabase"."retention_policies" enable row level security;
 grant all on "better_supabase"."retention_policies" to service_role;
 
@@ -11758,6 +11782,7 @@ alter table "better_supabase"."legal_holds" add column if not exists "placed_at"
 alter table "better_supabase"."legal_holds" add column if not exists "released_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."legal_holds" add column if not exists "released_at" timestamptz;
 create index if not exists "legal_holds_id_idx" on "better_supabase"."legal_holds" ("id");
+create index if not exists legal_holds_tenant_idx on "better_supabase"."legal_holds" ("tenant_id");
 create index if not exists legal_holds_active_idx on "better_supabase"."legal_holds" ("tenant_id", "kind") where "released_at" is null;
 create index if not exists legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index if not exists legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
@@ -12318,6 +12343,7 @@ alter table "better_supabase"."data_subject_requests" add column if not exists "
 alter table "better_supabase"."data_subject_requests" add column if not exists "subject_notified_at" timestamptz;
 alter table "better_supabase"."data_subject_requests" add column if not exists "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000);
 create index if not exists "data_subject_requests_id_idx" on "better_supabase"."data_subject_requests" ("id");
+create index if not exists data_subject_requests_tenant_idx on "better_supabase"."data_subject_requests" ("tenant_id");
 create index if not exists data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
 create index if not exists data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
@@ -13960,6 +13986,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "data_exports_tenant_idx" on "better_supabase"."data_exports" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -13988,7 +14018,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:b0c73d660f097be872ca7a0528c6cc1b15c9dcaa8ab94caab101c350546f5305
+-- @bsb-hash sha256:ff3a165c2a110e4cbf918103ebbc391f712c65bf67b86cb6cca5506e65b34aa1
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14064,7 +14094,7 @@ create table "better_supabase"."retention_policies" (
   constraint bsb_retention_policies_check check ("org_id" is null or "plan" is null),
   unique nulls not distinct ("kind", "org_id", "plan")
 );
-create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("org_id") where "org_id" is not null;
+create index retention_policies_tenant_idx on "better_supabase"."retention_policies" ("org_id");
 alter table "better_supabase"."retention_policies" enable row level security;
 revoke all on "better_supabase"."retention_policies" from public, anon, authenticated;
 grant all on "better_supabase"."retention_policies" to service_role;
@@ -14082,6 +14112,7 @@ create table "better_supabase"."legal_holds" (
   "released_by" uuid references auth.users (id) on delete set null,
   "released_at" timestamptz
 );
+create index legal_holds_tenant_idx on "better_supabase"."legal_holds" ("org_id");
 create index legal_holds_active_idx on "better_supabase"."legal_holds" ("org_id", "kind") where "released_at" is null;
 create index legal_holds_placed_by_idx on "better_supabase"."legal_holds" ("placed_by") where "placed_by" is not null;
 create index legal_holds_released_by_idx on "better_supabase"."legal_holds" ("released_by") where "released_by" is not null;
@@ -14650,6 +14681,7 @@ create table "better_supabase"."data_subject_requests" (
   constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
   constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
+create index data_subject_requests_tenant_idx on "better_supabase"."data_subject_requests" ("org_id");
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("org_id", "due_at") where "closed_at" is null;
 create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("org_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
@@ -16294,6 +16326,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "data_exports_tenant_idx" on "better_supabase"."data_exports" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
   for each row
