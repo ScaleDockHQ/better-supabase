@@ -35,6 +35,10 @@ a user without any membership can still create one. The default roles give
 [data export](/docs/blocks/data-lifecycle); the purge still deletes a
 tenant's keys. Rename the keys with `blocks.api-keys.permissions`.
 
+A user's own session always lists, revokes and rotates the user's own keys.
+An OAuth client, an API key or an agent acting for the user does so only when
+its scopes carry `api_keys.own`, the same check `create` makes.
+
 ## Managing keys
 
 Server code calls the `api-keys` instance on `db`, in the caller's organization. With `gen.hooks` set, `better-supabase gen` writes the hooks:
