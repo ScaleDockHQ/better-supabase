@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { defineCliCommand } from "../../../src/cli/core/command.ts";
-import { commandTree, resolveCommand } from "../../../src/cli/core/parse.ts";
+import {
+  closestName,
+  commandTree,
+  resolveCommand,
+} from "../../../src/cli/core/parse.ts";
 import { cliFromTree, run } from "../../../src/cli/core/run.ts";
 import { errorDoc } from "../error-doc.ts";
 
@@ -211,5 +215,36 @@ describe("strict parsing", () => {
 
     expect(result.stdout).toMatch(/^Usage: bsb gen \[command\] \[options\]/);
     expect(result.stdout).toContain("$ bsb gen --check");
+  });
+});
+
+describe("closestName", () => {
+  it("handles empty inputs and candidate lists", () => {
+    expect(closestName("gen", [])).toBeUndefined();
+    expect(closestName("", ["a", "ab"])).toBe("a");
+    expect(closestName("", ["abc"])).toBeUndefined();
+  });
+
+  it("keeps the first candidate on ties", () => {
+    expect(closestName("cat", ["bat", "hat", "rat"])).toBe("bat");
+    expect(closestName("gen", ["get", "gem"])).toBe("get");
+  });
+
+  it("enforces the max(2, floor(length / 3)) threshold boundary", () => {
+    // length 5 -> cutoff 2
+    expect(closestName("abcde", ["abxyz"])).toBeUndefined();
+    expect(closestName("abcde", ["abcxy"])).toBe("abcxy");
+    // length 9 -> cutoff 3
+    expect(closestName("abcdefghi", ["abcdefxyz"])).toBe("abcdefxyz");
+    expect(closestName("abcdefghi", ["abcdezzzz"])).toBeUndefined();
+  });
+
+  it("handles long inputs cleanly", () => {
+    const target = "a".repeat(300);
+    const close = `${"a".repeat(298)}bc`;
+    const distant = "z".repeat(300);
+
+    expect(closestName(target, ["short", distant, close])).toBe(close);
+    expect(closestName("x".repeat(500), ["gen", "doctor"])).toBeUndefined();
   });
 });

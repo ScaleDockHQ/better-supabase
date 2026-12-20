@@ -471,7 +471,7 @@ export function cliFromTree(
         return finish(0);
       }
 
-      const suggestion = await closestName(name, candidates);
+      const suggestion = closestName(name, candidates);
       const full = [...parent, name].join(" ");
       const suggested = suggestion ? [...parent, suggestion].join(" ") : "";
 
@@ -566,7 +566,7 @@ export function cliFromTree(
 
       // A command without declared args parses its own argv.
       if (command.args !== undefined) {
-        await checkArgs(
+        checkArgs(
           await commandArgs(command),
           rawArgs,
           [bin, ...node.path].join(" "),
