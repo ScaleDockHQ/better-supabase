@@ -1,4 +1,5 @@
 import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
+import type { RecordOwner } from "./record-owner.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
@@ -104,13 +105,17 @@ export const EXPENSE_TABLE: BlockSqlTableSpec = {
   typed: ["status"],
 };
 
-export function expenseStandaloneSql(ctx: BlockSqlContext): string {
-  const owner = recordOwner(ctx, {
+export const expenseOwner = (ctx: BlockSqlContext): RecordOwner =>
+  recordOwner(ctx, {
     block: "expenses",
     table: "expenses",
     noun: "expense",
     helper: "expense_is_mine",
+    key: ctx.permission("submit", moduleOperations("expenses").submit),
   });
+
+export function expenseStandaloneSql(ctx: BlockSqlContext): string {
+  const owner = expenseOwner(ctx);
 
   const employee = owner.employee;
   const table = ctx.table("expenses");
@@ -965,7 +970,7 @@ declare
   v_row ${table}%rowtype;
 begin
   select * into v_row from ${table} x where x.${e("id")} = get_expense.expense_id;
-  if not found or not (coalesce(${owner.requester("v_row")} = auth.uid(), false) or ${managed("v_row", manage)} or ${ctx.can("tenant", `v_row.${e("tenant")}`, read)}) then
+  if not found or not (${mine("v_row")} or ${managed("v_row", manage)} or ${ctx.can("tenant", `v_row.${e("tenant")}`, read)}) then
     ${fail("EXPENSE_NOT_FOUND", "no such expense", "P0002")}
   end if;
   return ${json("v_row")};

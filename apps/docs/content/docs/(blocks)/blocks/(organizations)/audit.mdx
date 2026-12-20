@@ -155,6 +155,32 @@ Every table a block owns writes a row entry when something changes it outside a 
 
 `blocks.audit.options.blockTables` sets the scope: `"entities"` (the default) covers each module's entity tables, `"all"` adds the other block tables, and `"none"` turns it off. A module with `audit: false` gets no row triggers, and the audit block's own tables never write row entries.
 
+## Redact or skip some rows
+
+`redact` masks its columns on every row. To mask them only on some rows, or to
+write no entry for some rows, name a function that takes the old and the new
+row as jsonb, with `null` for the row an insert or a delete doesn't have, and
+returns a boolean:
+
+```sql
+create function public.customer_name_private(old_row jsonb, new_row jsonb)
+returns boolean
+language sql
+immutable
+as $$ select coalesce(new_row, old_row) ->> 'source' is distinct from 'internal' $$;
+
+select better_supabase.audit(
+  'public.customers',
+  redact => '{name}',
+  redact_when => 'public.customer_name_private(jsonb, jsonb)'
+);
+```
+
+`redact_when` masks the `redact` columns only on rows it answers true for, and a
+`null` answer masks them too. A row that `skip_when` answers true for writes no
+entry. The trigger calls each function once per audited row, so keep them
+cheap. Neither works with `statement => true`.
+
 ## Bulk writes
 
 A row trigger runs once for every row a statement changes, so a bulk import or a nightly job that updates 50,000 rows writes 50,000 inserts into the log. Pass `statement => true` to audit the table with statement-level triggers instead. They read the statement's transition tables and write all entries in one insert.
@@ -188,7 +214,7 @@ select better_supabase.audit(
 Entries look the same as the row trigger's, with the same actor, tenant, redaction and `ignore` handling: a row whose only change is in `ignore` writes nothing. The mode has limits:
 
 - The table needs a primary key, because the old and new rows of an update are paired on it. An update that changes a key column is recorded as a delete and an insert.
-- It doesn't combine with `deferred`, `tenant_path` or `tenant_function`. `audit()` raises an error for each of these.
+- It doesn't combine with `deferred`, `tenant_path`, `tenant_function`, `redact_when` or `skip_when`. `audit()` raises an error for each of these.
 - With a restricted details table (`options.restricted`, or `tables.restricted` for your own table), the statement writes the restricted rows in one more insert, so a statement costs two inserts however many rows it changes.
 - A row that `audit_event` recorded in the same transaction is skipped, as it is with the row trigger.
 

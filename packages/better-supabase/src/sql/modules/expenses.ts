@@ -31,6 +31,7 @@ import {
   expensePolicy,
   expensesFunctions,
 } from "./expenses-functions.ts";
+import { withSessionCheck } from "./expenses-session.ts";
 import { standaloneContract } from "./expenses-standalone-contract.ts";
 import {
   EXPENSE_SUBJECT,
@@ -38,10 +39,9 @@ import {
   standaloneApprovals,
   standalonePolicy,
 } from "./expenses-standalone-policy.ts";
-import { EXPENSE_TABLE } from "./expenses-standalone.ts";
+import { EXPENSE_TABLE, expenseOwner } from "./expenses-standalone.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
-import { recordOwner } from "./record-owner.ts";
 
 const REPORT_PAYLOAD = [
   "organizationId",
@@ -375,11 +375,14 @@ function build(ctx: BlockSqlContext): string {
     }
   }
 
-  return `${schemaPreamble(ctx)}
+  return withSessionCheck(
+    ctx,
+    `${schemaPreamble(ctx)}
 -- Expenses: reports of lines in categories, spend policies checked on
 -- submit, approval through the approvals block, and the approved total and
 -- its reimbursement posted on the ledger.
-${tables(ctx)}${expensesFunctions(ctx)}${accountingSourcesSql(ctx, expenseAccountingSources(ctx))}`;
+${tables(ctx)}${expensesFunctions(ctx)}${accountingSourcesSql(ctx, expenseAccountingSources(ctx))}`,
+  );
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -489,12 +492,7 @@ const CONTRIBUTES: BlockContributes = {
                           id: own.col("expenses", "id"),
                           tenant: own.col("expenses", "tenant"),
                           requester: (alias) =>
-                            recordOwner(own, {
-                              block: "expenses",
-                              table: "expenses",
-                              noun: "expense",
-                              helper: "expense_is_mine",
-                            }).requester(alias),
+                            expenseOwner(own).requester(alias),
                         },
                         subjectId,
                       ),
@@ -548,7 +546,14 @@ export const EXPENSES: BlockSqlDefinition = {
       ? REQUIRES.filter((name) => name !== "approvals")
       : [...REQUIRES];
   },
-  integrates: ["outbox", "audit", "attachments", "employees", "accounting"],
+  integrates: [
+    "outbox",
+    "audit",
+    "attachments",
+    "employees",
+    "accounting",
+    "sessions",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

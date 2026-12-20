@@ -1516,6 +1516,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "OPTION_SET_NOT_FOUND": "Option set not found.",
   "OPTION_SET_RANK_INVALID": "Not a rank key.",
   "OPTION_SET_REPLACEMENT_INVALID": "The replacement must be another active item of the same set.",
+  "OPTION_SET_SCOPE_INVALID": "Scope_id is for a field bound with a scope column, in at most 200 characters.",
   "ORDERS_ADDRESS_INVALID": "Countries are ISO 3166-1 alpha-2 codes.",
   "ORDERS_AMOUNT_INVALID": "Amounts are whole minor units of zero or more, as text.",
   "ORDERS_CART_CLOSED": "The cart is no longer open.",

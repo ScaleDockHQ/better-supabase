@@ -49,6 +49,7 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
   tags: { create: "tenant", update: "tenant", delete: "tenant" },
   webhooks: { create: "tenant", update: "tenant", delete: "tenant" },
   tasks: {
+    archive: "tenant",
     create: "tenant",
     delete: "tenant",
     claim: "tenant",

@@ -116,8 +116,9 @@ reply joins the root's thread. Set `threadDepth: "unlimited"` to nest them.
 `list` returns the top-level messages (and replies sent with
 `broadcast: true`), oldest first, in pages; `replies` returns a thread.
 
-Only the author edits a message, within `editWindow` seconds when it is set,
-and every edit keeps the earlier version (`edits`). Deleting is a soft delete
+Only the author edits a message, while they may still send to the
+conversation (not once it is archived) and within `editWindow` seconds when
+it is set, and every edit keeps the earlier version (`edits`). Deleting is a soft delete
 that clears the body and removes the message's files. `pin` and `resolve`
 mark a message for the conversation.
 
@@ -277,14 +278,20 @@ which writes `hooks/use-messaging.ts` into the app.
 
 ## Options
 
-| Option          | Default       | What it does                                               |
-| --------------- | ------------- | ---------------------------------------------------------- |
-| `topic`         | `"messages"`  | The Realtime topic prefix                                  |
-| `threadDepth`   | `1`           | `1` keeps threads one level deep; `"unlimited"` nests them |
-| `maxBodyLength` | `40000`       | The longest body, in characters                            |
-| `editWindow`    | `0`           | Seconds an author may edit a message; `0` for always       |
-| `scheduleQueue` | `"messaging"` | The jobs queue for scheduled messages                      |
-| `notify`        | `true`        | `false` sends no message notifications                     |
+| Option          | Default       | What it does                                                                         |
+| --------------- | ------------- | ------------------------------------------------------------------------------------ |
+| `topic`         | `"messages"`  | The Realtime topic prefix                                                            |
+| `threadDepth`   | `1`           | `1` keeps threads one level deep; `"unlimited"` nests them                           |
+| `maxBodyLength` | `40000`       | The longest body, in characters                                                      |
+| `editWindow`    | `0`           | Seconds an author may edit a message; `0` for always                                 |
+| `scheduleQueue` | `"messaging"` | The jobs queue for scheduled messages                                                |
+| `notify`        | `true`        | `false` sends no message notifications                                               |
+| `documentCheck` | none          | An app function `(document jsonb) returns boolean` that every stored document passes |
+
+A document is any JSON by default. When your app reads documents with a strict
+schema, set `documentCheck` to a function that checks that shape: `send` and
+`edit` then refuse any other document with `MESSAGING_DOCUMENT_INVALID`, so one
+malformed comment can't break a list for its readers.
 
 `archive({ conversationId })` makes a conversation read-only and
 `restore(conversationId)` brings it back; a restore records

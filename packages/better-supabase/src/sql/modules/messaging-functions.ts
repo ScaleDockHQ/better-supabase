@@ -443,10 +443,14 @@ function messageFunctions(q: MessagingSql): string {
     )}`
     : "";
 
-  const editFollows = q.followsRecord(
-    `c.${q.cols("conversations")("subjectType")}`,
-    `c.${q.cols("conversations")("subjectId")}`,
-  );
+  const documentGuard = (attrs: string): string =>
+    q.documentCheck === undefined
+      ? ""
+      : `
+  if coalesce(jsonb_typeof(${attrs} -> 'document'), 'null') <> 'null'
+    and not coalesce(${q.documentCheck}(${attrs} -> 'document'), false) then
+    ${fail("MESSAGING_DOCUMENT_INVALID", "the document is not one this app stores", "22023")}
+  end if;`;
 
   const editable = (alias: string): string =>
     q.editWindow === 0
@@ -652,7 +656,7 @@ begin
   end if;
   if nullif(trim(coalesce(send_message.body, '')), '') is null and cardinality(coalesce(send_message.attachments, '{}')) = 0 then
     ${fail("MESSAGING_BODY_REQUIRED", "a message needs a body or a file", "23502")}
-  end if;
+  end if;${documentGuard("send_message.attrs")}
   if v_parent is not null then
     ${loadRecordUnguarded(
       `select m.${ms("thread")} into v_root from ${t("messages")} m
@@ -759,7 +763,8 @@ end;
 $$;
 ${serviceGrant(`${fn("publish_due_messages")}(integer)`)}
 
--- Edits the caller's own message${q.editWindow === 0 ? "" : ` within ${String(q.editWindow)} seconds of sending it`}; the old body goes to
+-- Edits the caller's own message${q.editWindow === 0 ? "" : ` within ${String(q.editWindow)} seconds of sending it`} in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function ${fn("edit_message")}(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -777,24 +782,16 @@ begin
     and ${fn("can_conversation")}(m.${ms("conversation")}, 'read');`,
     fail("MESSAGING_NOT_FOUND", "no message of yours has this id", "P0002"),
     "own row",
-  )}${
-    editFollows === undefined
-      ? ""
-      : `
-  if exists (
-    select 1 from ${t("conversations")} c
-    where c.${q.cols("conversations")("id")} = v_msg.${ms("conversation")}
-      and c.${q.cols("conversations")("access")} = 'subject' and ${editFollows}
-  ) and not ${fn("can_conversation")}(v_msg.${ms("conversation")}, 'send') then
-    ${fail("MESSAGING_FORBIDDEN", "not allowed to comment on this record")}
-  end if;`
-  }
+  )}
+  if not ${fn("can_conversation")}(v_msg.${ms("conversation")}, 'send') then
+    ${fail("MESSAGING_FORBIDDEN", "not allowed to send messages here, so not to edit them")}
+  end if;
   if v_msg.${ms("sentAt")} is not null and not (${editable("v_msg")}) then
     ${fail("MESSAGING_EDIT_CLOSED", "this message can no longer be edited", "55000")}
   end if;
   if nullif(trim(coalesce(edit_message.body, '')), '') is null then
     ${fail("MESSAGING_BODY_REQUIRED", "a message needs a body", "23502")}
-  end if;
+  end if;${documentGuard("edit_message.attrs")}
   ${ctx.hook("before_message_edit", [
     ["uuid", "edit_message.message"],
     ["text", "edit_message.body"],

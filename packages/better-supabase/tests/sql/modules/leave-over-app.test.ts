@@ -437,6 +437,83 @@ $$;`;
     ).rejects.toThrow(/changed by a manager/);
   });
 
+  it("refuses a requester's change to approved leave that has started, so it can't be cancelled as pending", async () => {
+    await expect(
+      run(
+        `create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select can.permission <> 'leave.manage' $$;
+do $$
+declare
+  v_type_id uuid;
+  v_id uuid;
+  v_year integer := extract(year from current_date - 3)::integer;
+begin
+  ${SERVICE}
+  v_type_id := (better_supabase.upsert_leave_type('${TENANT}', 'vacation', 'Vacation') ->> 'id')::uuid;
+  perform better_supabase.adjust_leave_balance('${TENANT}', '${ALICE}', v_type_id, 20, v_year);
+  ${AS_ALICE}
+  v_id := (better_supabase.request_leave('${TENANT}', v_type_id, current_date - 3, current_date + 1) ->> 'id')::uuid;
+  ${SERVICE}
+  perform better_supabase.decide_leave_request(v_id, true);
+  ${AS_ALICE}
+  begin
+    perform better_supabase.update_leave_request(v_id, ends_on => current_date + 2);
+    raise exception 'changed started leave';
+  exception when others then
+    if sqlerrm not like '%has started%' then
+      raise;
+    end if;
+  end;
+  begin
+    perform better_supabase.cancel_leave_request(v_id);
+    raise exception 'cancelled started leave';
+  exception when others then
+    if sqlerrm not like '%has started%' then
+      raise;
+    end if;
+  end;
+  if (select approved_at from public.absences where id = v_id) is null then
+    raise exception 'the started leave lost its approval';
+  end if;
+end;
+$$;`,
+        REAPPROVED_BLOCKS,
+        NAMES,
+        DECIDED_APP,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("counts working days in whole weeks, as a walk over every day would", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_start date;
+  v_end date;
+  v_walked integer;
+begin
+  for v_start in select d::date from generate_series(date '2099-03-02', date '2099-03-15', interval '1 day') d loop
+    for v_end in select d::date from generate_series(v_start - 1, v_start + 30, interval '1 day') d loop
+      select count(*)::integer into v_walked from generate_series(v_start, v_end, interval '1 day') w
+        where extract(isodow from w)::integer between 1 and 5;
+      if better_supabase.leave_working_days(v_start, v_end) <> v_walked then
+        raise exception 'counted % for % to %, walked %', better_supabase.leave_working_days(v_start, v_end), v_start, v_end, v_walked;
+      end if;
+    end loop;
+  end loop;
+  if better_supabase.leave_working_days('0001-01-01', '9999-12-31') <> 2608615 then
+    raise exception 'long range %', better_supabase.leave_working_days('0001-01-01', '9999-12-31');
+  end if;
+  if better_supabase.leave_working_days(null, '2099-03-02') <> 0 then
+    raise exception 'null start';
+  end if;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
   it("clears the decision of reapproved leave without the approvals block", async () => {
     await expect(
       run(

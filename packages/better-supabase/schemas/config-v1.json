@@ -7127,7 +7127,13 @@
                 "type": "string",
                 "default": "end"
               },
-              "offboarding": {}
+              "offboarding": {},
+              "sensitiveColumns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -8263,6 +8269,9 @@
               "notify": {
                 "type": "boolean",
                 "default": true
+              },
+              "documentCheck": {
+                "type": "string"
               }
             }
           }

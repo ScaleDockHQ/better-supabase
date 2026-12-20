@@ -144,6 +144,42 @@ $$;`),
     ).resolves.toBeUndefined();
   });
 
+  it("refuses a scope the field isn't bound with and lets a read-only session read but not create a set", async () => {
+    await expect(
+      run(`do $$
+begin
+  perform set_config('request.jwt.claims', '{"sub":"${ALICE}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', '${ALICE}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  begin
+    perform better_supabase.ensure_option_set('${TENANT}', 'ticket', 'priority', 'junk');
+    raise exception 'took a scope';
+  exception when others then
+    if sqlerrm not like 'scope_id is for a field bound with a scope column%' then
+      raise;
+    end if;
+  end;
+  perform set_config('request.jwt.claims', '{"sub":"${ALICE}","role":"authenticated","act":{"kind":"agent","read_only":true}}', true);
+  begin
+    perform better_supabase.ensure_option_set('${TENANT}', 'ticket', 'priority');
+    raise exception 'a read-only session made a set';
+  exception when others then
+    if sqlerrm <> 'This session is read-only' then
+      raise;
+    end if;
+  end;
+  ${SERVICE}
+  perform better_supabase.ensure_option_set('${TENANT}', 'ticket', 'priority');
+  perform set_config('request.jwt.claims', '{"sub":"${ALICE}","role":"authenticated","act":{"kind":"agent","read_only":true}}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  if better_supabase.ensure_option_set('${TENANT}', 'ticket', 'priority') is null then
+    raise exception 'a read-only session lost the existing set';
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+
   it("starts a tenant of a brand with that brand's items", async () => {
     await expect(
       run(`do $$

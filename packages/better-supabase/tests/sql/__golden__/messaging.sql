@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:0ac476a066f11b8cfe01b67fb2540a66c3f17727526819b3e9d602809d2a8eec
+-- @bsb-hash sha256:afcf7ec6f40ee6444fa7dfe47792cc18f3828cd4b85454674c0af041e2b2c937
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1433,7 +1433,8 @@ $$;
 revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -1453,6 +1454,9 @@ begin
     and "better_supabase"."can_conversation"(m."conversation_id", 'read');
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
+  end if;
+  if not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';
@@ -2028,7 +2032,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:66518ae34289f7b45c1b113c81c17666ff10bc749b58ab49d4863fbf5fe4368e
+-- @bsb-hash sha256:3d533fad4e3d81e7b710c6b1dc222abdd7e59e0d95f36b967a358216b00b6df5
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3711,7 +3715,8 @@ $$;
 revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -3731,6 +3736,9 @@ begin
     and "better_supabase"."can_conversation"(m."conversation_id", 'read');
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
+  end if;
+  if not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';
@@ -4354,7 +4362,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:5c11037a9be34b011571e3fefe17293e99f96d4e6cdeac9a9cf48ec9ce1e1877
+-- @bsb-hash sha256:72972c3be781446fd2d0554221f0778328bb8f4c84b3591a99e217fd24929566
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5791,7 +5799,8 @@ $$;
 revoke execute on function "app_private"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "app_private"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "app_private"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -5811,6 +5820,9 @@ begin
     and "app_private"."can_conversation"(m."conversation_id", 'read');
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
+  end if;
+  if not "app_private"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';
@@ -6386,7 +6398,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:e77f7039bec3b3672460be631b8f7ccd4392d0455af9f3299d88a6a124a62bac
+-- @bsb-hash sha256:6958ffefd6344c0608ac2ad51d06c56a513009e2199360305e02840a830012b9
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7818,7 +7830,8 @@ $$;
 revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -7838,6 +7851,9 @@ begin
     and "better_supabase"."can_conversation"(m."conversation_id", 'read');
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
+  end if;
+  if not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';
@@ -8696,7 +8712,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:c9900be15830673b8e5368c56b69b4eeeafbd171a7ecd7cd0d0feddbb1b7b207
+-- @bsb-hash sha256:a536a3ddc69e896b006c4b1fa1701ccd9c1229f0acc552ddb50f4bfb1c007d13
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10117,7 +10133,8 @@ $$;
 revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -10137,6 +10154,9 @@ begin
     and "better_supabase"."can_conversation"(m."conversation_id", 'read');
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
+  end if;
+  if not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';
@@ -10712,7 +10732,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:88839b2fe2c331dae9ac261c29af87e5b3282dd7a0c1a297f50e2cdf96e7d343
+-- @bsb-hash sha256:e0afdb3168ae4b5769ffff8ba5709308cc2b889916ab32ec19aed0faf52d51c8
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12144,7 +12164,8 @@ $$;
 revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -12164,6 +12185,9 @@ begin
     and "better_supabase"."can_conversation"(m."conversation_id", 'read');
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
+  end if;
+  if not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';

@@ -4678,6 +4678,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "attachments",
         "employees",
         "accounting",
+        "sessions",
         "approvals"
       ],
       "modes": [

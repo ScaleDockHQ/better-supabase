@@ -35,6 +35,7 @@ export function recordOwner(
     readonly table: string;
     readonly noun: string;
     readonly helper: string;
+    readonly key: string;
   },
 ): RecordOwner {
   const where = `blocks.${spec.block}.options`;
@@ -64,6 +65,9 @@ export function recordOwner(
   const fn = ctx.fn(spec.helper);
   const members = ctx.of("memberships");
 
+  const member = (tenant: string): string =>
+    ctx.can("tenant", tenant, spec.key);
+
   const userOf = (owner: string): string =>
     employee
       ? `(select lo.${y("user")} from ${employees} lo where lo.${y("id")} = ${owner})`
@@ -85,7 +89,7 @@ export function recordOwner(
         : "",
     manages: (tenant, employeeId) =>
       manager
-        ? `exists (select 1 from ${employees} lm join ${employees} lb on lb.${y("id")} = lm.${y("manager")} where lm.${y("id")} = ${employeeId} and lm.${y("tenant")} = ${tenant} and lb.${y("user")} = auth.uid())`
+        ? `(exists (select 1 from ${employees} lm join ${employees} lb on lb.${y("id")} = lm.${y("manager")} where lm.${y("id")} = ${employeeId} and lm.${y("tenant")} = ${tenant} and lb.${y("user")} = auth.uid()) and ${member(tenant)})`
         : "false",
     exists: (tenant, owner) =>
       employee
@@ -110,7 +114,7 @@ as $$
   select exists (
     select 1 from ${employees} e${manager ? `\n    left join ${employees} b on b.${y("id")} = e.${y("manager")}` : ""}
     where e.${y("id")} = ${spec.helper}.employee and e.${y("tenant")} = ${spec.helper}.tenant
-      and (e.${y("user")} = auth.uid()${manager ? ` or b.${y("user")} = auth.uid()` : ""})
+      and (e.${y("user")} = auth.uid()${manager ? ` or (b.${y("user")} = auth.uid() and ${member(`${spec.helper}.tenant`)})` : ""})
   )
 $$;
 ${userGrant(`${fn}(${ctx.idType}, uuid)`)}

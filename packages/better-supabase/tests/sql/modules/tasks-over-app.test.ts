@@ -260,13 +260,55 @@ const NUMBERED: AnyBlocksConfig = {
 };
 
 // One database per layout for the file; each check is rolled back.
-const db = liteLayouts([layoutOf(BLOCKS), layoutOf(NUMBERED, ["numbering"])]);
+const ARCHIVE_KEY: AnyBlocksConfig = {
+  tasks: { ...BLOCKS["tasks"], permissions: { archive: "tasks.archive" } },
+};
+
+const db = liteLayouts([
+  layoutOf(BLOCKS),
+  layoutOf(NUMBERED, ["numbering"]),
+  layoutOf(ARCHIVE_KEY),
+]);
 
 const run = (
   check: string,
   modules: AnyBlocksConfig = BLOCKS,
   extra: readonly string[] = [],
 ): Promise<void> => db.run(layoutOf(modules, extra), check);
+
+describe("tasks with permissions.archive", BOOT, () => {
+  it("archives and restores only with the archive key, not with write", async () => {
+    const MEMBER = "22222222-2222-4222-8222-222222222222";
+
+    await expect(
+      run(
+        `create table public.denied (permission text);
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.permission = can.permission) $$;
+do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
+  insert into public.denied values ('tasks.archive');
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  if better_supabase.archive_task(v_id, true)
+    or better_supabase.archive_tasks(array[v_id], true) -> 'skipped' <> to_jsonb(array[v_id]) then
+    raise exception 'archived without the archive key';
+  end if;
+  delete from public.denied;
+  if not better_supabase.archive_task(v_id, true) or not better_supabase.archive_task(v_id, false) then
+    raise exception 'the archive key did not archive and restore';
+  end if;
+end;
+$$;`,
+        ARCHIVE_KEY,
+      ),
+    ).resolves.toBeUndefined();
+  });
+});
 
 describe("tasks over the app's numbered tickets", BOOT, () => {
   it("numbers a member's item through the entity trigger and returns the block's keys", async () => {
