@@ -170,6 +170,62 @@ describe("ensureFunctions", () => {
     expect(meta.functions["lazyFn"]).toEqual(fn);
   });
 
+  it("does not enumerate a loaded catalogue on every call", async () => {
+    const ownKeys = vi.fn(Reflect.ownKeys);
+
+    const meta: SchemaMeta = {
+      ...freshMeta(),
+      functions: new Proxy({}, { ownKeys }),
+      getFunctions: () => Promise.resolve({ lazyFn: fn }),
+    };
+
+    await ensureFunctions(meta);
+    ownKeys.mockClear();
+    await ensureFunctions(meta);
+
+    expect(ownKeys).not.toHaveBeenCalled();
+  });
+
+  it("shares a failed load, then retries it on the next call", async () => {
+    const load = vi
+      .fn(() => Promise.resolve({ lazyFn: fn }))
+      .mockRejectedValueOnce(new Error("offline"));
+
+    const meta: SchemaMeta = {
+      ...freshMeta(),
+      functions: {},
+      getFunctions: load,
+    };
+
+    const first = await Promise.allSettled([
+      ensureFunctions(meta),
+      ensureFunctions(meta),
+    ]);
+
+    expect(first.map((result) => result.status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+    expect(load).toHaveBeenCalledOnce();
+    await ensureFunctions(meta);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(meta.functions["lazyFn"]).toEqual(fn);
+  });
+
+  it("keeps preloaded metadata even when a loader is available", async () => {
+    const load = vi.fn(() => Promise.resolve({}));
+
+    const meta: SchemaMeta = {
+      ...freshMeta(),
+      functions: { lazyFn: fn },
+      getFunctions: load,
+    };
+
+    await ensureFunctions(meta);
+    expect(load).not.toHaveBeenCalled();
+    expect(meta.functions["lazyFn"]).toEqual(fn);
+  });
+
   it("does nothing without a loader", async () => {
     const meta: SchemaMeta = { ...freshMeta(), functions: {} };
 

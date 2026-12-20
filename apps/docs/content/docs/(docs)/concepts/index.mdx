@@ -56,6 +56,12 @@ Everything the runtime needs (column maps, foreign key names used as embed
 hints, primary keys) lives in the `schema` object. Types and metadata come
 from the same run, so they cannot drift.
 
+Pass `Database` from `generated.ts` to `createClient<Database>` to use CHECK
+unions and typed `jsonb` with `supabase-js`. The generated type uses
+`EnrichDatabase` to narrow columns in `Row`, `Insert` and `Update` under
+their database names. Nullable columns still accept `null`, defaulted columns
+stay optional on insert and generated columns stay read-only.
+
 ## Relation names
 
 - A forward relation (this table holds the foreign key) is named after the

@@ -1,7 +1,6 @@
 import { io } from "next/cache.js";
 import { cookies } from "next/headers.js";
 
-import type { AuthResolution } from "../auth/resolve.ts";
 import type { SessionSnapshot } from "../auth/snapshot.ts";
 import type { AuthSession } from "../auth/view.ts";
 import type {
@@ -13,11 +12,7 @@ import type { BetterSupabase } from "../core/define.ts";
 import type { ReadSet, ReadSetResult } from "../core/read-set.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
 import type { CurrentUserRow } from "../server/current-user.ts";
-import type {
-  ActionResult,
-  AuthorizeOptions,
-  Unwrapped,
-} from "../server/kit.ts";
+import type { ActionResult, Unwrapped } from "../server/kit.ts";
 import type { Settled } from "../server/respond.ts";
 import type {
   BetterServer,
@@ -39,10 +34,9 @@ import type {
 
 import { markSessionEnded } from "../auth/ended-sessions.ts";
 import { endTokenSession } from "../auth/session-checks.ts";
-import { sessionCookieName } from "../auth/session.ts";
 import { isSessionSnapshot, snapshotOf } from "../auth/snapshot.ts";
 import { SUPPORT_COOKIE, supportCookieMaxAge } from "../auth/support-cookie.ts";
-import { tenantOf, toSession } from "../auth/view.ts";
+import { toSession } from "../auth/view.ts";
 import { decodeJwtPayload } from "../core/base64.ts";
 import { claimsOf } from "../core/claims.ts";
 import { coldRecord, recordCold } from "../core/cold-start.ts";
@@ -62,13 +56,8 @@ import {
   currentUserWith,
   mapCurrentUserMemo,
 } from "../server/current-user.ts";
-import { serverCore } from "../server/entries/core.ts";
 import { withExtra } from "../server/extra.ts";
-import {
-  authorizeCaller as authorizeAuth,
-  requireCaller,
-  formDataObject,
-} from "../server/kit.ts";
+import { requireCaller, formDataObject } from "../server/kit.ts";
 import { guard, settle } from "../server/respond.ts";
 import { createServer, extendServer } from "../server/server.ts";
 import {
@@ -108,18 +97,19 @@ import {
 import { timeFirst } from "./cold-start.ts";
 import { debugRoute, logActionStats, requestIdOf } from "./collector.ts";
 import { interrupt, rethrowNextControlFlow } from "./control-flow.ts";
-import { durableCacheBinding } from "./durable-cache.ts";
+import { durableCacheBinding, durableStore } from "./durable-cache.ts";
 import { applyCacheEntry, awaitStage, endCurrentUser } from "./entry.ts";
-import { incomingRequest, incomingRequestAfterIo } from "./incoming-request.ts";
+import { incomingRequest } from "./incoming-request.ts";
 import { plainRouteOf } from "./plain-route.ts";
 import { proxyHandler } from "./proxy-handler.ts";
 import { proxyRuntime } from "./proxy-runtime.ts";
 import { recordAtServer, recordServer } from "./record.ts";
 import { handOff, noteFill, takeHandoff } from "./remote-handoff.ts";
 import { remoteKeyOf } from "./remote-key.ts";
+import { requestScope, rootParam } from "./request-context.ts";
 import { requestCache } from "./request-memo.ts";
 import { requestRecording } from "./request-recording.ts";
-import { adminForRequest, verifyOption } from "./request-stats.ts";
+import { adminForRequest } from "./request-stats.ts";
 import { RESOURCES_HOST } from "./resources.ts";
 import { routeOverloads } from "./route-overloads.ts";
 import { scopeMembers } from "./scope.ts";
@@ -130,12 +120,314 @@ import {
   userSessionTags,
 } from "./session-tags.ts";
 import { AUTH_FLOWS_HOST } from "./sign-in.ts";
-import { taintObject, taintResolution, taintedAdmin } from "./taint.ts";
+import { taintedAdmin } from "./taint.ts";
 import { gateUserOf } from "./user.ts";
 import { withContextFactory } from "./with-context.ts";
 
 // oxlint-disable-next-line react-doctor/no-impure-call-at-module-scope -- the mark records when the module evaluates, once per process.
 coldRecord().timings.evalEnd ??= performance.now();
+
+type Options<A, V, Ex> = NextOptions & {
+  readonly authorizer?: A;
+  readonly versions?: V;
+  readonly actions?: NextActions<Ex>;
+};
+
+/** The request and write path shared by both Next.js factories. */
+function actionRuntime<
+  M extends AnyModels,
+  D,
+  F extends AnyFunctions,
+  E,
+  C,
+  P,
+  A extends AnyAuthorizer<V> | undefined,
+  B,
+  V extends AuthzVersionCache,
+  Ex,
+>(
+  betterSupabase: BetterSupabase<M, D, F, E, C, P, B>,
+  options: Options<A, V, Ex>,
+  serves: boolean,
+) {
+  // SAFETY: a shared server was built from the same BetterSupabase, so its type parameters match.
+  const base =
+    (options.server as BetterServer<M, F, E, C, P, B, V> | undefined) ??
+    createServer(betterSupabase, options);
+
+  const { events } = betterSupabase;
+
+  if (options.cacheTags !== false && !nextCacheAttached.has(events)) {
+    nextCacheAttached.add(events);
+    betterSupabase.cache(nextCache());
+  }
+
+  const proxy = proxyRuntime(betterSupabase, options, { serves });
+  const { collector } = proxy;
+
+  const recording = requestRecording(collector);
+
+  const statsFor = (request: Request): ContextOptions =>
+    recording.statsForId(collector && requestIdOf(request.headers));
+
+  const recordTagCalls = (calls: number, tags: readonly string[]): void => {
+    recording.recordOn(undefined, (recorder) => {
+      recorder.tagCalls(calls, tags);
+    });
+  };
+
+  if (collector && !tagCallCollectors.has(collector)) {
+    tagCallCollectors.add(collector);
+    onTagCalls(recordTagCalls);
+  }
+
+  const store = durableStore(
+    betterSupabase,
+    options.durableCache,
+    recordTagCalls,
+  );
+
+  /** Expires `tags` in Next.js and in the durable cache store. */
+  const invalidate = (tags: readonly string[]): void => {
+    invalidateAll(tags);
+    store.expireTags(tags);
+  };
+
+  const userTags = (userId: string): readonly string[] =>
+    userSessionTags(base.authorization, userId);
+
+  const evictSession = sessionEviction(invalidate, userTags, base);
+
+  const scope = requestScope(
+    base,
+    options,
+    claimsOf(betterSupabase.meta).tenant,
+    statsFor,
+  );
+
+  const actions: Pick<
+    BetterNext<M, F, E, C, P, PermissionRef<A>, B, V>,
+    "action" | "blockAction"
+  > = {
+    action(actionOptions, fn, mapData) {
+      type Out = ActionResult<Unwrapped<Awaited<ReturnType<typeof fn>>>>;
+
+      const mapped = (o: Out): Promise<Out> =>
+        finishOutcome(o, actionOptions.result, options.actions?.envelope);
+
+      const run = async (...args: unknown[]) => {
+        const [input, idempotencyKey] = splitIdempotencyKey(args.at(-1));
+        const boundArgs = actionOptions.bound ? args.slice(0, -1) : [];
+
+        // With a per-input tenant the context waits for the input, so the
+        // guard reads the verified caller instead of building a context for
+        // `NextOptions.tenant` it would throw away. Support sessions swap the
+        // caller in the context, so they keep the context's view.
+        const early =
+          actionOptions.tenant && !options.support
+            ? undefined
+            : await scope.current();
+
+        const denied = guard(
+          early?.auth ?? (await scope.incoming()).resolution.auth,
+          actionOptions.allow,
+          actionOptions.aal,
+          actionOptions.scopes,
+        );
+
+        if (denied) {
+          return mapped({ ok: false, data: null, error: denied });
+        }
+
+        const boundCheck = await validateBound(actionOptions.bound, boundArgs);
+
+        if (!boundCheck.ok) {
+          return mapped({ ok: false, data: null, error: boundCheck.error });
+        }
+
+        const bound = boundCheck.data;
+
+        let parsed: unknown =
+          input instanceof FormData ? formDataObject(input) : input;
+
+        if (actionOptions.input) {
+          const checked = await validate(actionOptions.input, parsed, "input");
+
+          if (!checked.ok) {
+            return mapped({ ok: false, data: null, error: checked.error });
+          }
+
+          parsed = checked.data;
+        }
+
+        // SAFETY: parsed is the validated input, or the raw input when the
+        // action has no schema.
+        const tenant = actionOptions.tenant?.(parsed as never, bound as never);
+
+        const ctx =
+          tenant === undefined
+            ? (early ?? (await scope.current()))
+            : await scope.current(tenant);
+
+        const checks = await actionChecks(actionOptions, parsed, () =>
+          permissionScope(ctx, toSession(ctx.auth), scope.tenantFor, bound),
+        );
+
+        // SAFETY: as above, parsed is the action's input.
+        const caller =
+          "kind" in checks
+            ? checks
+            : await scope.authorizeCaller(ctx, checks, parsed as never);
+
+        if ("kind" in caller) {
+          return mapped({ ok: false, data: null, error: caller });
+        }
+
+        const refused = await firstRefusal(
+          [options.actions?.guard, actionOptions.guard],
+          tenant,
+          ctx,
+        );
+
+        if (refused) {
+          return mapped({ ok: false, data: null, error: refused });
+        }
+
+        let settled: Settled;
+
+        try {
+          const claim = await actionClaim({
+            claims: options.actions?.idempotency,
+            name: actionOptions.idempotent,
+            key: idempotencyKey,
+            auth: ctx.auth,
+            tenant,
+            args: [parsed, bound],
+          });
+
+          settled = await settleOnce(claim, () =>
+            recording.settleIn("action", async () =>
+              adoptValue(
+                options.actions?.from,
+                // SAFETY: parsed is the validated input, or the raw input when
+                // the action has no schema; requireTenant refused a missing
+                // tenant.
+                await fn(
+                  parsed as never,
+                  withExtra(ctx, caller) as never,
+                  bound as never,
+                ),
+              ),
+            ),
+          );
+        } finally {
+          // Also when redirect() or notFound() follows a write.
+          proxy.flushAfter();
+          await writeContextCookies(ctx);
+          await logActionStats(
+            options.debug?.enabled ? collector : undefined,
+            events.logger,
+            incomingRequest,
+            proxy.statsHeader,
+          );
+        }
+
+        if (settled.ok) {
+          applyActionEffects(
+            actionOptions,
+            { tenant, input: parsed, data: settled.data },
+            invalidate,
+          );
+
+          if (actionOptions.evictSession && ctx.auth.kind === "user") {
+            await evictSession(ctx.auth.user.id);
+          }
+        }
+
+        if (settled.ok && mapData) {
+          const data = settled.data;
+          // SAFETY: the data of a successful run is what `fn` returned, which
+          // `mapData` is typed to take.
+          settled = await settle(() => mapData(data as never));
+        }
+
+        // SAFETY: Out is the Result of the action's return type, which both branches build.
+        return mapped(
+          (settled.ok
+            ? { ok: true, data: settled.data, error: null }
+            : { ok: false, data: null, error: settled.error }) as Out,
+        );
+      };
+
+      // SAFETY: `mapData` changes the data type the declared signature names.
+      return run as never;
+    },
+    blockAction: (client, method, blockOptions, map) =>
+      // SAFETY: blockActionOf calls `host.action` with the options and callback it was given.
+      blockActionOf(
+        actions as never,
+        client,
+        method,
+        blockOptions as never,
+        map,
+      ),
+  };
+
+  return {
+    actions,
+    base,
+    evictSession,
+    invalidate,
+    proxy,
+    recording,
+    scope,
+    statsFor,
+    store,
+    userTags,
+  };
+}
+
+/**
+ * `action` and `blockAction` without the proxy, route handlers, records or
+ * Server Component reads. Use one factory per bundle: a second instance has its
+ * own request memo.
+ */
+export function createNextActions<
+  M extends AnyModels,
+  D,
+  F extends AnyFunctions,
+  E,
+  C = unknown,
+  P = unknown,
+  A extends AnyAuthorizer<V> | undefined = undefined,
+  B = unknown,
+  V extends AuthzVersionCache = AuthzVersionCache,
+  Ex = unknown,
+>(
+  betterSupabase: BetterSupabase<M, D, F, E, C, P, B>,
+  options: Options<A, V, Ex> = {},
+): Pick<
+  BetterNext<M, F, E, C, P, PermissionRef<A>, B, V, D, Ex>,
+  "action" | "blockAction"
+> {
+  const createStarted = performance.now();
+  const { actions, store } = actionRuntime(betterSupabase, options, false);
+
+  // An action-only bundle never opens the store for a read. Attach its
+  // mutation listener before the first repository write.
+  if (options.durableCache?.store) {
+    store.attach(options.durableCache.store);
+  }
+
+  recordCold("create", performance.now() - createStarted);
+
+  // SAFETY: as in createNext, the server builds SupabaseClient<D> from this
+  // definition, and finishOutcome adds the app's envelope to each result.
+  return actions as Pick<
+    BetterNext<M, F, E, C, P, PermissionRef<A>, B, V, D, Ex>,
+    "action" | "blockAction"
+  >;
+}
 
 /**
  * The Next.js adapter: proxy, Server Components, route handlers, server actions
@@ -158,129 +450,43 @@ export function createNext<
   Ex = unknown,
 >(
   betterSupabase: BetterSupabase<M, D, F, E, C, P, B>,
-  options: NextOptions & {
-    readonly authorizer?: A;
-    readonly versions?: V;
-    readonly actions?: NextActions<Ex>;
-  } = {},
+  options: Options<A, V, Ex> = {},
 ): BetterNext<M, F, E, C, P, PermissionRef<A>, B, V, D, Ex> {
   const createStarted = performance.now();
 
-  // SAFETY: a shared server was built from the same BetterSupabase, so its type parameters match.
-  const base =
-    (options.server as BetterServer<M, F, E, C, P, B, V> | undefined) ??
-    createServer(betterSupabase, options);
+  const {
+    actions,
+    base,
+    evictSession,
+    invalidate,
+    proxy,
+    recording,
+    scope: { authorizeCaller, box, current, incoming, incomingAt, tenantFor },
+    statsFor,
+    store,
+    userTags,
+  } = actionRuntime(betterSupabase, options, true);
 
-  const core = serverCore(base);
   const { expose } = adapterBase(base, options);
-
-  if (
-    options.cacheTags !== false &&
-    !nextCacheAttached.has(betterSupabase.events)
-  ) {
-    nextCacheAttached.add(betterSupabase.events);
-    betterSupabase.cache(nextCache());
-  }
+  const { events } = betterSupabase;
 
   const {
     collector,
     statsHeader,
     statsValue,
-    statsRoute,
     development,
     waitUntil,
     flushAfter,
-  } = proxyRuntime(betterSupabase, options, { serves: true });
+  } = proxy;
 
-  const recording = requestRecording(collector);
-  const { statsForId, statsForHandle, recordOn, missed } = recording;
-
-  const statsFor = (request: Request): ContextOptions =>
-    statsForId(collector && requestIdOf(request.headers));
-
-  const recordTagCalls = (calls: number, tags: readonly string[]): void => {
-    recordOn(undefined, (recorder) => {
-      recorder.tagCalls(calls, tags);
-    });
-  };
-
-  if (collector && !tagCallCollectors.has(collector)) {
-    tagCallCollectors.add(collector);
-    onTagCalls(recordTagCalls);
-  }
-
-  /** Expires `tags` in Next.js and in the durable cache store. */
-  const invalidate = (tags: readonly string[]): void => {
-    invalidateAll(tags);
-    durable.expireTags(tags);
-  };
-
-  const userTags = (userId: string): readonly string[] =>
-    userSessionTags(base.authorization, userId);
+  const { statsForHandle, recordOn, missed } = recording;
 
   const forget = (userId: string): void => {
+    invalidate(userTags(userId));
     base.evictSession(userId).catch((cause: unknown) => {
-      betterSupabase.events.logger.warn("Could not evict the user's session", {
-        cause,
-      });
+      events.logger.warn("Could not evict the user's session", { cause });
     });
   };
-
-  /**
-   * The request's auth generation. A sign-in or sign-out in the request bumps
-   * it and stores the committed session, so the cached reads below miss once
-   * and answer from it; a render that never commits keys every read on 0.
-   */
-  const box = requestCache(
-    (): {
-      generation: number;
-      committed:
-        | {
-            readonly request: Request;
-            readonly resolution: AuthResolution<C, P>;
-          }
-        | undefined;
-    } => ({ generation: 0, committed: undefined }),
-  );
-
-  /**
-   * One token verification per render scope backs `context()`, `claims()` and
-   * `cached()`.
-   */
-  const incomingAt = requestCache(
-    async (
-      _generation: number,
-    ): Promise<{
-      readonly request: Request;
-      readonly resolution: AuthResolution<C, P>;
-    }> => {
-      const committed = box().committed;
-
-      if (committed) {
-        return committed;
-      }
-
-      const request = await incomingRequestAfterIo();
-      const verify = verifyOption(statsFor(request).stats);
-
-      // Scopes that resolve the same token share one verification through the
-      // verified-token memo, so resolve is the only pass.
-      const resolution = await base.resolve(request, {
-        refresh: false,
-        ...verify,
-      });
-
-      await taintResolution(
-        resolution,
-        options.auth?.cookie?.name ?? sessionCookieName(base.env.url),
-      );
-
-      return { request, resolution };
-    },
-  );
-
-  const incoming = (): ReturnType<typeof incomingAt> =>
-    incomingAt(box().generation);
 
   const getClaimsAt = requestCache(
     (generation: number): Promise<SessionSnapshot<C> | null> =>
@@ -291,93 +497,6 @@ export function createNext<
 
   const getClaims = (): Promise<SessionSnapshot<C> | null> =>
     getClaimsAt(box().generation);
-
-  const tenantClaim = claimsOf(betterSupabase.meta).tenant;
-
-  /**
-   * A `next/root-params` getter's value; `undefined` without the getter and
-   * outside a render (actions and route handlers have no root params).
-   */
-  const rootParam = async (
-    getter: (() => Promise<string | undefined>) | undefined,
-  ): Promise<string | undefined> => {
-    if (!getter) {
-      return undefined;
-    }
-
-    try {
-      return await getter();
-    } catch {
-      return undefined;
-    }
-  };
-
-  /** The tenant `scoped` resolved for a context, when it wasn't the claim. */
-  const scopedTenants = new WeakMap<object, string>();
-
-  const tenantFor = (
-    ctx: ServerContext<M, F, E, C, P, B>,
-    view: AuthSession<C, P>,
-  ): string | undefined =>
-    scopedTenants.get(ctx) ?? tenantOf(view, tenantClaim);
-
-  /**
-   * `requireTenant`, `roles`, `permission` and `authorize`, for the context's
-   * tenant.
-   */
-  const authorizeCaller = <I, X>(
-    ctx: ServerContext<M, F, E, C, P, B>,
-    checks: AuthorizeOptions<I, C, P, boolean, unknown, X>,
-    input: I,
-  ): ReturnType<typeof authorizeAuth<I, C, P, X>> =>
-    authorizeAuth(
-      ctx.auth,
-      checks,
-      input,
-      tenantFor(ctx, toSession(ctx.auth)),
-      base.authorizer,
-      ctx,
-    );
-
-  /** `null` runs `NextOptions.tenant`; a string is the caller's explicit tenant. */
-  const scopedAt = requestCache(
-    async (
-      explicit: string | null,
-      _generation: number,
-    ): Promise<ServerContext<M, F, E, C, P, B>> => {
-      const { request, resolution } = await incoming();
-
-      const [tenant, support] = await Promise.all([
-        explicit ??
-          (options.tenant
-            ? options.tenant(request, resolution.auth)
-            : rootParam(options.rootParams?.tenant)),
-        base.support.current(request, resolution.auth, statsFor(request).stats),
-      ]);
-
-      // Both tenants take the resolver's path, so they get the same checks.
-      const ctx = core.context(
-        resolution,
-        request,
-        { ...statsFor(request), ...(support ? { support } : {}) },
-        tenant,
-      );
-
-      taintObject(
-        "better-supabase: the server context never goes to the client.",
-        ctx,
-      );
-
-      if (tenant !== undefined) {
-        scopedTenants.set(ctx, tenant);
-      }
-
-      return ctx;
-    },
-  );
-
-  const current = (tenant?: string): Promise<ServerContext<M, F, E, C, P, B>> =>
-    scopedAt(tenant ?? null, box().generation);
 
   const context = (
     first?: Request | ScopeOptions,
@@ -399,14 +518,14 @@ export function createNext<
 
   const claims = (): Promise<AuthSession<C, P>> => sessionAt(box().generation);
 
-  const supportCookieName =
-    options.support?.options.cookie?.name ?? SUPPORT_COOKIE;
+  const supportCookie = options.support?.options.cookie;
+  const supportCookieName = supportCookie?.name ?? SUPPORT_COOKIE;
 
   const supportCookieOptions = {
     httpOnly: true,
     sameSite: "lax",
-    path: options.support?.options.cookie?.path ?? "/",
-    secure: options.support?.options.cookie?.secure ?? true,
+    path: supportCookie?.path ?? "/",
+    secure: supportCookie?.secure ?? true,
   } as const;
 
   /**
@@ -438,8 +557,6 @@ export function createNext<
     return base.contextFromSession(snapshot, contextOptions);
   };
 
-  const evictSession = sessionEviction(invalidate, userTags, base);
-
   const withAccounts = withExtra(base, {
     context,
     admin: taintedAdmin(
@@ -454,10 +571,7 @@ export function createNext<
     [ACCOUNT_PARTS]: {
       ...base[ACCOUNT_PARTS],
       // An account change drops the user's cached reads and session memo.
-      after: (userId: string) => {
-        invalidate(userTags(userId));
-        forget(userId);
-      },
+      after: forget,
     },
   });
 
@@ -475,10 +589,7 @@ export function createNext<
       scope.committed = { request, resolution };
       scope.generation += 1;
     },
-    signedOut: (userId) => {
-      invalidate(userTags(userId));
-      forget(userId);
-    },
+    signedOut: forget,
   };
 
   /**
@@ -557,7 +668,7 @@ export function createNext<
 
   const stageWarn = development
     ? (message: string): void => {
-        betterSupabase.events.logger.warn(message);
+        events.logger.warn(message);
       }
     : undefined;
 
@@ -576,11 +687,7 @@ export function createNext<
       tenant,
       entry: withReadSetTables(entry),
       userTags,
-      warn: development
-        ? (message) => {
-            betterSupabase.events.logger.warn(message);
-          }
-        : undefined,
+      warn: stageWarn,
     });
   };
 
@@ -596,7 +703,7 @@ export function createNext<
     ...(base.versions ? { versions: base.versions } : {}),
   });
 
-  const warnRefusedShare = shareRefusalLogger(betterSupabase.events.logger);
+  const warnRefusedShare = shareRefusalLogger(events.logger);
 
   const durable = durableCacheBinding<ServerContext<M, F, E, C, P, B>, C, P>({
     tenantShare,
@@ -607,11 +714,8 @@ export function createNext<
         recorder.entry(bytes === undefined ? record : { ...record, bytes });
       });
     },
-    onTagCalls: recordTagCalls,
-    events: betterSupabase.events,
-    attach: (adapter) => {
-      betterSupabase.cache(adapter);
-    },
+    events,
+    store,
     options: options.durableCache,
     meta: betterSupabase.meta,
     scopeOf: (source, tenant) =>
@@ -833,7 +937,7 @@ export function createNext<
           ? {}
           : { refresh: expireOptions.refresh },
       );
-      await durable.expireTagsNow(tags);
+      await store.expireTagsNow(tags);
     },
 
     statsFetch: recording.statsFetch,
@@ -897,15 +1001,7 @@ export function createNext<
       };
     },
 
-    proxy: proxyHandler<C, P>({
-      base,
-      logger: betterSupabase.events.logger,
-      collector,
-      statsHeader,
-      statsValue,
-      statsRoute,
-      flushAfter,
-    }),
+    proxy: proxyHandler<C, P>({ ...proxy, base, logger: events.logger }),
 
     // SAFETY: the two overloads of `route`, told apart by the first argument.
     route: routeOverloads(plainRoute, rethrowNextControlFlow) as never,
@@ -928,159 +1024,7 @@ export function createNext<
 
     debugRoute: () => debugRoute(collector, statsHeader, statsValue),
 
-    action(actionOptions, fn, mapData) {
-      type Out = ActionResult<Unwrapped<Awaited<ReturnType<typeof fn>>>>;
-
-      const mapped = (o: Out): Promise<Out> =>
-        finishOutcome(o, actionOptions.result, options.actions?.envelope);
-
-      const run = async (...args: unknown[]) => {
-        const [input, idempotencyKey] = splitIdempotencyKey(args.at(-1));
-        const boundArgs = actionOptions.bound ? args.slice(0, -1) : [];
-
-        // With a per-input tenant the context waits for the input, so the
-        // guard reads the verified caller instead of building a context for
-        // `NextOptions.tenant` it would throw away. Support sessions swap the
-        // caller in the context, so they keep the context's view.
-        const early =
-          actionOptions.tenant && !options.support
-            ? undefined
-            : await current();
-
-        const denied = guard(
-          early?.auth ?? (await incoming()).resolution.auth,
-          actionOptions.allow,
-          actionOptions.aal,
-          actionOptions.scopes,
-        );
-
-        if (denied) {
-          return mapped({ ok: false, data: null, error: denied });
-        }
-
-        const boundCheck = await validateBound(actionOptions.bound, boundArgs);
-
-        if (!boundCheck.ok) {
-          return mapped({ ok: false, data: null, error: boundCheck.error });
-        }
-
-        const bound = boundCheck.data;
-
-        let parsed: unknown =
-          input instanceof FormData ? formDataObject(input) : input;
-
-        if (actionOptions.input) {
-          const checked = await validate(actionOptions.input, parsed, "input");
-
-          if (!checked.ok) {
-            return mapped({ ok: false, data: null, error: checked.error });
-          }
-
-          parsed = checked.data;
-        }
-
-        // SAFETY: parsed is the validated input, or the raw input when the
-        // action has no schema.
-        const tenant = actionOptions.tenant?.(parsed as never, bound as never);
-
-        const ctx =
-          tenant === undefined
-            ? (early ?? (await current()))
-            : await current(tenant);
-
-        const checks = await actionChecks(actionOptions, parsed, () =>
-          permissionScope(ctx, toSession(ctx.auth), tenantFor, bound),
-        );
-
-        // SAFETY: as above, parsed is the action's input.
-        const caller =
-          "kind" in checks
-            ? checks
-            : await authorizeCaller(ctx, checks, parsed as never);
-
-        if ("kind" in caller) {
-          return mapped({ ok: false, data: null, error: caller });
-        }
-
-        const refused = await firstRefusal(
-          [options.actions?.guard, actionOptions.guard],
-          tenant,
-          ctx,
-        );
-
-        if (refused) {
-          return mapped({ ok: false, data: null, error: refused });
-        }
-
-        let settled: Settled;
-
-        try {
-          const claim = await actionClaim({
-            claims: options.actions?.idempotency,
-            name: actionOptions.idempotent,
-            key: idempotencyKey,
-            auth: ctx.auth,
-            tenant,
-            args: [parsed, bound],
-          });
-
-          settled = await settleOnce(claim, () =>
-            recording.settleIn("action", async () =>
-              adoptValue(
-                options.actions?.from,
-                // SAFETY: parsed is the validated input, or the raw input when
-                // the action has no schema; requireTenant refused a missing
-                // tenant.
-                await fn(
-                  parsed as never,
-                  withExtra(ctx, caller) as never,
-                  bound as never,
-                ),
-              ),
-            ),
-          );
-        } finally {
-          // Also when redirect() or notFound() follows a write.
-          flushAfter();
-          await writeContextCookies(ctx);
-          await logActionStats(
-            options.debug?.enabled ? collector : undefined,
-            betterSupabase.events.logger,
-            incomingRequest,
-            statsHeader,
-          );
-        }
-
-        if (settled.ok) {
-          applyActionEffects(
-            actionOptions,
-            { tenant, input: parsed, data: settled.data },
-            invalidate,
-          );
-
-          if (actionOptions.evictSession && ctx.auth.kind === "user") {
-            await evictSession(ctx.auth.user.id);
-          }
-        }
-
-        if (settled.ok && mapData) {
-          const data = settled.data;
-          // SAFETY: the data of a successful run is what `fn` returned, which
-          // `mapData` is typed to take.
-          settled = await settle(() => mapData(data as never));
-        }
-
-        // SAFETY: Out is the Result of the action's return type, which both branches build.
-        return mapped(
-          (settled.ok
-            ? { ok: true, data: settled.data, error: null }
-            : { ok: false, data: null, error: settled.error }) as Out,
-        );
-      };
-
-      // SAFETY: `mapData` changes the data type the declared signature names.
-      return run as never;
-    },
+    ...actions,
 
     require: async (requireOptions = {}) => {
       const ctx = await current(requireOptions.tenant);
@@ -1213,16 +1157,6 @@ export function createNext<
 
       applyCacheTags(tags);
     },
-
-    blockAction: (client, method, blockOptions, map) =>
-      // SAFETY: blockActionOf calls `host.action` with the options and callback it was given.
-      blockActionOf(
-        next as never,
-        client as never,
-        method,
-        blockOptions as never,
-        map,
-      ),
 
     withContext: (factory) =>
       withContextFactory(next, factory, (ctx) => toSession(ctx.auth)),

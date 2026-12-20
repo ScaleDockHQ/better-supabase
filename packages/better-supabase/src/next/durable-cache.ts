@@ -130,11 +130,16 @@ type DurableCacheContext<C, P> = {
   readonly support?: { readonly session: { readonly id: string } } | null;
 };
 
+interface StoreHost {
+  readonly events: EventHub;
+  cache(adapter: CacheAdapter): () => void;
+}
+
 /** What `bsb.durableCached()` needs from `createNext`. */
 export interface DurableCacheDeps<Ctx extends DurableCacheContext<C, P>, C, P> {
   readonly events: EventHub;
-  readonly attach: (adapter: CacheAdapter) => void;
   readonly options: NextDurableCacheOptions | undefined;
+  readonly store: DurableStore;
   readonly meta: unknown;
   readonly scopeOf: (
     source: SessionHandle | undefined,
@@ -142,8 +147,6 @@ export interface DurableCacheDeps<Ctx extends DurableCacheContext<C, P>, C, P> {
   ) => Promise<DurableCacheScope<Ctx, C, P>>;
   readonly userTags: (userId: string) => readonly string[];
   readonly waitUntil: (work: Promise<unknown>) => void;
-  /** Records the store's tag calls on the current request. */
-  readonly onTagCalls?: (calls: number, tags: readonly string[]) => void;
   /** Records how a call was served, on the request `source` came from. */
   readonly onEntry?: (
     record: CacheEntryStat,
@@ -197,6 +200,11 @@ export interface DurableCacheBinding<Ctx, C = unknown, P = unknown> {
     db: Db,
     options: CachedOptions,
   ) => Db;
+}
+
+interface DurableStore {
+  readonly current: () => DurableCacheStore | undefined;
+  readonly attach: (store: DurableCacheStore) => void;
   /**
    * Expires `tags` in the durable cache store, as `invalidateAll` does for
    * Next.js. A store the app named is opened for it; the default memory store
@@ -212,15 +220,71 @@ type CurrentUserDurableOptions =
   | true
   | { readonly life?: { readonly revalidate?: number } };
 
-/** The calls a store makes for `tags`: one per batch of 16. */
-const batches = (tags: readonly string[]): number =>
-  Math.ceil(tags.length / 16);
-
 /** The memory store of an app that names none, one per `betterSupabase`. */
 const defaultStores = new WeakMap<EventHub, DurableCacheStore>();
 
+/** Every definition that writes to a store needs its own mutation listener. */
+const attached = new WeakMap<DurableCacheStore, WeakSet<EventHub>>();
+
 /** The durable cache of each store, so two `createNext` calls share one. */
 const caches = new WeakMap<DurableCacheStore, DurableCache>();
+
+/**
+ * A writer needs only the store's `expireTags`, never the reader or its memory
+ * fallback.
+ */
+export function durableStore(
+  host: StoreHost,
+  options: NextDurableCacheOptions | undefined,
+  onTagCalls: (calls: number, tags: readonly string[]) => void,
+): DurableStore {
+  const { events } = host;
+  const current = () => options?.store ?? defaultStores.get(events);
+
+  const expire = async (
+    store: DurableCacheStore,
+    tags: readonly string[],
+  ): Promise<void> => {
+    if (tags.length > 0) {
+      await store.expireTags(tags);
+      // The store expires a batch of 16 tags per call.
+      onTagCalls(Math.ceil(tags.length / 16), tags);
+    }
+  };
+
+  const attach = (store: DurableCacheStore): void => {
+    const hubs = attached.get(store) ?? new WeakSet<EventHub>();
+
+    if (!hubs.has(events)) {
+      hubs.add(events);
+      attached.set(store, hubs);
+      defaultStores.set(events, defaultStores.get(events) ?? store);
+      host.cache({
+        name: "durable",
+        invalidate: (target) => expire(store, cacheTagsOf(target)),
+      });
+    }
+  };
+
+  const expireTagsNow = async (tags: readonly string[]): Promise<void> => {
+    const store = current();
+
+    if (store) {
+      attach(store);
+      await expire(store, tags);
+    }
+  };
+
+  const expireTags = (tags: readonly string[]): void => {
+    expireTagsNow(tags).catch((cause: unknown) => {
+      events.logger.warn("bsb.durableCached() could not expire its tags", {
+        cause,
+      });
+    });
+  };
+
+  return { current, attach, expireTags, expireTagsNow };
+}
 
 /** `bsb.durableCached()`, bound to one `createNext`. */
 export function durableCacheBinding<
@@ -236,46 +300,24 @@ export function durableCacheBinding<
   const warned = new Set<string>();
 
   const cacheOf = (): DurableCache => {
-    if (cache) {
-      return cache;
-    }
+    if (!cache) {
+      const store = deps.store.current() ?? memoryDurableCacheStore();
+      deps.store.attach(store);
 
-    const store =
-      deps.options?.store ??
-      defaultStores.get(deps.events) ??
-      memoryDurableCacheStore();
-
-    defaultStores.set(deps.events, defaultStores.get(deps.events) ?? store);
-
-    const existing = caches.get(store);
-
-    cache =
-      existing ??
-      createDurableCache({
-        store,
-        ...(deps.options?.onSkip ? { onSkip: deps.options.onSkip } : {}),
-        wait: deps.options?.wait,
-        onError: (cause) => {
-          deps.events.logger.warn(
-            "bsb.durableCached() could not reach its store",
-            { cause },
-          );
-        },
-      });
-
-    if (!existing) {
-      const attached = cache;
-
-      caches.set(store, attached);
-      deps.attach({
-        name: attached.adapter.name,
-        invalidate: async (target) => {
-          const tags = cacheTagsOf(target);
-
-          await attached.expireTags(tags);
-          deps.onTagCalls?.(batches(tags), tags);
-        },
-      });
+      cache =
+        caches.get(store) ??
+        createDurableCache({
+          store,
+          onSkip: deps.options?.onSkip,
+          wait: deps.options?.wait,
+          onError: (cause) => {
+            deps.events.logger.warn(
+              "bsb.durableCached() could not reach its store",
+              { cause },
+            );
+          },
+        });
+      caches.set(store, cache);
     }
 
     return cache;
@@ -285,23 +327,6 @@ export function durableCacheBinding<
     version ??= durableCacheVersionOf(deps.meta).catch(() => "0");
 
     return version;
-  };
-
-  const expireTagsNow = async (tags: readonly string[]): Promise<void> => {
-    if (tags.length === 0 || (!cache && !deps.options?.store)) {
-      return;
-    }
-
-    await cacheOf().expireTags(tags);
-    deps.onTagCalls?.(batches(tags), tags);
-  };
-
-  const expireTags = (tags: readonly string[]): void => {
-    expireTagsNow(tags).catch((cause: unknown) => {
-      deps.events.logger.warn("bsb.durableCached() could not expire its tags", {
-        cause,
-      });
-    });
   };
 
   const build = <A extends readonly unknown[], R>(
@@ -630,12 +655,5 @@ export function durableCacheBinding<
       : db.$wrapExecutor(durableReads(scope, keep));
   };
 
-  return {
-    durableCached,
-    durableReads,
-    durableDb,
-    durableMemo,
-    expireTags,
-    expireTagsNow,
-  };
+  return { durableCached, durableReads, durableDb, durableMemo };
 }

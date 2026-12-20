@@ -190,6 +190,26 @@ describe("render with gen.tableModules", () => {
     ).toContain('"functions": {}');
   });
 
+  it("links lazy RPC metadata to its own declaration under a custom file name", async () => {
+    const snapshot = await getFixtureSnapshot();
+
+    const { files } = await render(
+      resolveConfig({ ...base, gen: { file: "src/schema.ts" } }, "/app"),
+      snapshot,
+    );
+
+    const functions = files.find(
+      (file) => file.path === "src/schema.functions.js",
+    );
+
+    expect(functions?.contents).toContain(
+      '@ts-self-types="./schema.functions.d.ts"',
+    );
+    expect(files.map((file) => file.path)).toContain(
+      "src/schema.functions.d.ts",
+    );
+  });
+
   it("imports every table up front when the server schema is eager", async () => {
     const snapshot = await getFixtureSnapshot();
 

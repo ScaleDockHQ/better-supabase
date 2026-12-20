@@ -1,10 +1,25 @@
-type Override<R, O> = {
-  [K in keyof R]: K extends keyof O
-    ? null extends R[K]
-      ? O[K] | null
-      : O[K]
-    : R[K];
+// Intersecting CHECK unions with the original strings avoids remapping the
+// rest of the row. `any` absorbs intersections and Json can impose an index
+// signature on a typed object, so those columns need replacement instead.
+type OverrideBase<R, O, Keys extends keyof R> = unknown extends R[Keys]
+  ? Omit<R, Keys>
+  : R[Keys] | O[keyof O] extends string | null | undefined
+    ? R
+    : Omit<R, Keys>;
+
+// The constraint on Keys preserves optional and readonly modifiers, unlike
+// mapping over `keyof R & keyof O` directly. Generated writes are `?: never`.
+type OverrideColumns<R, O, Keys extends keyof R> = OverrideBase<R, O, Keys> & {
+  [K in Keys]: R[K] extends undefined
+    ? never
+    : null extends R[K]
+      ? O[K & keyof O] | null
+      : O[K & keyof O];
 };
+
+type Override<R, O> = R extends object
+  ? OverrideColumns<R, O, keyof R & keyof O>
+  : R;
 
 type EnrichTables<Tables, O> = {
   [T in keyof Tables]: T extends keyof O

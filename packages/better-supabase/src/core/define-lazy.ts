@@ -226,21 +226,28 @@ export async function getReachedTables(
 
 /** Loads function metadata once, on the first `rpc` call. */
 export async function ensureFunctions(meta: SchemaMeta): Promise<void> {
-  if (
-    meta.getFunctions === undefined ||
-    Object.keys(meta.functions).length > 0
-  ) {
+  const load = meta.getFunctions;
+
+  if (load === undefined) {
     return;
   }
 
   let pending = functionLoads.get(meta);
 
   if (pending === undefined) {
-    const load = meta.getFunctions;
-
-    pending = load().then((functions) => {
-      installFunctions(meta, functions);
-    });
+    // A settled promise also marks an empty catalogue as loaded. Enumerating
+    // every function on each RPC would make a warm call scale with the schema.
+    pending =
+      Object.keys(meta.functions).length > 0
+        ? Promise.resolve()
+        : load()
+            .then((functions) => {
+              installFunctions(meta, functions);
+            })
+            .catch((error: unknown) => {
+              functionLoads.delete(meta);
+              throw error;
+            });
     functionLoads.set(meta, pending);
   }
 
