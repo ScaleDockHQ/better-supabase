@@ -4887,6 +4887,10 @@
     "message": "the replacement must be another active item of the same set"
   },
   {
+    "code": "OPTION_SET_SCOPE_INVALID",
+    "message": "scope_id is for a field bound with a scope column, in at most 200 characters"
+  },
+  {
     "code": "OPTION_SET_UNAVAILABLE",
     "message": "the default option set of this field is archived"
   },

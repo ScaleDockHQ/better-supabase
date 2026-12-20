@@ -1232,6 +1232,7 @@ export const ERROR_CODES = [
   {"code":"OPTION_SET_NOT_FOUND","message":"option set not found"},
   {"code":"OPTION_SET_RANK_INVALID","message":"not a rank key"},
   {"code":"OPTION_SET_REPLACEMENT_INVALID","message":"the replacement must be another active item of the same set"},
+  {"code":"OPTION_SET_SCOPE_INVALID","message":"scope_id is for a field bound with a scope column, in at most 200 characters"},
   {"code":"OPTION_SET_UNAVAILABLE","message":"the default option set of this field is archived"},
   {"code":"ORDERS_ADDRESS_INVALID","message":"an address is an object whose country is an ISO 3166-1 alpha-2 code"},
   {"code":"ORDERS_AMOUNT_INVALID","message":"amounts are whole minor units of zero or more, as text"},
