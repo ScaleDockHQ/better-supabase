@@ -16,7 +16,7 @@ describe("import runner gaps", () => {
 
   it("reads the records of a batch once", () => {
     expect(imports).toContain("v_known := coalesce(");
-    expect(imports).toContain("v_slot = any (v_seen)");
+    expect(imports).toContain("v_seen ? v_slot");
     expect(imports).not.toMatch(
       /select \* into v_rec from "better_supabase"\."import_records" x\s+where x\."tenant_id" = v_run\."tenant_id"[^;]*;\s+v_found := found;\s+v_source_at/s,
     );

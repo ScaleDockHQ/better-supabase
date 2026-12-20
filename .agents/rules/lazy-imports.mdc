@@ -92,3 +92,8 @@ Imports stay at the top of the module. The exceptions are optional
     `bsb.route(options, handler)`) on the first request of an options-first
     route, so the proxy and handler-first routes don't carry it (a failed
     load rejects that request, a 500, and the next one retries).
+    `src/create/lite/data-api.ts` imports `../project.ts` (which pulls in the
+    SQL block template registry) on the first `designDataApi()` call, so
+    `better-supabase/create/lite` stays small for callers that operate on
+    already-rendered files (a failed load rejects that call and the next one
+    retries).

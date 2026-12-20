@@ -1,6 +1,6 @@
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:72798dc96e74bb1f77027aa7d1f7a38fdf7be5984ce8e737f1c58b216ac57593
+-- @bsb-hash sha256:8ea8b07be040acfd99d5eff4df1b14efcbd30331a2003198de711082106a1ece
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,8 +53,23 @@ begin
     'q_' || queue
   );
   execute format(
+    'create index if not exists %I on pgmq.%I (vt)',
+    'q_' || queue || '_vt_idx',
+    'q_' || queue
+  );
+  execute format(
     'create index if not exists %I on pgmq.%I ((message ->> ''dedupe_key'')) where message ? ''dedupe_key''',
     'a_' || queue || '_dedupe_idx',
+    'a_' || queue
+  );
+  execute format(
+    'create index if not exists %I on pgmq.%I (msg_id desc) where message ? ''dead''',
+    'a_' || queue || '_dead_idx',
+    'a_' || queue
+  );
+  execute format(
+    'create index if not exists %I on pgmq.%I (archived_at)',
+    'a_' || queue || '_archived_at_idx',
     'a_' || queue
   );
 end;

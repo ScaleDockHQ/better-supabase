@@ -126,10 +126,208 @@ begin
 end $$;`;
 }
 
-function clause(base: string, extra: readonly string[]): string {
-  const rest = [...new Set(extra.map((entry) => entry.trim()))].filter(
-    (entry) => entry !== "" && entry !== base,
-  );
+function stripOuterParens(expr: string): string {
+  let text = expr.trim();
+
+  while (text.startsWith("(") && text.endsWith(")")) {
+    let depth = 0;
+    let inString = false;
+    let wrapsAll = true;
+
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+
+      if (inString) {
+        if (ch === "'" && text[i + 1] === "'") {
+          i += 1;
+        } else if (ch === "'") {
+          inString = false;
+        }
+
+        continue;
+      }
+
+      if (ch === "'") {
+        inString = true;
+      } else if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+
+        if (depth === 0 && i < text.length - 1) {
+          wrapsAll = false;
+          break;
+        }
+      }
+    }
+
+    if (!wrapsAll || depth !== 0) {
+      break;
+    }
+
+    text = text.slice(1, -1).trim();
+  }
+
+  return text;
+}
+
+function splitTopLevelKeyword(expr: string, keyword: "and" | "or"): string[] {
+  const parts: string[] = [];
+  const lower = expr.toLowerCase();
+  const len = keyword.length;
+  let depth = 0;
+  let inString = false;
+  let start = 0;
+
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i];
+
+    if (inString) {
+      if (ch === "'" && expr[i + 1] === "'") {
+        i += 1;
+      } else if (ch === "'") {
+        inString = false;
+      }
+
+      continue;
+    }
+
+    if (ch === "'") {
+      inString = true;
+      continue;
+    }
+
+    if (ch === "(") {
+      depth += 1;
+      continue;
+    }
+
+    if (ch === ")") {
+      depth -= 1;
+      continue;
+    }
+
+    if (
+      depth === 0 &&
+      lower.startsWith(keyword, i) &&
+      (i === 0 || !/[a-z0-9_"]/i.test(expr[i - 1] ?? "")) &&
+      (i + len === expr.length || !/[a-z0-9_"]/i.test(expr[i + len] ?? ""))
+    ) {
+      parts.push(expr.slice(start, i).trim());
+      start = i + len;
+      i += len - 1;
+    }
+  }
+
+  parts.push(expr.slice(start).trim());
+
+  return parts;
+}
+
+function normalizeScopeExpr(expr: string): string {
+  return stripOuterParens(expr)
+    .replaceAll(/\s+/g, " ")
+    .replaceAll(/[=]\s*any\s*\(\s*array\s*\(\s*select\b/gi, "in (select")
+    .replaceAll(/\)\s*\)\s*$/g, ")");
+}
+
+function isTenantScopePredicate(expr: string, column: string): boolean {
+  const text = stripOuterParens(expr);
+
+  if (!text.startsWith(column)) {
+    return false;
+  }
+
+  const tail = text.slice(column.length).trim();
+
+  if (/^in\s*\(\s*select\b/i.test(tail)) {
+    const open = tail.indexOf("(");
+
+    return (
+      open !== -1 && stripOuterParens(tail.slice(open)) !== tail.slice(open)
+    );
+  }
+
+  if (/^=\s*any\s*\(\s*array\s*\(\s*select\b/i.test(tail)) {
+    const open = tail.indexOf("(");
+
+    return (
+      open !== -1 && stripOuterParens(tail.slice(open)) !== tail.slice(open)
+    );
+  }
+
+  return false;
+}
+
+function simplifyEntry(
+  entry: string,
+  column: string,
+  baseNorm: string,
+): string[] {
+  const trimmed = entry.trim();
+
+  if (trimmed === "") {
+    return [];
+  }
+
+  const orParts = splitTopLevelKeyword(stripOuterParens(trimmed), "or");
+  let changed = false;
+  const result: string[] = [];
+
+  for (const part of orParts) {
+    const unwrapped = stripOuterParens(part);
+    const andParts = splitTopLevelKeyword(unwrapped, "and");
+
+    if (andParts.length > 1) {
+      const scopeConjunct = andParts.find((conjunct) =>
+        isTenantScopePredicate(conjunct, column),
+      );
+
+      if (scopeConjunct !== undefined) {
+        changed = true;
+
+        if (normalizeScopeExpr(scopeConjunct) !== baseNorm) {
+          result.push(scopeConjunct);
+        }
+
+        continue;
+      }
+    }
+
+    if (normalizeScopeExpr(unwrapped) === baseNorm) {
+      changed = true;
+      continue;
+    }
+
+    result.push(part);
+  }
+
+  if (!changed) {
+    return [trimmed];
+  }
+
+  return result;
+}
+
+function clause(
+  base: string,
+  extra: readonly string[],
+  column: string,
+): string {
+  const baseNorm = normalizeScopeExpr(base);
+  const seen = new Set<string>([baseNorm]);
+  const rest: string[] = [];
+
+  for (const entry of extra) {
+    for (const simplified of simplifyEntry(entry, column, baseNorm)) {
+      const norm = normalizeScopeExpr(simplified);
+
+      if (simplified !== "" && !seen.has(norm)) {
+        seen.add(norm);
+        rest.push(simplified);
+      }
+    }
+  }
 
   return rest.length === 0
     ? base
@@ -162,37 +360,50 @@ export function tenantScopePolicy(table: TenantScopeTarget): string {
   const base = `${table.column} in (select ${table.members})`;
   const exempt = exemptBranch(table.exempt);
 
-  const make = (command: ScopeCommand): string => {
+  const make = (
+    command: ScopeCommand,
+  ): { readonly policy: string; readonly clauses: readonly string[] } => {
     const branch = table.by?.[command];
-    const using = clause(base, [...(branch?.using ?? []), ...exempt]);
-    const check = clause(base, [...(branch?.check ?? []), ...exempt]);
 
-    return renderPolicy(
-      buildPolicy({
-        table: table.target,
-        name: tenantScopeName(command),
-        command,
-        permissive: false,
-        roles: ["public"],
-        using: command === "insert" ? null : using,
-        check: command === "insert" || command === "update" ? check : null,
-      }),
-      { target: table.target },
+    const using = clause(
+      base,
+      [...(branch?.using ?? []), ...exempt],
+      table.column,
     );
+
+    const check = clause(
+      base,
+      [...(branch?.check ?? []), ...exempt],
+      table.column,
+    );
+
+    return {
+      clauses: [
+        ...(command === "insert" ? [] : [using]),
+        ...(command === "insert" || command === "update" ? [check] : []),
+      ],
+      policy: renderPolicy(
+        buildPolicy({
+          table: table.target,
+          name: tenantScopeName(command),
+          command,
+          permissive: false,
+          roles: ["public"],
+          using: command === "insert" ? null : using,
+          check: command === "insert" || command === "update" ? check : null,
+        }),
+        { target: table.target },
+      ),
+    };
   };
 
   const roles = exemptNames(table.exempt);
+  const built = SCOPE_COMMANDS.map(make);
 
-  const clauses = [
-    base,
-    ...SCOPE_COMMANDS.flatMap((command) => [
-      ...(table.by?.[command]?.using ?? []),
-      ...(table.by?.[command]?.check ?? []),
-    ]),
-  ];
+  const clauses = [base, ...built.flatMap((item) => item.clauses)];
 
   return [
-    ...SCOPE_COMMANDS.map(make),
+    ...built.map((item) => item.policy),
     ...(roles.length === 0 ? [] : [exemptGrants(clauses, roles)]),
   ].join("\n");
 }

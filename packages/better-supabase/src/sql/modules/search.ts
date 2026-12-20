@@ -528,7 +528,7 @@ function searchFunction(
 ): string {
   const { docs, c, config, vector } = names;
   const subjects = ctx.of("subjects");
-  const canSubject = subjects.fn("can_subject");
+  const canSubjects = subjects.fn("can_subjects");
   const normalize = ctx.fn("search_normalize");
 
   const embeddingArg = vector
@@ -549,7 +549,7 @@ function searchFunction(
       order by d.${c("embedding")} operator(${vector}.<=>) search.query_embedding
       limit v_pool
     ),
-    fused as (
+    fused as materialized (
       select coalesce(t.subject_type, v.subject_type) as subject_type,
         coalesce(t.subject_id, v.subject_id) as subject_id,
         case when search.query_embedding is null then coalesce(t.score, 0)
@@ -558,7 +558,7 @@ function searchFunction(
       from text_hits t
       full join vector_hits v on v.subject_type = t.subject_type and v.subject_id = t.subject_id
     )`
-    : `fused as (
+    : `fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
     )`;
 
@@ -614,12 +614,17 @@ begin
       ) h
     ),
     ${fused},
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral ${canSubjects}(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
+    ),
     visible as (
       select d.${c("tenant")} as tenant, d.${c("subjectType")} as subject_type, d.${c("subjectId")} as subject_id,
         d.${c("title")} as title, d.${c("url")} as url, d.${c("body")} as body,${described ? ` d.${c("description")} as description,` : ""} f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join ${docs} d on d.${c("subjectType")} = f.subject_type and d.${c("subjectId")} = f.subject_id
-      where ${canSubject}(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -793,6 +798,7 @@ create index if not exists search_documents_tsv_idx on ${docs} using gin (${c("t
 create index if not exists search_documents_title_trgm_idx on ${docs} using gin (${c("titleSearch")} extensions.gin_trgm_ops);
 create index if not exists search_documents_facets_idx on ${docs} using gin (${c("facets")} jsonb_path_ops);
 create index if not exists search_documents_browse_idx on ${docs} (${c("tenant")}, ${c("subjectType")}, ${c("sortKey")}, ${c("subjectId")});
+create index if not exists search_documents_browse_all_idx on ${docs} (${c("tenant")}, ${c("sortKey")}, ${c("subjectId")}, ${c("subjectType")});
 drop index if exists search_documents_tenant_idx;${vector ? `\ncreate index if not exists search_documents_embedding_idx on ${docs} using hnsw (${c("embedding")} ${vector}.vector_cosine_ops);\ncreate index if not exists search_documents_pending_idx on ${docs} (${c("updatedAt")}) where ${c("embedding")} is null;` : ""}
 
 ${renderPolicy(makePolicy({ table: docs, name: "search_documents_read", command: "select", roles: ["authenticated"], using: ctx.scope.check(c("tenant"), read) }), { target: docs })}
@@ -841,6 +847,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;${described ? "\n  v_description text;" : ""}
   v_facets jsonb;
@@ -861,13 +868,14 @@ ${cases}
     where ${c("subjectType")} = search_refresh.subject_type and ${c("subjectId")} = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := ${fn("search_normalize")}(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\\x1f' || coalesce(v_body, ''));
   insert into ${docs} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("title")}, ${c("titleSearch")}, ${c("body")}, ${c("url")}, ${c("tsv")}, ${c("contentHash")}, ${c("updatedAt")}, ${c("facets")}, ${c("sortKey")}${described ? `, ${c("description")}` : ""})
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, ${fn("search_normalize")}(v_title), v_body, v_url,
-    setweight(to_tsvector('${config}', ${fn("search_normalize")}(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('${config}', v_title_norm), 'A')
       || setweight(to_tsvector('${config}', ${fn("search_normalize")}(v_body)), 'B'),
-    v_hash, now(), v_facets, left(${fn("search_normalize")}(v_title), 200)${described ? ", v_description" : ""}
+    v_hash, now(), v_facets, left(v_title_norm, 200)${described ? ", v_description" : ""}
   )
   on conflict (${c("subjectType")}, ${c("subjectId")}) do update set
     ${c("tenant")} = excluded.${c("tenant")},

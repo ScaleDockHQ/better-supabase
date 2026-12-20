@@ -176,7 +176,7 @@ create table if not exists ${p} (
   ${cp("keep")} interval not null check (${cp("keep")} > interval '0'),${optional("policies", "updatedAt", () => `\n  ${cp("updatedAt")} timestamptz not null default now(),`)}${optional("policies", "plan", () => `\n  check (${cp("tenant")} is null or ${cp("plan")} is null),`)}
   unique nulls not distinct (${policyKey})
 );
-${ctx.owns("policies") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("policies").name}_kind_key`)} on ${p} (${policyKey}) nulls not distinct;\n`}create index if not exists ${ctx.naming.rename("retention_policies_tenant_idx")} on ${p} (${cp("tenant")}) where ${cp("tenant")} is not null;
+${ctx.owns("policies") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("policies").name}_kind_key`)} on ${p} (${policyKey}) nulls not distinct;\n`}create index if not exists ${ctx.naming.rename("retention_policies_tenant_idx")} on ${p} (${cp("tenant")});
 ${lockTable(p)}
 
 -- Legal holds: while one is active (released_at null), no purge deletes
@@ -190,6 +190,7 @@ create table if not exists ${h} (
 ${optional("holds", "placedBy", () => `  ${ch("placedBy")} uuid references auth.users (id) on delete set null default auth.uid(),\n`)}  ${ch("placedAt")} timestamptz not null default now(),
 ${optional("holds", "releasedBy", () => `  ${ch("releasedBy")} uuid references auth.users (id) on delete set null,\n`)}  ${ch("releasedAt")} timestamptz
 );
+create index if not exists ${ctx.naming.rename("legal_holds_tenant_idx")} on ${h} (${ch("tenant")});
 create index if not exists ${ctx.naming.rename("legal_holds_active_idx")} on ${h} (${ch("tenant")}, ${ch("kind")}) where ${ch("releasedAt")} is null;
 ${optional("holds", "placedBy", () => `create index if not exists ${ctx.naming.rename("legal_holds_placed_by_idx")} on ${h} (${ch("placedBy")}) where ${ch("placedBy")} is not null;\n`)}${optional("holds", "releasedBy", () => `create index if not exists ${ctx.naming.rename("legal_holds_released_by_idx")} on ${h} (${ch("releasedBy")}) where ${ch("releasedBy")} is not null;\n`)}${lockTable(h)}
 

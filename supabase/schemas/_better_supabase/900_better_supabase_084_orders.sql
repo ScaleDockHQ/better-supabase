@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:dcf7c3a05d89fe42bfddcb3ac271d1aa8085f73c3864dd4347944ace1c00e216
+-- @bsb-hash sha256:a484669c86c4966918958f9b9b4121863e8400410f3de71b6aed1f2533ed937e
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4199,6 +4199,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as re
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
 create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
 create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
 create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
@@ -4208,6 +4209,7 @@ create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("t
 create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
 create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
 create index "order_kitchen_routes_tenant_idx" on "better_supabase"."order_kitchen_routes" ("tenant_id");
+create index "order_line_preparations_tenant_idx" on "better_supabase"."order_line_preparations" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."carts"
   for each row

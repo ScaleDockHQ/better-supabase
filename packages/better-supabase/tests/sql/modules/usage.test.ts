@@ -258,4 +258,36 @@ describe("usage partitioned history", () => {
     );
     expect(housekeeping).toContain("sweep_expired_usage_leases");
   });
+
+  it("avoids redundant usage_quota and usage_used calls in record_usage and consume_quota", () => {
+    const sql = usage();
+
+    const recordStart = sql.indexOf(
+      'function "better_supabase"."record_usage"',
+    );
+
+    const recordBody = sql.slice(recordStart, sql.indexOf("$$;", recordStart));
+    expect(recordBody).toContain("returning");
+    expect(recordBody).toContain("into v_today");
+    expect(recordBody).toContain("case when v_period = 'day' then v_today");
+
+    const consumeStart = sql.indexOf(
+      'function "better_supabase"."consume_quota"',
+    );
+
+    const consumeBody = sql.slice(
+      consumeStart,
+      sql.indexOf("$$;", consumeStart),
+    );
+
+    expect(consumeBody).not.toContain('"record_usage"(');
+    expect(consumeBody).toContain("returning c.");
+
+    const afterReplay = consumeBody.slice(
+      consumeBody.indexOf("end if;\n  select * into quota"),
+    );
+
+    expect(afterReplay.match(/"usage_quota"\(/g)).toHaveLength(1);
+    expect(afterReplay).toContain("when used is not null then used + quantity");
+  });
 });

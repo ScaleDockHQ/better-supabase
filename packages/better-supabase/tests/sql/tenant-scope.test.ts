@@ -192,4 +192,19 @@ grant select on ${TABLE} to authenticated;`);
       expect(applyTenantScope(sql, moduleContext("tags", { scope }))).toBe(sql);
     }
   });
+
+  it("collapses tenant-scoped AND branches so can_subject is not duplicated", () => {
+    const sql = scoped(`create policy notes_read on ${TABLE}
+  for select to authenticated
+  using (
+    "tenant_id" in (select ${MEMBERS}) and better_supabase.can_subject(subject_type, subject_id, 'read')
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('notes.read'))) and better_supabase.can_subject(subject_type, subject_id, 'read'))
+  );`);
+
+    const policy = scopePolicy(sql);
+    expect(policy).not.toContain("can_subject");
+    expect(policy).toContain(
+      `or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('notes.read'))))`,
+    );
+  });
 });

@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:44e202b2ff30a17f2281f4f25ab71d460c793268afdbd69db33371e7037a597e
+-- @bsb-hash sha256:c98893c554267d65b2def715ba02209da205a60b5dff9306776dfc7acbfc2360
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1416,15 +1416,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and case "better_supabase"."sla_clocks"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id") and ("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."sla_clocks"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" = "better_supabase"."sla_clocks"."tenant_id" and (("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."sla_clocks"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."id" = "better_supabase"."sla_clocks"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
-    else (coalesce("better_supabase"."sla_clocks"."subject_type" = any(array['company', 'person', 'deal', 'activity', 'quote', 'work_item', 'work_project', 'ledger_account', 'invoice', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'case', 'form', 'document', 'application']), false) = false or ("better_supabase"."sla_clocks"."tenant_id", "better_supabase"."sla_clocks"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."sla_subject_readable"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", "better_supabase"."sla_clocks"."tenant_id")
-  end)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
@@ -1439,6 +1431,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("tenant_id");
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 

@@ -1,6 +1,6 @@
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:33474e8a8978cde5f09860fd870965dbae5f7ebb075d4fd00ca2f7a7382f3917
+-- @bsb-hash sha256:6eea3675649e46edcbf6f45a6dc51131d2de33548748cacbf2f980cd080751aa
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1444,10 +1444,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."activities" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))) and (
-  not exists (select 1 from "better_supabase"."activity_subjects" lx where lx."activity_id" = "id")
-  or exists (select 1 from "better_supabase"."activity_subjects" lx where lx."activity_id" = "id" and "better_supabase"."can_subject"(lx."subject_type", lx."subject_id", 'read'))
-) and ("audience" <> 'restricted' or "tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read_restricted'))) or "owner_id" = (select auth.uid()) or "created_by" = (select auth.uid()) or exists (select 1 from "better_supabase"."activity_subjects" nx where nx."activity_id" = "id" and "better_supabase"."has_subject_role"(nx."subject_type", nx."subject_id", "restricted_roles")))) or ("audience" = 'subject' and "better_supabase"."activity_guest_readable"("id")))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))))
+    or (("audience" = 'subject' and "better_supabase"."activity_guest_readable"("id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."activities" as restrictive
   for insert to public
@@ -1463,7 +1461,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."activity_subjects" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or ((("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) and "better_supabase"."activity_guest_readable"("activity_id")))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('activities.read'))))
+    or (((("tenant_id")::text, ("subject_type")::text, ("subject_id")::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) and "better_supabase"."activity_guest_readable"("activity_id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."activity_subjects" as restrictive
   for insert to public

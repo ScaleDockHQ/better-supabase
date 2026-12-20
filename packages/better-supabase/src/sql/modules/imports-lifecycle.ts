@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { conflict, fail, SERVICE_CALLER, serviceGrant } from "../shared.ts";
 
 /** Lease heartbeats, reference rows and the entity list an override can call. */
@@ -125,4 +126,46 @@ end;
 $$;
 ${serviceGrant(`${fn("rebase_import_records")}(${ctx.idType}, text, text[], text[])`)}
 `;
+}
+
+/** Turns import mode on for the rest of the transaction (service role). */
+export function beginImportSessionSql(
+  ctx: BlockSqlContext,
+  eventsPolicy: string,
+  auditMode: string,
+): string {
+  const runs = ctx.table("runs");
+  const r = (column: string): string => ctx.col("runs", column);
+
+  return `-- Turns import mode on for the rest of the transaction (ADR 0141): the outbox
+-- applies the imports.events policy, the audit log tags entries as
+-- integration with the correlation id import:<run> (imports.audit decides rows
+-- or one summary per entity) and ctx.importing() guards skip their side
+-- effects. The setting is transaction-local and better_supabase.import_run()
+-- only reports it to the service role, so no user session can turn it on.
+create or replace function ${ctx.fn("begin_import_session")}(run uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_status text;
+begin
+  if not (${SERVICE_CALLER}) then
+    ${fail("IMPORT_FORBIDDEN", "only the service role can begin an import session")}
+  end if;
+  ${loadRecordUnguarded(`select r.${r("status")}::text into v_status from ${runs} r where r.${r("id")} = begin_import_session.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
+  if v_status <> 'running' then
+    ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
+  end if;
+  perform set_config('better_supabase.import_run', begin_import_session.run::text, true);
+  perform set_config('better_supabase.correlation_id', 'import:' || begin_import_session.run::text, true);
+  perform set_config('better_supabase.import_events', ${eventsPolicy}, true);
+  perform set_config('better_supabase.import_audit', '${auditMode}', true);
+  return begin_import_session.run;
+end;
+$$;
+${serviceGrant(`${ctx.fn("begin_import_session")}(uuid)`)}`;
 }

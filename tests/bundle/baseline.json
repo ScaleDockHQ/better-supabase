@@ -241,7 +241,7 @@
   "./config": 193840,
   "./contract": 20,
   "./create": 3804288,
-  "./create/lite": 3687466,
+  "./create/lite": 3875177,
   "./create/oauth": 1576,
   "./create/supabase": 4625,
   "./credentials": 36718,
@@ -303,7 +303,7 @@
   "./react (react-server)": 108281,
   "./react-router": 185809,
   "./react/native": 40780,
-  "./realtime": 59979,
+  "./realtime": 45424,
   "./records": 26593,
   "./recurrence": 13270,
   "./result-schema": 25565,
@@ -342,6 +342,6 @@
   "./workflow-sdk/workflow": 1210,
   "./workflow-sdk/world": 89729,
   "./yjs": 40125,
-  "better-supabase CLI (startup)": 33956,
+  "better-supabase CLI (startup)": 35658,
   "content mapper (startup)": 253378
 }

@@ -1,6 +1,6 @@
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:0664249be10d37c501dc40725e0571fd70e2b4b7c5c8d21500077643e45f4e3f
+-- @bsb-hash sha256:79ff1698baac0b1cc3a63e89ca176026b81efc9ecc861561322aa50a10efff85
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -177,10 +177,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."timeline_entries" as
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('timeline.read')))
-    and ("subject_type" is null or "subject_id" is null
-      or not ("subject_type" = any ('{quote,note}'::text[]))
-      or "better_supabase"."activity_subject_readable"("subject_type", "subject_id")))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('timeline.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."timeline_entries" as restrictive
   for insert to public

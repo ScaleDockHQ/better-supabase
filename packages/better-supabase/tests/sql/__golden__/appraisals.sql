@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:6cc5c64d9bf9ae1d61d26753bcde213a86f45aa94032574d2f56da7977e14e77
+-- @bsb-hash sha256:72deb503f61fed75c6733ffeed30c5dfed1e3ebcc48fe09c9a56b22b4fc59e3e
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1318,7 +1318,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
@@ -1366,7 +1366,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_rat
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
@@ -1416,7 +1416,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:c86b35934ee7afbe2c49bb42c2d052a6dbeba675b837a688fafe14cfc1548951
+-- @bsb-hash sha256:bab18638d8891f38deb740665d81e65d471dd4b61ea8f2d7e6a6eb3dfe98e505
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2902,7 +2902,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
@@ -2950,7 +2950,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_rat
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
@@ -3009,7 +3009,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:71b12e93ac24933f862677433e010db5d337ef073d1878a5af787a2c09b644ee
+-- @bsb-hash sha256:ff9bba924140ee5f16a0d814c8a9575dd057355f1f4a47c79b80344e6afed129
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4331,7 +4331,7 @@ create policy bsb_tenant_scope_select on "app_private"."appraisal_reviews" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_reviews" as restrictive
   for insert to public
@@ -4379,7 +4379,7 @@ create policy bsb_tenant_scope_select on "app_private"."appraisal_review_ratings
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("review_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_review_ratings" as restrictive
   for insert to public
@@ -4429,7 +4429,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:b9129953f112a111efd5c04b46da5d89f63dc294d1cef879070ab614742bb247
+-- @bsb-hash sha256:89cac519db994878327700210e1189519f2877f536a80b1995c87617018488e7
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5746,7 +5746,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
@@ -5794,7 +5794,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_rat
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
@@ -5969,7 +5969,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:d4e9eadb8c3c444613c5bbf9257d4b368e4dd7e43cf681311a0d8abe413bd78e
+-- @bsb-hash sha256:f8c95254a6d26834c0f5dd32c608a3bdc8fe2e6e1a387e72f45b9d2b6c111e97
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7251,7 +7251,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
@@ -7299,7 +7299,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_rat
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
@@ -7349,7 +7349,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:3456521d8a56027b47737626cf01297aa62e0eab608bac84c28014d8f475c502
+-- @bsb-hash sha256:1ec623a8c5c216a77a2952e09be5a0c9984ffa2737aa44cf057b103446a28360
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8666,7 +8666,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" a
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
@@ -8714,7 +8714,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_rat
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public

@@ -336,4 +336,39 @@ describe("bsb.route with input, services and problem", async () => {
 
     expect(await response.json()).toEqual({ id: "c1" });
   });
+
+  it("defers query parsing when no query schema is configured", async () => {
+    let urlReads = 0;
+
+    const route = bsb.route({}, () => ({ ok: true }));
+
+    const request = new NextRequest("https://app.test/x?a=1&b=2", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    const originalUrl = request.url;
+
+    Object.defineProperty(request, "url", {
+      get: () => {
+        urlReads += 1;
+
+        return originalUrl;
+      },
+    });
+
+    const response = await route(request, { params: Promise.resolve({}) });
+    expect(await response.json()).toEqual({ ok: true });
+    expect(urlReads).toBe(0);
+
+    const readingRoute = bsb.route({}, ({ query }) => ({ a: query["a"] }));
+
+    const readingResponse = await readingRoute(
+      new NextRequest("https://app.test/x?a=hello", {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      { params: Promise.resolve({}) },
+    );
+
+    expect(await readingResponse.json()).toEqual({ a: "hello" });
+  });
 });
