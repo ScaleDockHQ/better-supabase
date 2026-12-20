@@ -188,7 +188,7 @@ export function testAuthorizationHooks(
         );
 
         expect(
-          decided === undefined || !decided.allowed,
+          !decided?.allowed,
           "onAction allowed an author with no identity link",
         );
       },

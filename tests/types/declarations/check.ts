@@ -19,8 +19,8 @@ const tscFrom = (resolve: (id: string) => string): string =>
   join(dirname(resolve("typescript/package.json")), "bin", "tsc");
 
 const compilers = {
-  "7.0": tscFrom(require.resolve),
-  "7.1": tscFrom(createRequire(join(here, "../ts-7.1/package.json")).resolve),
+  "7.0": tscFrom(createRequire(join(here, "../ts-7/package.json")).resolve),
+  "7.1": tscFrom(require.resolve),
 };
 
 /** Dependency declarations known to fail, with the issue that tracks each. */

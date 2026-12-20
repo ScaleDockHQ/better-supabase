@@ -136,7 +136,7 @@ function memoryScheduler(): ScheduleProvider & {
     async advanceSchedule(name, ran, next) {
       const row = rows.get(name);
 
-      if (row === undefined || !row.nextRun.equals(ran)) {
+      if (!row?.nextRun.equals(ran)) {
         return false;
       }
 

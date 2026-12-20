@@ -350,8 +350,8 @@ export const SPEC_PINS: {
    */
   readonly webauthn: "3";
   /**
-   * The TypeScript 7.1 content mapper protocol version (7.1.0-beta) that
-   * `better-supabase/mapper` speaks.
+   * The TypeScript 7.1 content mapper protocol version (7.1.0-beta to 7.1.2)
+   * that `better-supabase/mapper` speaks.
    */
   readonly typescriptContentMapper: "1";
   /** Agentic Commerce Protocol revision the `agent-checkout` sessions follow. */

@@ -130,7 +130,7 @@ revoke execute on function ${fn("pick_list_task")}(uuid) from public, anon, auth
 function closeTask(q: WarehouseSql, list: string): string {
   const { tasks, p } = q;
 
-  if (tasks === undefined || !tasks.has("items", "state")) {
+  if (!tasks?.has("items", "state")) {
     return "";
   }
 

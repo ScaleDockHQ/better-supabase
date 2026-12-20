@@ -12,6 +12,6 @@
     "@supabase/supabase-js": "catalog:",
     "@types/node": "catalog:",
     "better-supabase": "workspace:*",
-    "typescript": "catalog:ts71"
+    "typescript": "catalog:"
   }
 }

@@ -159,15 +159,12 @@ export function discoverResult(
  * (`input_required`), with the server's info.
  */
 export function modernResult(result: object, server: ServerDescription): Json {
+  const { _meta: meta } = "_meta" in result ? result : { _meta: undefined };
+
   return {
     resultType: "complete",
     ...result,
-    _meta: {
-      ...("_meta" in result && isObject(result["_meta"])
-        ? result["_meta"]
-        : {}),
-      [META_SERVER_INFO]: server.info,
-    },
+    _meta: { ...(isObject(meta) ? meta : {}), [META_SERVER_INFO]: server.info },
   };
 }
 

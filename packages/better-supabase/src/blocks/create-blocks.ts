@@ -897,7 +897,7 @@ function blockBuilder(
     }
 
     const provider = Object.keys(blocks).find(
-      (each) => each !== key && blocks[each]?.provides["meter"] !== undefined,
+      (each) => each !== key && blocks[each]?.provides.meter !== undefined,
     );
 
     return provider === undefined ? undefined : portOf(provider, "meter");

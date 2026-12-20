@@ -925,7 +925,7 @@ export function createA2AHandler(
         const run =
           taskId === "" ? undefined : await session.chat.runs.get(taskId);
 
-        if (run === undefined || !run.ok) {
+        if (!run?.ok) {
           return rpcError(
             id,
             "taskNotFound",

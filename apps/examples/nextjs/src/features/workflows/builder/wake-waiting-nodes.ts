@@ -56,7 +56,7 @@ export async function wakeParentOfRun(
   const found = await runs.get(runId);
   const key = found.ok ? found.data?.idempotencyKey : undefined;
 
-  if (key === undefined || !key.startsWith(SUB_PREFIX)) {
+  if (!key?.startsWith(SUB_PREFIX)) {
     return false;
   }
 

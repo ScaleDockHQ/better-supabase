@@ -927,7 +927,6 @@ export function defineListQuery<
     return and([
       searchWhere(query),
       treeWhere(query, clock),
-      // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- false positive: the key type is a string, not an enum (ADR 0634: 9 findings, tsgolint 7.0.2006 treats the mapped-type key as an enum)
       ...facets.map((facet) => facetWhere(facet, query.facets[facet.key as F])),
     ]);
   }
@@ -942,7 +941,6 @@ export function defineListQuery<
       ? { after: query.after ?? null }
       : { page: query.page, count: config.count ?? "planned" };
 
-    // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- false positive: the key type is a string, not an enum (ADR 0634: 9 findings, tsgolint 7.0.2006 treats the mapped-type key as an enum)
     const sorted = config.sorts[query.sort];
 
     // SAFETY: orderBy comes from config.sorts for table T, the filter is
@@ -1119,7 +1117,6 @@ export function defineListQuery<
       tree,
       ...others.map((other) => {
         // SAFETY: facets are built from config.facets, which is keyed by F.
-        // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- false positive: the key type is a string, not an enum (ADR 0634: 9 findings, tsgolint 7.0.2006 treats the mapped-type key as an enum)
         const selected = query.facets[other.key as F];
 
         return facetWhere(other, selected);
@@ -1250,7 +1247,6 @@ export function defineListQuery<
 
       for (const facet of facets) {
         // SAFETY: facets are built from config.facets, which is keyed by F.
-        // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- false positive: the key type is a string, not an enum (ADR 0634: 9 findings, tsgolint 7.0.2006 treats the mapped-type key as an enum)
         const values = query.facets?.[facet.key as F];
 
         if (values && values.length > 0) {
