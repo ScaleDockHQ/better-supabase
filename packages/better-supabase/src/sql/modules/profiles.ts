@@ -22,6 +22,7 @@ import {
   triggerGrant,
 } from "../shared.ts";
 import { memberEmails, privateColumns } from "./profiles-private.ts";
+import { valueChecks } from "./profiles-values.ts";
 
 const NAMES: BlockSqlNames = {
   options: [
@@ -847,7 +848,15 @@ function guard(ctx: BlockSqlContext): string {
   const t = ctx.table("profiles");
   const trigger = ctx.trigger("profile_guard");
 
-  if (columns.length === 0) {
+  const values = valueChecks(ctx, {
+    reserved:
+      ctx.has("profiles", "username") && !ctx.owns("profiles")
+        ? usernameRules(ctx).reserved
+        : undefined,
+    avatarPath: hasAvatarPath(ctx),
+  });
+
+  if (columns.length === 0 && values === "") {
     return `drop trigger if exists ${trigger} on ${t};`;
   }
 
@@ -874,7 +883,7 @@ begin
     ${touched}
   ) then
     ${fail("PROFILE_COLUMN_READONLY", "These profile columns are managed by the service")}
-  end if;${stamp}
+  end if;${values}${stamp}
   return new;
 end;
 $$;
