@@ -33,9 +33,14 @@ import {
   fieldListFunctions,
   fieldListsOn,
 } from "./custom-fields-filter.ts";
-import { hideDefinition, hideValue } from "./custom-fields-guard.ts";
+import {
+  hideDefinition,
+  hideValue,
+  sensitiveFlagGuard,
+} from "./custom-fields-guard.ts";
 import {
   checkSubjectColumns,
+  FIELD_ACTIONS,
   fieldReadGate,
   fieldSubjects,
   keyedContract,
@@ -289,7 +294,7 @@ ${keyedFields(
     ctx,
     subjects,
     { type: "set_field_value.subject_type", id: "set_field_value.subject_id" },
-    ["fields"],
+    FIELD_ACTIONS,
   );
 
   const definitions = ctx.table("definitions");
@@ -443,7 +448,7 @@ ${packColumns(ctx, definitions)}${scopeColumns(ctx, definitions)}`
     ctx,
     subjects,
     { type: "v_type", id: "v_subject" },
-    ["fields"],
+    FIELD_ACTIONS,
   );
 
   const sealed = (value: string, tenant: string, definition: string): string =>
@@ -490,7 +495,7 @@ begin
   end if;
   `
             : ""
-        }insert into ${definitions} (${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "entity")}, ${ctx.col("definitions", "key")}, ${ctx.col("definitions", "label")}, ${ctx.col("definitions", "type")}, ${ctx.col("definitions", "sensitive")}${ranked ? `, ${rank}` : ""})
+        }${sensitiveFlagGuard(ctx, sensitive)}insert into ${definitions} (${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "entity")}, ${ctx.col("definitions", "key")}, ${ctx.col("definitions", "label")}, ${ctx.col("definitions", "type")}, ${ctx.col("definitions", "sensitive")}${ranked ? `, ${rank}` : ""})
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false)${ranked ? ", v_rank" : ""})
   on conflict (${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "entity")}, ${ctx.col("definitions", "key")})
   do update set ${ctx.col("definitions", "label")} = excluded.${ctx.col("definitions", "label")}, ${ctx.col("definitions", "sensitive")} = excluded.${ctx.col("definitions", "sensitive")}

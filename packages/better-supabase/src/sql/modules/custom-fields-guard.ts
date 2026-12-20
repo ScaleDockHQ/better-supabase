@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import { fail } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 /**
@@ -42,4 +43,22 @@ export function hideValue(
     forbidden: missing,
     service: AUTH_ROLE_SERVICE,
   });
+}
+
+/**
+ * `upsert_field_definition`'s refusal to turn `sensitive` off for a caller
+ * without the field's sensitive permission (`sensitive`, a SQL literal, when
+ * the field names none), followed by a new line.
+ */
+export function sensitiveFlagGuard(
+  ctx: BlockSqlContext,
+  sensitive: string,
+): string {
+  return `if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from ${ctx.table("definitions")} d
+    where d.${ctx.col("definitions", "tenant")} = upsert_field_definition.tenant and d.${ctx.col("definitions", "entity")} = upsert_field_definition.entity
+      and d.${ctx.col("definitions", "key")} = upsert_field_definition.key and d.${ctx.col("definitions", "sensitive")}
+      and not ${ctx.scope.can("upsert_field_definition.tenant", `coalesce(d.${ctx.col("definitions", "permission")}, ${sensitive})`)}) then
+    ${fail("CUSTOM_FIELD_FORBIDDEN", "only a holder of the sensitive permission may make a field not sensitive")}
+  end if;
+  `;
 }
