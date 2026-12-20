@@ -177,7 +177,8 @@ jobs:
   version:
     name: Version
     needs: select-mode
-    if: needs.select-mode.outputs.mode == 'version'
+    # always(): a version-only merge skips verify, and a skipped ancestor would otherwise skip this job.
+    if: ${{ always() && needs.select-mode.result == 'success' && needs.select-mode.outputs.mode == 'version' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -208,7 +209,8 @@ jobs:
   publish:
     name: Publish to npm
     needs: select-mode
-    if: needs.select-mode.outputs.mode == 'publish' && vars.NPM_PUBLISH == 'true'
+    # always(): a version-only merge skips verify, and a skipped ancestor would otherwise skip this job.
+    if: ${{ always() && needs.select-mode.result == 'success' && needs.select-mode.outputs.mode == 'publish' && vars.NPM_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     # About 6 minutes at p90.
     timeout-minutes: 10
