@@ -107,6 +107,7 @@ describe("refreshCookieSession", () => {
     await first;
 
     const second = await refresh("cleared", fetch);
+
     expect(second.outcome).toMatchObject({ ok: true, shared: false });
     expect(tokenCalls(fetch)).toBe(2);
   });

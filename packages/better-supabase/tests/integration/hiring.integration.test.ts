@@ -229,6 +229,7 @@ describe.skipIf(!live)("hiring", () => {
         [org, interviewer.id],
       );
       await s.as(interviewer);
+
       expect(
         hint(
           await hiring.score({
