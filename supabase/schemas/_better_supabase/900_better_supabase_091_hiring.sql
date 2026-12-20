@@ -1,6 +1,6 @@
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:8ed21ff8da68bdf4982bc0dff92ed621416482688403d52f5a4e99a69312574e
+-- @bsb-hash sha256:84d95f3a5985adca90764dcea6f5a470c31f10ae007f515945995ca9c3419dce
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -398,6 +398,7 @@ grant execute on function "better_supabase"."close_application"(uuid, text, text
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
 create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
 returns jsonb
@@ -417,7 +418,7 @@ begin
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
-    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and auth.uid() = any (y."interviewer_user_ids"))) then
+    select 1 from "better_supabase"."interviews" y where y."application_id" = v_row."id" and (auth.uid() = any (y."interviewer_user_ids") and v_row."tenant_id" = any(array(select better_supabase.member_organization_ids()))))) then
     raise exception 'no such application you can review' using errcode = 'P0002', hint = 'HIRING_APPLICATION_NOT_FOUND';
   end if;
   begin

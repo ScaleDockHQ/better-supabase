@@ -343,6 +343,17 @@ function build(ctx: BlockSqlContext): string {
     return `(${checks.join(" or ")})`;
   };
 
+  const memberInterviewer = (
+    row: string,
+    tenant: string,
+  ): string | undefined => {
+    const check = interviewerOf(row, "auth.uid()");
+
+    return check === undefined
+      ? undefined
+      : `(${check} and ${tenant} = any(array(select ${ctx.scope.members()})))`;
+  };
+
   const interviewJson = (alias: string): string =>
     interviewerRows
       ? `(${ctx.rowJson("interviews", alias)} || jsonb_build_object('interviewer_user_ids', (select coalesce(jsonb_agg(z.${iv("user")} order by z.${iv("user")}), '[]'::jsonb) from ${t("interviewers")} z where z.${iv("interview")} = ${alias}.${v("id")})))`
@@ -773,6 +784,7 @@ ${userGrant(`${fn("close_application")}(uuid, text, text)`)}
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to ${ratingMax} and a recommendation. Submitting again replaces it.
+-- An interviewer scores only while a member of the organization.
 ${scoreRows ? `drop function if exists ${fn("submit_scorecard")}(uuid, integer, text, text);\n` : ""}-- @bsb-human-only
 create or replace function ${fn("submit_scorecard")}(application uuid, rating integer, recommendation text, notes text${scoreRows ? ", scores jsonb default null" : ""})
 returns jsonb
@@ -785,7 +797,7 @@ declare
   v_card ${t("scorecards")};
 begin
   select * into v_row from ${t("applications")} x where x.${a("id")} = submit_scorecard.application;
-  if v_row.${a("id")} is null or not ${reviewable(interviewerOf("y", "auth.uid()"), `(${service} or ${ctx.scope.can(`v_row.${a("tenant")}`, scoreKey)})`, `${t("interviews")} y where y.${v("application")} = v_row.${a("id")}`)} then
+  if v_row.${a("id")} is null or not ${reviewable(memberInterviewer("y", `v_row.${a("tenant")}`), `(${service} or ${ctx.scope.can(`v_row.${a("tenant")}`, scoreKey)})`, `${t("interviews")} y where y.${v("application")} = v_row.${a("id")}`)} then
     ${fail("HIRING_APPLICATION_NOT_FOUND", "no such application you can review", "P0002")}
   end if;${refuse("scorecards", "notes", "submit_scorecard.notes", "HIRING_NOTES_UNSUPPORTED", "this scorecards table has no notes column")}${refuse("scorecards", "recommendation", "submit_scorecard.recommendation", "HIRING_RECOMMENDATION_UNSUPPORTED", "this scorecards table has no recommendation column")}${
     ctx.appOwned.includes("scorecards")
