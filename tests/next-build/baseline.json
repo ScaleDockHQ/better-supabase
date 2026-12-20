@@ -296,7 +296,7 @@
   },
   "/[locale]/(app)/crm/commissions/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/commissions/statements/[id]/page": {
@@ -311,7 +311,7 @@
   },
   "/[locale]/(app)/crm/companies/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/contacts/[id]/page": {
@@ -321,7 +321,7 @@
   },
   "/[locale]/(app)/crm/contacts/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/contracts/[id]/page": {
@@ -331,7 +331,7 @@
   },
   "/[locale]/(app)/crm/contracts/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/deals/[id]/page": {
@@ -351,7 +351,7 @@
   },
   "/[locale]/(app)/crm/forecasts/page": {
     "raw": 1599249,
-    "gzip": 510340,
+    "gzip": 511618,
     "brotli": 445103
   },
   "/[locale]/(app)/crm/page": {
@@ -366,7 +366,7 @@
   },
   "/[locale]/(app)/crm/pipelines/page": {
     "raw": 1599249,
-    "gzip": 510340,
+    "gzip": 511618,
     "brotli": 445103
   },
   "/[locale]/(app)/crm/queues/[id]/page": {
@@ -376,7 +376,7 @@
   },
   "/[locale]/(app)/crm/queues/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/quotes/[id]/page": {
@@ -391,7 +391,7 @@
   },
   "/[locale]/(app)/crm/referrals/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/scoring/[id]/page": {
@@ -401,7 +401,7 @@
   },
   "/[locale]/(app)/crm/scoring/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/segments/[id]/page": {
@@ -411,7 +411,7 @@
   },
   "/[locale]/(app)/crm/segments/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/crm/sequences/[id]/page": {
@@ -426,7 +426,7 @@
   },
   "/[locale]/(app)/crm/success/page": {
     "raw": 1597322,
-    "gzip": 509670,
+    "gzip": 510948,
     "brotli": 444564
   },
   "/[locale]/(app)/customers/[id]/page": {
@@ -506,7 +506,7 @@
   },
   "/[locale]/(app)/field/dispatch/page": {
     "raw": 1600125,
-    "gzip": 509773,
+    "gzip": 511054,
     "brotli": 444399
   },
   "/[locale]/(app)/field/shipments/[id]/page": {
@@ -676,7 +676,7 @@
   },
   "/[locale]/(app)/inspections/register/page": {
     "raw": 1597940,
-    "gzip": 509914,
+    "gzip": 511193,
     "brotli": 444764
   },
   "/[locale]/(app)/knowledge/page": {
@@ -726,7 +726,7 @@
   },
   "/[locale]/(app)/manufacturing/orders/page": {
     "raw": 1597940,
-    "gzip": 509914,
+    "gzip": 511193,
     "brotli": 444764
   },
   "/[locale]/(app)/manufacturing/page": {
