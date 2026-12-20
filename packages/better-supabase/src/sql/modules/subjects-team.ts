@@ -450,7 +450,7 @@ ${renderPolicy(
     roles: ["authenticated"],
     using: `${c("user")} = (select auth.uid())${teamOfCaller}
     or ${c("tenant")} in (select ${ctx.scope.ids(manage)})
-    or coalesce(${fn("can_subject")}(${c("subjectType")}, ${c("subjectId")}, 'read'), false)`,
+    or (${c("tenant")} in (select ${ctx.scope.members()}) and coalesce(${fn("can_subject")}(${c("subjectType")}, ${c("subjectId")}, 'read'), false))`,
   }),
   { target: t },
 )}

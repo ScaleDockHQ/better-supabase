@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:e0bda41074754a6797a542f1dcbc506e4421abcd7c764c7840a8245b509e2340
+-- @bsb-hash sha256:4f8bfaa9613a140af9dca1c2d4ef52effa908b63449bb948950403aa6f43f427
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1338,7 +1338,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
   for insert to public
@@ -1354,7 +1354,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_administr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
   for insert to public
@@ -1391,7 +1391,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:074f57e97f079a8de56508cfc6da1168fae6370015f032fdbd9b66ba7a0a8e9d
+-- @bsb-hash sha256:ccf10bb9892c17cf151fa18fa6a524a174c3a4713616c81429d8fef18c1e64fa
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2871,7 +2871,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
   for insert to public
@@ -2887,7 +2887,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_administr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
   for insert to public
@@ -2929,7 +2929,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:281500313523839af5f823bbfc098ef204a4b55896cfc46b94fdcbb87041f8dc
+-- @bsb-hash sha256:58492ee60cdac6353b7f1afb58b37d44607cc7ccc8ef8761a9aa2920a12dcad0
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4271,7 +4271,7 @@ create policy bsb_tenant_scope_select on "app_private"."medication_orders" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and coalesce("better_supabase"."can_subject"("app_private"."medication_orders"."subject_type", "app_private"."medication_orders"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."medication_orders" as restrictive
   for insert to public
@@ -4287,7 +4287,7 @@ create policy bsb_tenant_scope_select on "app_private"."medication_administratio
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "app_private"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."medication_administrations" as restrictive
   for insert to public
@@ -4324,7 +4324,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:8cbc4ca574003aa7c267a4ee1a91b4948d2c9948ac8aa4acbf46680efeea81b1
+-- @bsb-hash sha256:83d8aa3532e853661bdb2c395115b077a93d99429885dc807751a6fef4323052
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5661,7 +5661,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
   for insert to public
@@ -5677,7 +5677,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_administr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
   for insert to public
@@ -5874,7 +5874,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:5193c0744f4045fd1eab6a04a63604a84b8060a9ff1f35934881748087a05668
+-- @bsb-hash sha256:077cc2219a66fe25989456e76d4f62ab4121db5de754eea20d35dffd2f0d70df
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7194,7 +7194,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
   for insert to public
@@ -7210,7 +7210,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_administr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
   for insert to public
@@ -7247,7 +7247,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:08232a372d33abdd86c014cbf7b16eca776d860ff7ca76f885decaf49e8f8951
+-- @bsb-hash sha256:22beee94a57500dcc46ae1fb4e65d64c53cfa36e7eb5273f07c1d45df80f51c5
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8584,7 +8584,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" a
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."medication_orders"."subject_type", "better_supabase"."medication_orders"."subject_id", 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
   for insert to public
@@ -8600,7 +8600,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_administr
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
   for insert to public

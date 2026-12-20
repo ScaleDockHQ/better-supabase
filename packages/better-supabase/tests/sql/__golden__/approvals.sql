@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:8c679ace85d521c47f918c77e216f87632ad8f45d739a251531fc63abfe07861
+-- @bsb-hash sha256:c7f209b45405eaf727f2757300f6d711359b7b4c9cb27ed7d7f33480a0ce9bae
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -98,6 +98,7 @@ create table "better_supabase"."approval_links" (
   "used_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index "approval_links_tenant_idx" on "better_supabase"."approval_links" ("tenant_id");
 create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
@@ -2351,7 +2352,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:5b72608532fb168110de7e8c070ecd601be54d783b7cb4c5b0b7736362a2a9c9
+-- @bsb-hash sha256:aa067da0d9127c1398c256ae3509ff4c66829815bb0938f7165dd76adcb1fbcc
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2448,6 +2449,7 @@ create table "better_supabase"."approval_links" (
   "used_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index "approval_links_tenant_idx" on "better_supabase"."approval_links" ("tenant_id");
 create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
@@ -5022,7 +5024,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."approval_requests" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))) and not "subject_type" in ('support_request', 'ai_tool_approval')) or "requested_by" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))))
+    or ("requested_by" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."approval_requests" as restrictive
   for insert to public
@@ -5134,7 +5137,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:89d7d35a9dc3150e32ada3d78cd44390036329d686a90d83915031fc76cb2501
+-- @bsb-hash sha256:88de0754c0aa07777d1aa55ba325b6d4bf37d475ac8d8287b0b58df8a574ef06
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5236,6 +5239,7 @@ create table "app_private"."approval_links" (
   "used_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index "approval_links_tenant_idx" on "app_private"."approval_links" ("tenant_id");
 create index "approval_links_request_idx" on "app_private"."approval_links" ("request_id", "approver");
 alter table "app_private"."approval_links" enable row level security;
 revoke all on "app_private"."approval_links" from public, anon, authenticated;
@@ -7489,7 +7493,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:54c4f3387172648204878f8c5200306b195c010f9b0f1defb3649d072fb903ab
+-- @bsb-hash sha256:2af66841818508ab9f9b71daab05958c9694e6e95a5c73bf2f040abc39a998f0
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7586,6 +7590,7 @@ create table "better_supabase"."approval_links" (
   "used_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index "approval_links_tenant_idx" on "better_supabase"."approval_links" ("tenant_id");
 create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
@@ -10127,7 +10132,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:55d190e0db87beffb7c60a5c4563e54c94e1796cdc9b0b8e7127e304f111921d
+-- @bsb-hash sha256:951cb04aa7cfc04f73019c72b17787e057ad54260b574cc8608a0be3d566bbc5
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10221,6 +10226,7 @@ alter table "better_supabase"."approval_links" add column if not exists "used_at
 alter table "better_supabase"."approval_links" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "approval_links_id_idx" on "better_supabase"."approval_links" ("id");
 create index if not exists "approval_links_token_hash_idx" on "better_supabase"."approval_links" ("token_hash");
+create index if not exists "approval_links_tenant_idx" on "better_supabase"."approval_links" ("tenant_id");
 create index if not exists "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 grant all on "better_supabase"."approval_links" to service_role;
@@ -12473,7 +12479,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:08430fcaaf4ea5b3cb1d5ec73b90dbc93d85c569c8949a9782be3b8852b9610e
+-- @bsb-hash sha256:b0b447f80610d600841d5db4de5c493e823115abd3659fc927506b7ce69812ef
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12570,6 +12576,7 @@ create table "better_supabase"."approval_links" (
   "used_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index "approval_links_tenant_idx" on "better_supabase"."approval_links" ("org_id");
 create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
 alter table "better_supabase"."approval_links" enable row level security;
 revoke all on "better_supabase"."approval_links" from public, anon, authenticated;

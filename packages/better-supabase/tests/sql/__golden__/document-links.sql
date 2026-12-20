@@ -1013,7 +1013,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:97f513a763cde4f1092aa767a6bb630510cfc9b9d742d48e27459cdb9773553d
+-- @bsb-hash sha256:f3b2b1dc5a6e5ec6c207ae49af222f9af5c45c22c32431a1e70b1399884f5d08
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2401,39 +2401,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."document_links" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_links.read')))
-    and ("source_type" not in ('purchase_order', 'purchase_requisition') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))))
-    and ("source_type" not in ('order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
-    and ("source_type" not in ('time_entry') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
-    and ("source_type" not in ('deal') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
-    and ("source_type" not in ('task') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
-    and ("source_type" not in ('quote') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
-    and ("source_type" not in ('invoice') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
-    and ("source_type" not in ('application') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
-    and ("source_type" not in ('employee') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))))
-    and ("source_type" not in ('work_order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
-    and ("source_type" not in ('shipment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
-    and ("source_type" not in ('contract') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
-    and ("source_type" not in ('case') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
-    and ("source_type" not in ('pick_list') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
-    and ("source_type" not in ('rfq') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
-    and ("source_type" not in ('payment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
-    and ("target_type" not in ('purchase_order', 'purchase_requisition') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))))
-    and ("target_type" not in ('order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
-    and ("target_type" not in ('time_entry') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
-    and ("target_type" not in ('deal') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
-    and ("target_type" not in ('task') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
-    and ("target_type" not in ('quote') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
-    and ("target_type" not in ('invoice') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
-    and ("target_type" not in ('application') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
-    and ("target_type" not in ('employee') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))))
-    and ("target_type" not in ('work_order') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
-    and ("target_type" not in ('shipment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('shipments.read'))))
-    and ("target_type" not in ('contract') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
-    and ("target_type" not in ('case') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
-    and ("target_type" not in ('pick_list') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
-    and ("target_type" not in ('rfq') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
-    and ("target_type" not in ('payment') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read')))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_links.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_links" as restrictive
   for insert to public

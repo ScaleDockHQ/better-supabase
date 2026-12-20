@@ -1,6 +1,6 @@
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:4a44cf05dccdfdf81be23a66c4c425942ec42e70981457fff121ee9455220822
+-- @bsb-hash sha256:786158b8b50cfb62e8e13247957beceaacaa322bd2db4d621e1b3e41dce9fa6d
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -696,40 +696,13 @@ create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and case "better_supabase"."reactions"."subject_type"
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null) and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null and ("better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."id" = "better_supabase"."reactions"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."deleted_at" is null)
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    else "better_supabase"."reaction_subject_visible"("better_supabase"."reactions"."subject_type", "better_supabase"."reactions"."subject_id", "better_supabase"."reactions"."tenant_id")
-  end)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and case "better_supabase"."reactions"."subject_type"
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id") and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null) and "better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reactions"."tenant_id" and s."archived_at" is null and ("better_supabase"."reactions"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."id" = "better_supabase"."reactions"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id" and s."deleted_at" is null)
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."reactions"."subject_id")::uuid and s."organization_id" = "better_supabase"."reactions"."tenant_id")
-    else "better_supabase"."reaction_subject_visible"("better_supabase"."reactions"."subject_type", "better_supabase"."reactions"."subject_id", "better_supabase"."reactions"."tenant_id")
-  end)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
@@ -745,19 +718,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and case "better_supabase"."reaction_scores"."subject_type"
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id") and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id" and s."archived_at" is null) and "better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."tenant_id" = "better_supabase"."reaction_scores"."tenant_id" and s."archived_at" is null and ("better_supabase"."reaction_scores"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."id" = "better_supabase"."reaction_scores"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id" and s."deleted_at" is null)
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."reaction_scores"."subject_id")::uuid and s."organization_id" = "better_supabase"."reaction_scores"."tenant_id")
-    else "better_supabase"."reaction_subject_visible"("better_supabase"."reaction_scores"."subject_type", "better_supabase"."reaction_scores"."subject_id", "better_supabase"."reaction_scores"."tenant_id")
-  end)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public

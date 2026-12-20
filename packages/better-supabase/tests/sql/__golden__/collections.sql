@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:f230f77baeaef2a04f80c42e3fef0ae6f47014935c9bf95d818c88cb37c5cc25
+-- @bsb-hash sha256:425fa4d57104b98938f61fd21ce2aad16a4a7ae18916db28b52dc0a3ae3ed15c
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1308,11 +1308,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collections"
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
-  ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and false)
-  or "scope" = 'tenant'
-))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections" as restrictive
   for insert to public
@@ -1328,9 +1324,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_e
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "better_supabase"."subject_collections" c where c."id" = "collection_id")
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries" as restrictive
   for insert to public
@@ -1346,9 +1340,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites" as restrictive
   for insert to public
@@ -1364,9 +1356,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_items" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_items" as restrictive
   for insert to public
@@ -1406,7 +1396,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:1214c99f23d1a418b005085d20d97e3dc68ff6ca4afd7e3c4f5463b8f8bbbb69
+-- @bsb-hash sha256:254644c23fc36b82a925eebd469fe6c0b29833c7682c715a65c4258d1334f193
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2713,11 +2703,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collections"
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
-  ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and "team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
-  or "scope" = 'tenant'
-))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections" as restrictive
   for insert to public
@@ -2733,9 +2719,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_e
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "better_supabase"."subject_collections" c where c."id" = "collection_id")
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries" as restrictive
   for insert to public
@@ -2751,9 +2735,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites" as restrictive
   for insert to public
@@ -2769,9 +2751,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_items" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_items" as restrictive
   for insert to public
@@ -2814,7 +2794,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:6b3813238e910fc478e714298ce07e9590bf5c37208813689e10eea2cf01ccdf
+-- @bsb-hash sha256:238bd7d98d7228f4a9e173e958c7ab00b0ad13160a3124c7fb2a9d00be06c1e5
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4126,11 +4106,7 @@ create policy bsb_tenant_scope_select on "app_private"."subject_collections" as 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
-  ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and false)
-  or "scope" = 'tenant'
-))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."subject_collections" as restrictive
   for insert to public
@@ -4146,9 +4122,7 @@ create policy bsb_tenant_scope_select on "app_private"."subject_collection_entri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "app_private"."subject_collections" c where c."id" = "collection_id")
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."subject_collection_entries" as restrictive
   for insert to public
@@ -4164,9 +4138,7 @@ create policy bsb_tenant_scope_select on "app_private"."collection_favorites" as
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."collection_favorites" as restrictive
   for insert to public
@@ -4182,9 +4154,7 @@ create policy bsb_tenant_scope_select on "app_private"."saved_items" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."saved_items" as restrictive
   for insert to public
@@ -4224,7 +4194,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:7214ade75108530b32e6d198ae23d57361406fd2aebfb2dcf678ed623b04de57
+-- @bsb-hash sha256:1e1cea6f33f2a9d8a600337f676b015a4d5cba60e1d8034ef218919cb5978e54
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5531,11 +5501,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collections"
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
-  ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and false)
-  or "scope" = 'tenant'
-))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections" as restrictive
   for insert to public
@@ -5551,9 +5517,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_e
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "better_supabase"."subject_collections" c where c."id" = "collection_id")
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries" as restrictive
   for insert to public
@@ -5569,9 +5533,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites" as restrictive
   for insert to public
@@ -5587,9 +5549,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_items" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_items" as restrictive
   for insert to public
@@ -5857,7 +5817,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:d8ed16a8c28ecfdbc1dc3791103100b9ca7c2d23c2063cb8ecb418e2f0c5efe1
+-- @bsb-hash sha256:48a37265eee2e0364a6e9a86de07e5de757ddc26bcf7b31abd2761c833c3b3ee
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7156,11 +7116,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collections"
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
-  ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and false)
-  or "scope" = 'tenant'
-))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections" as restrictive
   for insert to public
@@ -7176,9 +7132,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_e
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "better_supabase"."subject_collections" c where c."id" = "collection_id")
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries" as restrictive
   for insert to public
@@ -7194,9 +7148,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites" as restrictive
   for insert to public
@@ -7212,9 +7164,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_items" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_items" as restrictive
   for insert to public
@@ -7254,7 +7204,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:1640d0737b845bf74f8fc3cfa05e13b702253ae5d1afdc79e440a6ce325aef13
+-- @bsb-hash sha256:5196dee1344a6cb8a9178d68e84eccf17cf3517652153d3512c3a5a82865c7e7
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8561,11 +8511,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collections"
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
-  ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and false)
-  or "scope" = 'tenant'
-))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections" as restrictive
   for insert to public
@@ -8581,9 +8527,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_e
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "better_supabase"."subject_collections" c where c."id" = "collection_id")
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries" as restrictive
   for insert to public
@@ -8599,9 +8543,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "org_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites" as restrictive
   for insert to public
@@ -8617,9 +8559,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_items" as rest
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-  and "org_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_items" as restrictive
   for insert to public

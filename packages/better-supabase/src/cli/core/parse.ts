@@ -9,6 +9,17 @@ import { CliError } from "./errors.ts";
 export type Loader = () => Promise<AnyCommand>;
 
 /**
+ * Lightweight help metadata (`args` and `lists`) loaded without importing the
+ * command implementation, so `<cmd> --help` skips heavy runtime dependencies.
+ */
+export interface CommandHelpData {
+  readonly args: ArgsDef;
+  readonly lists?: readonly string[];
+}
+
+export type HelpLoader = () => Promise<CommandHelpData> | CommandHelpData;
+
+/**
  * One command in the tree `run()` dispatches: a leaf with a loader, a parent
  * with subcommands, or both.
  */
@@ -16,6 +27,7 @@ export interface CommandNode {
   readonly spec: CommandSpec;
   readonly path: readonly string[];
   readonly load?: Loader;
+  readonly loadHelp?: HelpLoader;
   readonly children: Map<string, CommandNode>;
 }
 
@@ -37,11 +49,14 @@ export function commandTree(
   specs: readonly CommandSpec[],
   loaders: ReadonlyMap<string, Loader>,
   parent: readonly string[] = [],
+  helpLoaders?: ReadonlyMap<string, HelpLoader>,
 ): Map<string, CommandNode> {
   return new Map(
     specs.map((spec) => {
       const path = [...parent, spec.name];
-      const load = loaders.get(path.join(" "));
+      const key = path.join(" ");
+      const load = loaders.get(key);
+      const loadHelp = helpLoaders?.get(key);
 
       return [
         spec.name,
@@ -49,7 +64,13 @@ export function commandTree(
           spec,
           path,
           ...(load ? { load } : {}),
-          children: commandTree(spec.subcommands ?? [], loaders, path),
+          ...(loadHelp ? { loadHelp } : {}),
+          children: commandTree(
+            spec.subcommands ?? [],
+            loaders,
+            path,
+            helpLoaders,
+          ),
         },
       ];
     }),

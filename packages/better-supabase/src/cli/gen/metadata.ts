@@ -13,6 +13,7 @@ import { jsonSchema } from "../../generators/json-schema/index.ts";
 import { standardSchema } from "../../generators/standard-schema/index.ts";
 import { valibot } from "../../generators/valibot/index.ts";
 import { zod } from "../../generators/zod/index.ts";
+import { EMITS } from "../commands/shared-args.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { readStdin } from "../core/io.ts";
 import { fromMetadata } from "../introspect/from-metadata.ts";
@@ -24,16 +25,6 @@ import { metaPaths } from "./emit.ts";
 import { generationNotices, UNFORMATTED } from "./notices.ts";
 import { render } from "./render.ts";
 import { refuseRowConditionedBuckets, runGen } from "./run.ts";
-
-/** The files `gen --metadata` can write to stdout. */
-export const EMITS = [
-  "schema",
-  "types",
-  "zod",
-  "valibot",
-  "json-schema",
-  "standard-schema",
-] as const;
 
 type Emit = (typeof EMITS)[number];
 

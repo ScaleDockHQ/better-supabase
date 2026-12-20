@@ -419,6 +419,29 @@ const library = defineConfig({
   },
   plugins: [
     {
+      // Rolldown leaves behind bare `import "./chunk.js";` after constant-inlining
+      // pure modules such as `claim-names.ts`. Only `cold-start-mark` has
+      // package-declared side effects; stripping the rest prevents downstream
+      // bundlers (esbuild) from emitting `[ignored-bare-import]` warnings.
+      name: "strip-pure-bare-imports",
+      generateBundle: {
+        order: "post",
+        handler(_options, bundle) {
+          for (const output of Object.values(bundle)) {
+            if (output.type !== "chunk" || !output.fileName.endsWith(".js")) {
+              continue;
+            }
+
+            output.code = output.code.replaceAll(
+              /^import\s+["'](\.\.?\/[^"']+\.js)["'];\r?\n/gm,
+              (line, specifier: string) =>
+                specifier.includes("cold-start-mark") ? line : "",
+            );
+          }
+        },
+      },
+    },
+    {
       // The declaration bundler drops `/// <reference lib>` directives, and
       // consumers need the Temporal lib wherever the types name it
       // (docs/decisions/0005-temporal.md).

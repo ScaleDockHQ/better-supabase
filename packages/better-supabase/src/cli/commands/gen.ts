@@ -4,51 +4,19 @@ import type { GenOptions } from "../gen/run.ts";
 import { defineCliCommand, list } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
-import { checkMetadataFlags, EMITS, runMetadataGen } from "../gen/metadata.ts";
+import { checkMetadataFlags, runMetadataGen } from "../gen/metadata.ts";
 import { GEN_TASKS } from "../names.ts";
+import { GEN_LISTS, GEN_OWN_ARGS } from "./gen-help.ts";
 import { parseTasks, selectTasks } from "./gen-pipeline.ts";
 import { runTasks } from "./gen-tasks.ts";
-import { SAVE_SNAPSHOT_ARGS, saveSnapshot } from "./save-snapshot.ts";
-import { SOURCE_ARGS, sourceArgs, sourceFlags } from "./source-args.ts";
-
-const ARGS = {
-  metadata: {
-    type: "string",
-    description:
-      "Read a GeneratorMetadata document (- for stdin) and print one file on stdout",
-    valueHint: "path|-",
-  },
-  only: {
-    type: "string",
-    description: `Tasks to run: ${GEN_TASKS.join(", ")}. Defaults to gen.tasks, or every task the config sets up. With --metadata, the one file to print: ${EMITS.join(", ")}`,
-    valueHint: "list",
-  },
-  check: {
-    type: "boolean",
-    description: "Fail when a generated file is out of date",
-  },
-  "dry-run": {
-    type: "boolean",
-    description: "Print what would change and write nothing",
-  },
-  offline: {
-    type: "boolean",
-    description:
-      "Never connect: read the saved snapshot (--snapshot or source.snapshot) and fail without one",
-  },
-  force: {
-    type: "boolean",
-    description:
-      "Overwrite a file at a generated path that the CLI did not write",
-  },
-  ...SAVE_SNAPSHOT_ARGS,
-  ...SOURCE_ARGS,
-} as const;
+import { saveSnapshot } from "./save-snapshot.ts";
+import { SAVE_SNAPSHOT_ARGS, SOURCE_ARGS } from "./shared-args.ts";
+import { sourceArgs, sourceFlags } from "./source-args.ts";
 
 export const genCommand: AnyCommand = defineCliCommand({
   meta: commandMeta("gen"),
-  args: ARGS,
-  lists: ["only"],
+  args: { ...GEN_OWN_ARGS, ...SAVE_SNAPSHOT_ARGS, ...SOURCE_ARGS },
+  lists: GEN_LISTS,
   completions: { only: () => GEN_TASKS },
   run: async (args, context) => {
     if (args["save-snapshot"] === true) {

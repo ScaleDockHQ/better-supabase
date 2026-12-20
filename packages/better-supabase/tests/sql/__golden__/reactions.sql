@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:ab44488678e00f3e8515e6319e6affdbd91cafd704bde4124983e5c48388a1c4
+-- @bsb-hash sha256:fb96d6bd00eec1df0592b579e1ed52798ca52544dc7545734fd0802cbca51c82
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -519,16 +519,13 @@ create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
@@ -544,7 +541,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
@@ -594,7 +591,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:51ad7197001d1e84ab6f3ab72b960cb1368104ab5fa9945548753884b08a0c76
+-- @bsb-hash sha256:1ee102f0d9731f81232b548a44d51eb50673368507a29351fec850a49697f681
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1112,16 +1109,13 @@ create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
@@ -1137,7 +1131,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
@@ -1190,7 +1184,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:068d69c57b99e12c3877fdaf625523bbb516ef44e8c204b9598716a68566a134
+-- @bsb-hash sha256:8c852760b6769141419bd4a9b96abf6c2ecae7759c94a36998adea1416c92ec2
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1713,16 +1707,13 @@ create policy bsb_tenant_scope_select on "app_private"."reactions" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."reactions" as restrictive
   for insert to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "app_private"."reactions" as restrictive
   for update to public
@@ -1738,7 +1729,7 @@ create policy bsb_tenant_scope_select on "app_private"."reaction_scores" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."reaction_scores" as restrictive
   for insert to public
@@ -1788,7 +1779,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:ceb34bce6b1455089d0f4fba50b4cccc16aa2915ef7ff1c0751c423d3bf07d8a
+-- @bsb-hash sha256:cdfe18e748d456e62ec017a182cd0791de46d052891086f620edc53925519cfe
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2306,16 +2297,13 @@ create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
@@ -2331,7 +2319,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
@@ -2484,7 +2472,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:d12690f6cb798ebc8ebeae59a6d0e02c8d902a0bc58a5d5a2aed6f5fc2daa770
+-- @bsb-hash sha256:f68ac7091b1bfe7305253c38fb7686b6bdbf54ccd7afbd811e190b92797b7877
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2995,16 +2983,13 @@ create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
@@ -3020,7 +3005,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
@@ -3070,7 +3055,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:95bb31f26a031646bf2552c1a892a914e012e5a0e0d89f76d9a56e92b68a6fa5
+-- @bsb-hash sha256:7db39c46b2a5604a96178f32e2807135859887e5ef0f642716d9b290fd2d7069
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3588,16 +3573,13 @@ create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restri
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid())
-    and "actor" = (select auth.uid())::text
-    and "org_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
-    and true)
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.create'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
@@ -3613,7 +3595,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as 
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public

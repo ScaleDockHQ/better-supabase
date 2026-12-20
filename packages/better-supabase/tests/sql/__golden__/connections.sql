@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:5cf68756c6e7c86a0fb7d1844c025f079751f87b45de567cef5277a72f7d7060
+-- @bsb-hash sha256:ac0a8c44923a8c1070110638208d91038112d85ae3510c6ddfc8101cb50fa503
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -740,6 +740,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "connection_mappings_tenant_idx" on "better_supabase"."connection_mappings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -767,7 +771,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:4504c630a2995f3b626ee45aa0a06ec8ae3f009e95441b182d677d24e6facfa4
+-- @bsb-hash sha256:455a62520e76363fff4dc566316def34abaf563e69a6df0b1098f3839adf633f
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1542,6 +1546,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "connection_mappings_tenant_idx" on "better_supabase"."connection_mappings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -1572,7 +1580,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:6ea36edb7d86f10e522ef755399b3f82161d3f689117ca894d84bed7cfa6b103
+-- @bsb-hash sha256:aa8539528889be9ecaab4c0a116fd7b42d6af2f46efe9b8fc8fdcc6c5550f144
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2316,6 +2324,10 @@ create policy bsb_tenant_scope_delete on "app_private"."connection_mappings" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "connection_mappings_tenant_idx" on "app_private"."connection_mappings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "app_private"."connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -2343,7 +2355,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:9654fca8e009f3ddb5a4be7db88b3c5686ecac10548c089fa45865ba7684df6c
+-- @bsb-hash sha256:c35041fdcafbdc808160ce028c1c255b9ffdf40e20169d0c18173beb3f2e4db7
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3082,6 +3094,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "connection_mappings_tenant_idx" on "better_supabase"."connection_mappings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -3283,7 +3299,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:49ff1e443bff7268c2082353995c49f6c2a585b5ca3440da6c26d4bc47d7fbee
+-- @bsb-hash sha256:c659e24ade7973de326ba862eff8fe9a139ce4958088ddda9dd75c4bd595ab53
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4007,6 +4023,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "connection_mappings_tenant_idx" on "better_supabase"."connection_mappings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -4034,7 +4054,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_208_connections.sql
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:de0e181b030444da1626655f6abd0fbe48bd04d0a8ea03d6b4064fd00027d7ba
+-- @bsb-hash sha256:c82714da50200d097902f06d33afe28c3e46d8e9350def4ee2ef3f524451cf8c
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4772,6 +4792,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."connection_mappings"
 create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "connection_mappings_tenant_idx" on "better_supabase"."connection_mappings" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."connections"
   for each row

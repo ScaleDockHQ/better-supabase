@@ -1,6 +1,6 @@
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:f2dca6b7010af63e76d73c2c101ac5f588767eaf59f1771ec7dad34ea0d07f46
+-- @bsb-hash sha256:7587ddffb9349936e9fefa16c6a330be00dc5d2aab4fbf15615e1229c5d6209c
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1507,7 +1507,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."courses" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("status" = 'published' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.read'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('courses.manage'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."courses" as restrictive
   for insert to public

@@ -1267,4 +1267,41 @@ describe("buildModel codecs", () => {
     expect(column("counts").tsType).toBe("number[]");
     expect(column("seen_at").tsType).toBe("string[]");
   });
+
+  it("omits table and column descriptions when gen.descriptions is false while keeping deprecated", async () => {
+    const withComments: Edit = (generator) => ({
+      tables: generator.tables.map((table) =>
+        table.name === "tags"
+          ? { ...table, comment: "Tag labels.\n@deprecated Use categories." }
+          : table,
+      ),
+      columns: generator.columns.map((column) =>
+        column.name === "name"
+          ? { ...column, comment: "Display name.\n@deprecated" }
+          : column,
+      ),
+    });
+
+    const withDesc = await model(withComments);
+
+    const withoutDesc = await model(withComments, {
+      gen: { descriptions: false },
+    });
+
+    const tagsWith = withDesc.tables.find((table) => table.key === "tags")!;
+
+    const tagsWithout = withoutDesc.tables.find(
+      (table) => table.key === "tags",
+    )!;
+
+    expect(tagsWith.meta.description).toBe("Tag labels.");
+    expect(tagsWith.meta.deprecated).toBe(true);
+    expect(tagsWithout.meta.description).toBeUndefined();
+    expect(tagsWithout.meta.deprecated).toBe(true);
+
+    expect(tagsWith.meta.columns["name"]?.description).toBe("Display name.");
+    expect(tagsWith.meta.columns["name"]?.deprecated).toBe(true);
+    expect(tagsWithout.meta.columns["name"]?.description).toBeUndefined();
+    expect(tagsWithout.meta.columns["name"]?.deprecated).toBe(true);
+  });
 });

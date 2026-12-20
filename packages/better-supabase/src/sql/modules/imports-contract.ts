@@ -17,7 +17,7 @@ export function importContract(
       args: ["{id}", "text", "jsonb"],
       returns: "jsonb",
     },
-    { name: "get_import_run", args: ["uuid"], returns: "jsonb" },
+    { name: "get_import_run", args: ["uuid", "boolean"], returns: "jsonb" },
     { name: "list_import_runs", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "list_import_issues",

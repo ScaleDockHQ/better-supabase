@@ -62,6 +62,7 @@ alter table ${chunks} alter column ${c("items")} drop not null;
 ${ensureCheck(chunks, `bsb_${k}_status`, `${c("status")} in ('pending', 'claimed', 'done', 'failed')`)}
 ${lockTable(chunks, { read: false })}
 create index if not exists ${sqlIdent(`${k}_tenant_idx`)} on ${chunks} (${c("tenant")});
+create index if not exists ${sqlIdent(`${k}_open_idx`)} on ${chunks} (${c("run")}, ${c("entity")}) where ${c("status")} <> 'done';
 `;
 }
 
@@ -438,7 +439,11 @@ export function openWaveSql(
  * The `chunks` part of a run's JSON: how many chunks are in each status and how
  * many bytes of items they still hold.
  */
-export function chunkSummary(ctx: BlockSqlContext, runId: string): string {
+export function chunkSummary(
+  ctx: BlockSqlContext,
+  runId: string,
+  includeBytes = true,
+): string {
   const c = (column: string): string => ctx.col("chunks", column);
 
   return `(
@@ -447,7 +452,7 @@ export function chunkSummary(ctx: BlockSqlContext, runId: string): string {
       'claimed', count(*) filter (where k.${c("status")} = 'claimed'),
       'done', count(*) filter (where k.${c("status")} = 'done'),
       'failed', count(*) filter (where k.${c("status")} = 'failed'),
-      'bytes', coalesce(sum(pg_column_size(k.${c("items")})), 0)
+      'bytes', ${includeBytes ? `coalesce(sum(pg_column_size(k.${c("items")})), 0)` : "0"}
     )
     from ${ctx.table("chunks")} k
     where k.${c("run")} = ${runId}

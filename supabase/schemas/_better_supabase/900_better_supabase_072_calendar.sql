@@ -1,6 +1,6 @@
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:94e9cdf08122361afd374947e30f04aa41713fdb1c254e19fa0bdb560ad35715
+-- @bsb-hash sha256:2640df3a6e2d6d6b63ac4a5133b5c4b5ed461537ca7c9cf58e826dacf725de49
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2383,7 +2383,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."calendar_event_alarm
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) and ("user_id" is null or "user_id" = (select auth.uid())))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."calendar_event_alarms" as restrictive
   for insert to public

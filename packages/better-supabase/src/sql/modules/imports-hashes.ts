@@ -58,10 +58,62 @@ as $$
   order by x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}, x.${x("role")}
 $$;
 ${serviceGrant(`${fn("export_import_hashes")}(${id}, text, text)`)}
+
+-- Keyset-paginated record map of a source as typed columns, avoiding jsonb
+-- construction and unbounded scans on large imports.
+create or replace function ${fn("export_import_hashes_page")}(
+  p_tenant_id ${id},
+  p_source text,
+  p_entity text default null,
+  p_role text default null,
+  p_after_entity text default null,
+  p_after_scope text default null,
+  p_after_key text default null,
+  p_limit integer default 1000
+)
+returns table (
+  entity text,
+  scope text,
+  external_key text,
+  role text,
+  content_hash text,
+  subject_type text,
+  subject_id text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    x.${x("entity")} as entity,
+    x.${x("scope")} as scope,
+    x.${x("externalKey")} as external_key,
+    x.${x("role")} as role,
+    x.${x("contentHash")} as content_hash,
+    x.${x("subjectType")} as subject_type,
+    x.${x("subjectId")} as subject_id
+  from ${records} x
+  where x.${x("tenant")} = export_import_hashes_page.p_tenant_id
+    and x.${x("source")} = export_import_hashes_page.p_source
+    and (export_import_hashes_page.p_entity is null or x.${x("entity")} = export_import_hashes_page.p_entity)
+    and (export_import_hashes_page.p_role is null or x.${x("role")} = export_import_hashes_page.p_role)
+    and (
+      export_import_hashes_page.p_after_entity is null
+      or (x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}) > (
+        export_import_hashes_page.p_after_entity,
+        coalesce(export_import_hashes_page.p_after_scope, ''),
+        coalesce(export_import_hashes_page.p_after_key, '')
+      )
+    )
+  order by x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}, x.${x("role")}
+  limit least(greatest(coalesce(export_import_hashes_page.p_limit, 1000), 1), 10000)
+$$;
+${serviceGrant(`${fn("export_import_hashes_page")}(${id}, text, text, text, text, text, text, integer)`)}
 `;
 }
 
-/** The contract entries of the two functions. */
+/** The contract entries of the hash functions. */
 export const HASH_CONTRACT = [
   {
     name: "reapply_import_records",
@@ -72,5 +124,10 @@ export const HASH_CONTRACT = [
     name: "export_import_hashes",
     args: ["{id}", "text", "text"],
     returns: "setof jsonb",
+  },
+  {
+    name: "export_import_hashes_page",
+    args: ["{id}", "text", "text", "text", "text", "text", "text", "integer"],
+    returns: "table",
   },
 ] as const;

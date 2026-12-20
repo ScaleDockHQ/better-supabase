@@ -221,11 +221,13 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     "metadata",
   ].filter(hasHistory);
 
-  const historyValues: Readonly<Record<string, string>> = {
-    actor: `case when ${SERVICE_CALLER} then coalesce(record_usage.actor, auth.uid()) else auth.uid() end`,
-    source: "record_usage.source",
-    metadata: "coalesce(record_usage.metadata, '{}')",
-  };
+  const historyValues = (
+    caller: "record_usage" | "consume_quota",
+  ): Readonly<Record<string, string>> => ({
+    actor: `case when ${SERVICE_CALLER} then coalesce(${caller}.actor, auth.uid()) else auth.uid() end`,
+    source: `${caller}.source`,
+    metadata: `coalesce(${caller}.metadata, '{}')`,
+  });
 
   const historySequence = `${ctx.schema}.${ctx.naming.rename("usage_history_id_seq")}`;
   const fn = (name: string): string => ctx.fn(name);
@@ -253,8 +255,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, ctx.permission("record", permissions.record))})`;
 
   // used is the quota period's usage, as usage_status reports it; today the UTC day's.
+  // When the period is 'day', today and used are the same value, avoiding a second scan.
   const outcome = (recorded: "true" | "false"): string =>
-    `jsonb_build_object('recorded', ${recorded}, 'used', ${fn("usage_used")}(tenant, meter, coalesce((select q.period from ${fn("usage_quota")}(tenant, meter) q), 'month')), 'today', ${fn("usage_used")}(tenant, meter, 'day'))`;
+    `(select jsonb_build_object('recorded', ${recorded}, 'used', s.used, 'today', case when s.period = 'day' then s.used else ${fn("usage_used")}(tenant, meter, 'day') end) from (select p.period, ${fn("usage_used")}(tenant, meter, p.period) as used from (select coalesce((select q.period from ${fn("usage_quota")}(tenant, meter) q), 'month') as period) p) s)`;
 
   // Plan quotas apply to tenants with that entitlement key, to tenants on that
   // plan key when entitlements read a plan catalog, or to every tenant with
@@ -912,6 +915,8 @@ as $$
 #variable_conflict use_column
 declare
   today date := (now() at time zone 'utc')::date;
+  v_today numeric;
+  v_period text;
 begin
   if not ${canRecord("tenant")} then
     ${fail("USAGE_FORBIDDEN", "Not allowed to record usage in this tenant")}
@@ -931,23 +936,29 @@ begin
   insert into ${counters} as c (${cc("tenant")}, ${cc("meter")}, ${cc("day")}, ${cc("value")})
   values (tenant, meter, today, quantity)
   on conflict (${cc("tenant")}, ${cc("meter")}, ${cc("day")}) do update
-    set ${cc("value")} = c.${cc("value")} + excluded.${cc("value")}${counterTouch};${
-      keepHistory
-        ? `
+    set ${cc("value")} = c.${cc("value")} + excluded.${cc("value")}${counterTouch}
+  returning c.${cc("value")} into v_today;${
+    keepHistory
+      ? `
   insert into ${history} (${historyColumns.map(hc).join(", ")})
   values (tenant, meter, quantity,
     ${[
-      historyValues["actor"]!,
+      historyValues("record_usage")["actor"]!,
       historyColumns
         .slice(4)
-        .map((column) => historyValues[column]!)
+        .map((column) => historyValues("record_usage")[column]!)
         .join(", "),
     ]
       .filter((line) => line !== "")
       .join(",\n    ")});`
-        : ""
-    }
-  return ${outcome("true")};
+      : ""
+  }
+  v_period := coalesce((select q.period from ${fn("usage_quota")}(tenant, meter) q), 'month');
+  return jsonb_build_object(
+    'recorded', true,
+    'used', case when v_period = 'day' then v_today else ${fn("usage_used")}(tenant, meter, v_period) end,
+    'today', v_today
+  );
 end;
 $$;
 
@@ -971,12 +982,18 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  today date := (now() at time zone 'utc')::date;
   quota record;
   used numeric;
+  v_today numeric;
+  v_period text;
   win record;
 begin
   if not ${canRecord("tenant")} then
     ${fail("USAGE_FORBIDDEN", "Not allowed to record usage in this tenant")}
+  end if;
+  if quantity is null or quantity < 0 then
+    ${fail("USAGE_QUANTITY", "quantity must be zero or more", "22023")}
   end if;${meterCheck}
   perform pg_advisory_xact_lock(hashtext('better_supabase.consume_quota'), hashtext(tenant::text || '/' || meter));
   if idempotency_key is not null and exists (
@@ -986,10 +1003,11 @@ begin
     return ${outcome("false")};
   end if;
   select * into quota from ${fn("usage_quota")}(tenant, meter);
+  v_period := coalesce(quota.period, 'month');
   if quota.quota_limit is not null then
-    used := ${fn("usage_used")}(tenant, meter, quota.period);
+    used := ${fn("usage_used")}(tenant, meter, v_period);
     if used + quantity > quota.quota_limit then
-      select * into win from ${fn("usage_window")}(tenant, quota.period);
+      select * into win from ${fn("usage_window")}(tenant, v_period);
       raise exception 'Quota for % exceeded', meter using
         errcode = 'BSQ29',
         hint = 'QUOTA_EXCEEDED',
@@ -1001,7 +1019,40 @@ begin
         )::text;
     end if;
   end if;
-  return ${fn("record_usage")}(tenant, meter, quantity, idempotency_key, source, metadata, actor);
+  if idempotency_key is not null then
+    insert into ${events} (${ec("tenant")}, ${ec("meter")}, ${ec("key")}, ${ec("quantity")})
+    values (tenant, meter, idempotency_key, quantity)
+    on conflict do nothing;
+  end if;
+  insert into ${counters} as c (${cc("tenant")}, ${cc("meter")}, ${cc("day")}, ${cc("value")})
+  values (tenant, meter, today, quantity)
+  on conflict (${cc("tenant")}, ${cc("meter")}, ${cc("day")}) do update
+    set ${cc("value")} = c.${cc("value")} + excluded.${cc("value")}${counterTouch}
+  returning c.${cc("value")} into v_today;${
+    keepHistory
+      ? `
+  insert into ${history} (${historyColumns.map(hc).join(", ")})
+  values (tenant, meter, quantity,
+    ${[
+      historyValues("consume_quota")["actor"]!,
+      historyColumns
+        .slice(4)
+        .map((column) => historyValues("consume_quota")[column]!)
+        .join(", "),
+    ]
+      .filter((line) => line !== "")
+      .join(",\n    ")});`
+      : ""
+  }
+  return jsonb_build_object(
+    'recorded', true,
+    'used', case
+      when used is not null then used + quantity
+      when v_period = 'day' then v_today
+      else ${fn("usage_used")}(tenant, meter, v_period)
+    end,
+    'today', v_today
+  );
 end;
 $$;
 

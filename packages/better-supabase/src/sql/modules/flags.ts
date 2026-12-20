@@ -390,7 +390,8 @@ ${
   ctx.owns("overrides")
     ? ""
     : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("overrides").name}_target_key`)} on ${overrides} (${overrideTarget(ctx)}) nulls not distinct;\n`
-}create index if not exists ${ctx.naming.rename("flag_overrides_user_idx")} on ${overrides} (${o("user")});
+}create index if not exists ${ctx.naming.rename("flag_overrides_tenant_idx")} on ${overrides} (${o("tenant")});
+create index if not exists ${ctx.naming.rename("flag_overrides_user_idx")} on ${overrides} (${o("user")});
 ${lockTable(overrides)}
 
 -- Every state upsert_flag leaves, numbered per flag, so staff can see what

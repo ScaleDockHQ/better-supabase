@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:ee7548fbfd1bf2cd87bfda50abb185716c518495f539f5cd2f01f7d2c0180bea
+-- @bsb-hash sha256:77adf7c4936e2e1af967d41b72e248b7cabce92fba82ffdfc6ea1bfebf548310
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33,6 +33,7 @@ create index search_documents_tsv_idx on "better_supabase"."search_documents" us
 create index search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
 create index search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+create index search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
@@ -79,6 +80,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -103,13 +105,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "better_supabase"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "better_supabase"."search_documents" ("tenant_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "better_supabase"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("better_supabase"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "tenant_id" = excluded."tenant_id",
@@ -357,15 +360,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."tenant_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "better_supabase"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -748,7 +756,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:172ad4d29ccc1b9d2fd56790ff3bc454b1bb2361e6eba667ae9363a009d8757f
+-- @bsb-hash sha256:d60b1fda9ee34673c2094ab4cf2633d072aae6163c530f188ef8c182fd4410fb
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -780,6 +788,7 @@ create index search_documents_tsv_idx on "better_supabase"."search_documents" us
 create index search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
 create index search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+create index search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
@@ -826,6 +835,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -850,13 +860,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "better_supabase"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "better_supabase"."search_documents" ("tenant_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "better_supabase"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("better_supabase"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "tenant_id" = excluded."tenant_id",
@@ -1104,15 +1115,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."tenant_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "better_supabase"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -1507,7 +1523,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:834834f38861a4fe42afd772864eddf02cf2219a6f6f1634a3c8cb8fe228569b
+-- @bsb-hash sha256:51d43b52e5b0e680575e62cd8ff1ff195b74a86aa636072e6ce92ec10bed98df
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1544,6 +1560,7 @@ create index search_documents_tsv_idx on "app_private"."search_documents" using 
 create index search_documents_title_trgm_idx on "app_private"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index search_documents_facets_idx on "app_private"."search_documents" using gin ("facets" jsonb_path_ops);
 create index search_documents_browse_idx on "app_private"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+create index search_documents_browse_all_idx on "app_private"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "app_private"."search_documents"
   for select to authenticated
@@ -1590,6 +1607,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -1614,13 +1632,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "app_private"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "app_private"."search_documents" ("tenant_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "app_private"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "app_private"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "app_private"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("app_private"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "tenant_id" = excluded."tenant_id",
@@ -1868,15 +1887,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."tenant_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "app_private"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -2259,7 +2283,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:d9f3ce28850651e5f79e5ecc6fffe6d2bf07f8e9c960731baf7118bfb06f2baa
+-- @bsb-hash sha256:45995b6c959af50267b752513423a530f7f428e26a96cda242e3068abdef79d7
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2291,6 +2315,7 @@ create index search_documents_tsv_idx on "better_supabase"."search_documents" us
 create index search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
 create index search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+create index search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
@@ -2337,6 +2362,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -2361,13 +2387,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "better_supabase"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "better_supabase"."search_documents" ("tenant_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "better_supabase"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("better_supabase"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "tenant_id" = excluded."tenant_id",
@@ -2615,15 +2642,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."tenant_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "better_supabase"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -3098,7 +3130,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:32ac8c656d92d4a0344c5aec6e6720bec8ffc924daad46238e2ab45661164958
+-- @bsb-hash sha256:820d11835fbb6ac0374112dbed7b900f8fbe98d77a309f26b9cb7707c49634ae
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3128,6 +3160,7 @@ create index if not exists search_documents_tsv_idx on "better_supabase"."search
 create index if not exists search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index if not exists search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
 create index if not exists search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+create index if not exists search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_select on "better_supabase"."search_documents"
   for select to authenticated
@@ -3174,6 +3207,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -3198,13 +3232,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "better_supabase"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "better_supabase"."search_documents" ("tenant_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "better_supabase"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("better_supabase"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "tenant_id" = excluded."tenant_id",
@@ -3452,15 +3487,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."tenant_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "better_supabase"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -3843,7 +3883,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:7b2e27205215ec89522e3b9a0013a29e0810046dd1109a9650f01ca0294c0af1
+-- @bsb-hash sha256:0b59f83307b836862e83c689ddb93b04dd8d1c95dbb39602404ac5231a8d4c06
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3875,6 +3915,7 @@ create index search_documents_tsv_idx on "better_supabase"."search_documents" us
 create index search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
 create index search_documents_browse_idx on "better_supabase"."search_documents" ("org_id", "subject_type", "sort_key", "subject_id");
+create index search_documents_browse_all_idx on "better_supabase"."search_documents" ("org_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
@@ -3921,6 +3962,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -3945,13 +3987,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "better_supabase"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "better_supabase"."search_documents" ("org_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "better_supabase"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("better_supabase"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "org_id" = excluded."org_id",
@@ -4199,15 +4242,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."org_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "better_supabase"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )
@@ -4590,7 +4638,7 @@ on conflict (name) do update
 -- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:6d08e26b5d66d00c6732739b971e5debe7500e105d38d04ef076babfbad6a432
+-- @bsb-hash sha256:dac8857018f8facb1256e12174abc184fd28de0bd3263992ff332d9d51c24e74
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4622,6 +4670,7 @@ create index search_documents_tsv_idx on "better_supabase"."search_documents" us
 create index search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
 create index search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
 create index search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+create index search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
@@ -4668,6 +4717,7 @@ as $$
 declare
   v_tenant uuid;
   v_title text;
+  v_title_norm text;
   v_body text;
   v_url text;
   v_facets jsonb;
@@ -4699,13 +4749,14 @@ begin
     where "subject_type" = search_refresh.subject_type and "subject_id" = search_refresh.subject_id;
     return false;
   end if;
+  v_title_norm := "better_supabase"."search_normalize"(v_title);
   v_hash := md5(coalesce(v_title, '') || E'\x1f' || coalesce(v_body, ''));
   insert into "better_supabase"."search_documents" ("tenant_id", "subject_type", "subject_id", "title", "title_search", "body", "url", "tsv", "content_hash", "updated_at", "facets", "sort_key")
   values (
-    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, "better_supabase"."search_normalize"(v_title), v_body, v_url,
-    setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_title)), 'A')
+    v_tenant, search_refresh.subject_type, search_refresh.subject_id, v_title, v_title_norm, v_body, v_url,
+    setweight(to_tsvector('simple', v_title_norm), 'A')
       || setweight(to_tsvector('simple', "better_supabase"."search_normalize"(v_body)), 'B'),
-    v_hash, now(), v_facets, left("better_supabase"."search_normalize"(v_title), 200)
+    v_hash, now(), v_facets, left(v_title_norm, 200)
   )
   on conflict ("subject_type", "subject_id") do update set
     "tenant_id" = excluded."tenant_id",
@@ -4993,15 +5044,20 @@ begin
         limit v_pool
       ) h
     ),
-    fused as (
+    fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
+    ),
+    ok as (
+      select t.subject_type, r.id as subject_id
+      from (select distinct x.subject_type from fused x) t
+      cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
     ),
     visible as (
       select d."tenant_id" as tenant, d."subject_type" as subject_type, d."subject_id" as subject_id,
         d."title" as title, d."url" as url, d."body" as body, f.score
       from fused f
+      join ok on ok.subject_type = f.subject_type and ok.subject_id = f.subject_id
       join "better_supabase"."search_documents" d on d."subject_type" = f.subject_type and d."subject_id" = f.subject_id
-      where "better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')
       order by f.score desc, f.subject_type, f.subject_id
       limit v_limit
     )

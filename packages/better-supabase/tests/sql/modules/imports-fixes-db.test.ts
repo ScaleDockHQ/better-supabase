@@ -316,4 +316,73 @@ $$;`),
       }),
     ).toThrow(/openItemLine.fields must be an object keyed by the columns/);
   });
+
+  it("paginates hashes with export_import_hashes_page, skips details when requested, and handles >64-item batches with error fallback", async () => {
+    await expect(
+      check(`do $$
+declare
+  v_run uuid;
+  v_out jsonb;
+  v_summary jsonb;
+  v_items jsonb := '[]'::jsonb;
+  v_page1_count integer;
+  v_page2_count integer;
+  v_last record;
+  i integer;
+begin
+  ${START}
+  for i in 1 .. 70 loop
+    v_items := v_items || jsonb_build_array(jsonb_build_object(
+      'key', 'P-' || lpad(i::text, 3, '0'),
+      'data', jsonb_build_object('note', 'row-' || i::text),
+      'hash', 'h-' || i::text
+    ));
+  end loop;
+  v_out := better_supabase.import_upsert_batch(v_run, 'parent', v_items);
+  if (v_out ->> 'created')::integer <> 70 or jsonb_array_length(v_out -> 'errors') <> 0 then
+    raise exception '70-item happy path failed: %', v_out;
+  end if;
+
+  -- Keyset pagination over import_records returns typed rows across pages.
+  select count(*) into v_page1_count
+    from better_supabase.export_import_hashes_page(
+      '${TENANT}'::uuid, 'legacy', 'parent', 'primary', null, null, null, 30
+    );
+  select entity, scope, external_key into v_last
+    from better_supabase.export_import_hashes_page(
+      '${TENANT}'::uuid, 'legacy', 'parent', 'primary', null, null, null, 30
+    )
+    order by entity, scope, external_key desc
+    limit 1;
+  select count(*) into v_page2_count
+    from better_supabase.export_import_hashes_page(
+      '${TENANT}'::uuid, 'legacy', 'parent', 'primary',
+      v_last.entity, v_last.scope, v_last.external_key, 100
+    );
+  if v_page1_count <> 30 or v_page2_count <> 40 then
+    raise exception 'unexpected keyset page counts: % and %', v_page1_count, v_page2_count;
+  end if;
+
+  -- Error fallback isolates a broken item while still committing valid siblings.
+  alter table public.children alter column parent_id set not null;
+  v_out := better_supabase.import_upsert_batch(v_run, 'child', '[
+    {"key": "C-OK", "data": {}, "refs": {"parent": "P-001"}},
+    {"key": "C-BAD", "data": {}, "refs": {"parent": "MISSING"}}
+  ]'::jsonb);
+  if (v_out ->> 'inserted')::integer <> 1 or jsonb_array_length(v_out -> 'errors') <> 1 then
+    raise exception 'batch fallback isolation failed: %', v_out;
+  end if;
+
+  -- Lightweight poll omits errors array while full poll includes it.
+  if jsonb_array_length(better_supabase.get_import_run(v_run) -> 'errors') <> 1 then
+    raise exception 'get_import_run(run) should include errors';
+  end if;
+  v_summary := better_supabase.get_import_run(v_run, false);
+  if jsonb_array_length(v_summary -> 'errors') <> 0 then
+    raise exception 'get_import_run(run, false) should omit errors: %', v_summary;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
 });

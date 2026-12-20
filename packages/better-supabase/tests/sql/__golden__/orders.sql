@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:c8d4b6f9158cb26c8837f1d672581654b5a46243c08ff5e06c05dafe8bafef9c
+-- @bsb-hash sha256:0c06dd297f4e1552c4b11d5734a76a778f1f86005f8fc7e42702a8cf776f8cd9
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3231,6 +3231,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as re
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
 create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
 create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
 create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
@@ -3273,7 +3274,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:82508b657237929f449e9a1aac96adda6e737979a5054db607c525ca94f62234
+-- @bsb-hash sha256:f9f70515ca1b9224a2a11799a696249c8847321fa9528d103ffc7628ae765fac
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7046,6 +7047,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as re
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
 create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
 create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
 create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
@@ -7092,7 +7094,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:97f745284fce7e280520998b50283b570e8ab10ddc2debe85d471343e64fc7db
+-- @bsb-hash sha256:dd6dbb985da66d635fda20c58dac7c30553404c52b50a59018dff0d3b3567cb2
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10327,6 +10329,7 @@ create policy bsb_tenant_scope_delete on "app_private"."order_refunds" as restri
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "carts_tenant_idx" on "app_private"."carts" ("tenant_id");
 create index "cart_lines_tenant_idx" on "app_private"."cart_lines" ("tenant_id");
 create index "order_lines_tenant_idx" on "app_private"."order_lines" ("tenant_id");
 create index "order_payments_tenant_idx" on "app_private"."order_payments" ("tenant_id");
@@ -10369,7 +10372,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:1d22e58a7af4e8502d999e99c28ca47d51576fac21af7e1722568c36e175ca95
+-- @bsb-hash sha256:b6aca0c6077fc36f5197d5fd84380123b5e81f63fb0bc43ebf9c8bd203ef9d8f
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13599,6 +13602,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as re
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
 create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
 create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
 create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
@@ -13983,7 +13987,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:7c2a47bb95e905a4643b029041ada8c0457eaef3d42b441dae43c55b92d1c34e
+-- @bsb-hash sha256:fffaf59ec18edb3db9ef4877f6df96f928361b8867261246f2d1c90f786c98d1
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17039,6 +17043,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as re
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index if not exists "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
 create index if not exists "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
 create index if not exists "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
 create index if not exists "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
@@ -17081,7 +17086,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:7b69e966fb9c2d17067ca56d848a46ebe534f0daf5da65399dbbd996a5f6f5bf
+-- @bsb-hash sha256:920c763825e941e5b2dbac9e5f7c241df65fb7e5ee4b980ad8e3df51f5f9485e
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20311,6 +20316,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as re
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "carts_tenant_idx" on "better_supabase"."carts" ("org_id");
 create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("org_id");
 create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("org_id");
 create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("org_id");

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:19406782b54b3ee26e58940d19c388899954c1f6d8aaa20d44701db9fb29f96f
+-- @bsb-hash sha256:befbc2cdb11e16fea8b7766b24112a79c5e820f9586e4062d78f239230aba2a6
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2107,7 +2107,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
@@ -2176,7 +2176,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:eeac69d0dbea7fee43f2089dde28e6a44e16f1c1fa2c6c2af2eab46801296728
+-- @bsb-hash sha256:862cb56eae974bc3d8279299d2bef816aa4711d351a6c9d5989a3cf721ff50ad
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4311,7 +4311,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
@@ -4383,7 +4383,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:0f2702a9735c1e7632077867d54b8100b2a4371e4aad5626d6d5aa4b1cc5517c
+-- @bsb-hash sha256:348ab4d962c0932f277c43c2ae79796c915437156f82a05e8033a68562c85244
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6494,7 +6494,7 @@ create policy bsb_tenant_scope_select on "app_private"."deadlines" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."deadlines" as restrictive
   for insert to public
@@ -6563,7 +6563,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:903b854a2cc2220ee03ca3c575d7d130c944309a3afe4873107baf0c15bf9fcb
+-- @bsb-hash sha256:e63fad743edfe09ac4163e0bcbb82531ba30f9943b19fc8b22ba93a77177b35f
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8669,7 +8669,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
@@ -8868,7 +8868,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:04ad06dc6a05b321a66612eac5c1817ba835f597ee4f64e4a042c92a0548f1e9
+-- @bsb-hash sha256:5c441307ad68f7b90bf9ddcf1f9c85e37c990819a15b056fa79b5f278236cc10
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10966,7 +10966,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
@@ -11035,7 +11035,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:fb282213580ca6206dfd489cfd4770569ab4fecd7fd0aefa2f2b9ead6b0eb7cb
+-- @bsb-hash sha256:cd49ab26f96e64c80616dc731ae04bb3413ecef89cb73559dd942fc65a6c125f
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13141,7 +13141,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restri
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public

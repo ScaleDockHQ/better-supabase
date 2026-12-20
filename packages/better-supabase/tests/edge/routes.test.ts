@@ -63,6 +63,30 @@ describe("bsb.routes", () => {
     const invite = await at("/api/invites", { method: "POST" });
     expect(invite.status).toBe(403);
   });
+
+  it("caches the route match per request instead of matching twice", async () => {
+    let urlReads = 0;
+
+    const request = await requestAs(
+      { role: "member" },
+      { url: "https://fn.test/api/notes/hello" },
+    );
+
+    const originalUrl = request.url;
+
+    Object.defineProperty(request, "url", {
+      configurable: true,
+      get() {
+        urlReads += 1;
+
+        return originalUrl;
+      },
+    });
+
+    const response = await handler(request);
+    expect(await response.json()).toEqual({ id: "hello" });
+    expect(urlReads).toBeLessThanOrEqual(2);
+  });
 });
 
 describe("compileRoutes", () => {

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:86953a5727cd51d77c21cc7f2c3c4a9f34d1fd38af3c34af499527c0ed71f804
+-- @bsb-hash sha256:db2c0bd40ddc5cfbee7d151d93ac90c2de982b691fe3f3259063855bee061924
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -73,7 +73,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
@@ -103,7 +103,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:86953a5727cd51d77c21cc7f2c3c4a9f34d1fd38af3c34af499527c0ed71f804
+-- @bsb-hash sha256:db2c0bd40ddc5cfbee7d151d93ac90c2de982b691fe3f3259063855bee061924
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -175,7 +175,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
@@ -205,7 +205,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:d51eb650277b49bb1bc6e9324a44fd36dca06b6d8478d86342615c16d96e568f
+-- @bsb-hash sha256:4ee39e85cc0a4b5e991f0ebfb8666277b5ac06f0780ad0a51fe5a3b11d480d83
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -282,7 +282,7 @@ create policy bsb_tenant_scope_select on "app_private"."field_changes" as restri
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("app_private"."field_changes"."subject_type", "app_private"."field_changes"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."field_changes" as restrictive
   for insert to public
@@ -312,7 +312,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:315a497a10cf6fb671af3b35e4ca35ffbbe199e1c961f6f500386a7295334323
+-- @bsb-hash sha256:a29962a4bda091588835524ede20669306bfb84482aa95b125b449561837ea68
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -384,7 +384,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
@@ -428,7 +428,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:6b0f87f2ac58ad4c0c177db0ced5fc2a269fad945a6d3e26ff7823aef15aab72
+-- @bsb-hash sha256:29ed3842b8cd6a5f4ce478019a44c967678cd779f9c72078feb22305297e5520
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -499,7 +499,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
@@ -529,7 +529,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:3056ef5e2bfd2d53d78a68210e78c3f830e920922328848404d1913cd1f63f8d
+-- @bsb-hash sha256:c5a8b99315a5adc8006c7c3de9060c13400af69de09ee81e28c083e99016ec5d
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -601,7 +601,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as re
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public

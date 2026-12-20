@@ -46,4 +46,22 @@ describe("tenant indexes", () => {
       leading(invoices(["invoice_lines_tenant_idx"]), "invoice_lines"),
     ).toEqual([]);
   });
+
+  it("adds an unconditional leading tenant index when only a partial index exists", () => {
+    const files = renderBlocks(["inventory"]);
+
+    const sql = files
+      .filter((file) => file.module === "inventory" && file.kind === "schema")
+      .map((file) => file.contents)
+      .join("\n");
+
+    const stockLotIndexes = indexStatements(sql).filter(
+      (index) =>
+        index.table === "better_supabase.stock_lots" &&
+        index.columns[0] === "tenant_id" &&
+        !index.partial,
+    );
+
+    expect(stockLotIndexes.length).toBeGreaterThanOrEqual(1);
+  });
 });
