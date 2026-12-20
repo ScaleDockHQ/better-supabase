@@ -61,7 +61,7 @@
   },
   "/[locale]/(app)/assets/page": {
     "raw": 1659700,
-    "gzip": 531938,
+    "gzip": 533271,
     "brotli": 463997
   },
   "/[locale]/(app)/assistant/[id]/page": {
