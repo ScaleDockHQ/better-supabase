@@ -1466,7 +1466,7 @@
   },
   "/[locale]/islands/page": {
     "raw": 1135287,
-    "gzip": 357267,
+    "gzip": 358194,
     "brotli": 310809
   },
   "/_global-error/page": {
