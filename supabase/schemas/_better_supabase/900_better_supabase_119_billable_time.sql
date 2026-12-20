@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:3126e87bb1d0c6bdf7754befd0a318df7a0d3e56db83531572393cbad2422113
+-- @bsb-hash sha256:abdf4887e7bb104eff5b4485b1876aa0f5788fd218cafe39b786a4eceaae712e
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2922,6 +2922,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_charges" as 
 -- don't start with it.
 create index "hours_card_debits_tenant_idx" on "better_supabase"."hours_card_debits" ("tenant_id");
 create index "hours_approval_entries_tenant_idx" on "better_supabase"."hours_approval_entries" ("tenant_id");
+create index "billing_charge_rules_tenant_id_idx" on "better_supabase"."billing_charge_rules" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');

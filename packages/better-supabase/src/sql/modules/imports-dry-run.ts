@@ -179,7 +179,8 @@ export function recordPrefetch(
   const r = (column: string): string => ctx.col("runs", column);
 
   return {
-    declare: "  v_known jsonb;\n  v_seen text[] := '{}';\n  v_slot text;\n",
+    declare:
+      "  v_known jsonb;\n  v_seen jsonb := '{}'::jsonb;\n  v_slot text;\n",
     load: `v_known := coalesce((
     select jsonb_object_agg(k.${x("scope")} || chr(31) || k.${x("externalKey")}, to_jsonb(k))
     from ${records} k
@@ -190,7 +191,7 @@ export function recordPrefetch(
       )
   ), '{}'::jsonb);`,
     lookup: `v_slot := v_scope || chr(31) || v_key;
-      if v_slot = any (v_seen) then
+      if v_seen ? v_slot then
         select * into v_rec from ${records} x
         where x.${x("tenant")} = v_run.${r("tenant")} and x.${x("source")} = v_run.${r("source")} and x.${x("scope")} = v_scope
           and x.${x("entity")} = v_entity and x.${x("externalKey")} = v_key and x.${x("role")} = 'primary';
@@ -202,7 +203,7 @@ export function recordPrefetch(
         v_rec := null;
         v_found := false;
       end if;
-      v_seen := v_seen || v_slot;`,
+      v_seen := v_seen || jsonb_build_object(v_slot, true);`,
   };
 }
 

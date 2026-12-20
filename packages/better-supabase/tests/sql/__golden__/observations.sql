@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:5016fdd65f0da7f330148baed07b1eeca2543c5a58c5b40d4ed13ab944fbeedc
+-- @bsb-hash sha256:4d02d7b988e4b747241b8ae341de1a1d05921a80e1e803bb9b58a6445387d5cd
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1574,7 +1574,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."observations" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."observations" as restrictive
   for insert to public
@@ -1608,7 +1608,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:35df47a2c67452fa3fb149357dced5ee68cd5884cf9b183622c2ae553c5b2314
+-- @bsb-hash sha256:e0be782a12c584fe48a85a2cb5e0eda7011fc14b1fee96a9f4ad9a62f85da0b8
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3415,7 +3415,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."observations" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."observations" as restrictive
   for insert to public
@@ -3453,7 +3453,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:73c3154be78dafe54dd6ff6a18768e4b30263cef5b42509faad4bee39de00844
+-- @bsb-hash sha256:f0142c19863e4380bc0c23c85e73db202744d803e6ed44af6c08a5c88079ab7b
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5031,7 +5031,7 @@ create policy bsb_tenant_scope_select on "app_private"."observations" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and coalesce("better_supabase"."can_subject"("app_private"."observations"."subject_type", "app_private"."observations"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."observations" as restrictive
   for insert to public
@@ -5065,7 +5065,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:fa146e8cea752f05c0d8543b8566d5d358ac668a99d7e104c68cade9c549f1e9
+-- @bsb-hash sha256:e582663cdf77b113fa85f9cf18f45ba6cbb5ab96c68b0854f7d20791dc22fcc1
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6638,7 +6638,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."observations" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."observations" as restrictive
   for insert to public
@@ -6828,7 +6828,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:9faed128d83bdfb58354bdc3bc468098e61c36eeae806705a3c83b8eb7730105
+-- @bsb-hash sha256:abe04463abb832b955ee5d42a6426a3397c2e037bed6de2a548a9b7aba1d3ae4
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8384,7 +8384,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."observations" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."observations" as restrictive
   for insert to public
@@ -8418,7 +8418,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:4c7b5f1e69121282103b291366bb89f5ff4ce401c2f07877e8fe4226ae20dc2b
+-- @bsb-hash sha256:14a91fc10de20e8f55934063a36d762cbad8af0bf91a9a887c11aea6a8a80965
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9991,7 +9991,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."observations" as res
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."observations" as restrictive
   for insert to public

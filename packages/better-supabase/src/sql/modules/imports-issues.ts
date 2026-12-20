@@ -59,6 +59,8 @@ create table if not exists ${table} (
   "resolved_at" timestamptz,
   constraint import_run_issues_kind check ("kind" in ('conflict', 'error', 'warning'))
 );
+create index if not exists import_run_issues_tenant_idx
+  on ${table} (${issueTenant(ctx)});
 create index if not exists import_run_issues_open_idx
   on ${table} (${issueTenant(ctx)}, "source", "entity", "key")
   where "resolved_at" is null;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:f62422adad9ba4011b62dd146782f93f56c2e960fc87ede06042482ab0de8ef6
+-- @bsb-hash sha256:dab6e1a00e2e694f157c0df450e1919400d46451851c13d500806cdfe49c6356
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,7 +1259,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_histo
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
   for insert to public
@@ -1302,7 +1302,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:efe047de1ba4e1ae73cd7aeb4e66a1e2a7735a657003341caed08853f71fdd95
+-- @bsb-hash sha256:ed839d8f4099c88ef6e2afddd346c07d63ccdc3680622d07abccdd45b2a470bc
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3459,7 +3459,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_histo
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
   for insert to public
@@ -3505,7 +3505,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:a8de3285cdae919c751570fb9e905a5667bfb1d7bf3fb9e95fea99ab53e553e5
+-- @bsb-hash sha256:79e76e876c01a4c3913133a8b0e7ebfe44b774eb9e9fd3dca43642ce70b3249d
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4768,7 +4768,7 @@ create policy bsb_tenant_scope_select on "app_private"."pipeline_stage_history" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and coalesce("better_supabase"."can_subject"("app_private"."pipeline_stage_history"."subject_type", "app_private"."pipeline_stage_history"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."pipeline_stage_history" as restrictive
   for insert to public
@@ -4811,7 +4811,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:ffd132d21f3c2b18dd3e4e7f43eaffdf1500492128f7e2da083c1a0d6f35aa0a
+-- @bsb-hash sha256:06e93557952e2b318097bd23db8eb18eb66bee309630217e004c213dd1e589bd
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6069,7 +6069,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_histo
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
   for insert to public
@@ -6305,7 +6305,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:1388ecf4a4cd270a225e10b8e543ce380402ded7fb329871f8a081a237851139
+-- @bsb-hash sha256:155d3e63c2bcdfb13f0988278702dc3e248540b163e6c013f6b4a056725609fe
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7559,7 +7559,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_histo
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
   for insert to public
@@ -7602,7 +7602,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:f7a66a122ab08dd489fe9fb7d607858dd36294b16ffc808e4b52d1099f72ac0f
+-- @bsb-hash sha256:e57c4da9545f33a1647afa2775aa80e754b20419df1a730d2e20f9940ab8c4be
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8860,7 +8860,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_histo
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
   for insert to public

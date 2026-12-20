@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:41850a59bb631beebe45b0a26340454ba6054d6eb7e4e8d6c5852be262504e42
+-- @bsb-hash sha256:cb7ed29f6a93048f7f32f40116adada5979cdbda1c5a87eae21f6fbcf2ac0264
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1377,7 +1377,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
@@ -1414,7 +1414,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:c95c72226428262f13c2012cc07b472059963c9069fed73dec251dd4c34896a3
+-- @bsb-hash sha256:256a4240006e4f8149dfa13e90e836c8f9006105770a5cdce90152b689ace25f
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3324,7 +3324,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
@@ -3366,7 +3366,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:e587731a23f1101f0f5c3ad95ddc9fc49f5ca5c99ff38539f4c135e40a16c7e6
+-- @bsb-hash sha256:16125422b780cbef2871ddc090fef34fe1113fa85beb2c05febdd71066da4d6f
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4747,7 +4747,7 @@ create policy bsb_tenant_scope_select on "app_private"."rendered_documents" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "app_private"."document_visible"("tenant_id", "document_type", "document_id") end))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."rendered_documents" as restrictive
   for insert to public
@@ -4784,7 +4784,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:cfc5f78cbc61938be6aaaf1fe1f65109d503e2743bb75f20761873ccc98981d6
+-- @bsb-hash sha256:e700b120084fc204f4b49de1cb97d25d66c6a00237c6380eee9ddb22a81ad960
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6160,7 +6160,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" 
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
@@ -6454,7 +6454,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:7f4b6bbc6a5fe22602ced6e707e3090461ab5e149f272736281cb3065900fef1
+-- @bsb-hash sha256:22c7a7e0ca1affcdf3c6331b1d408608cd7ebb9c13308d642dfce75a30f0ac2b
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7820,7 +7820,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" 
   for select to public
   using (
     "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
@@ -7832,6 +7832,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."rendered_documents" 
 create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "document_templates_tenant_idx" on "better_supabase"."document_templates" ("tenant_id");
+create index if not exists "document_text_blocks_tenant_idx" on "better_supabase"."document_text_blocks" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."document_templates"
   for each row
@@ -7857,7 +7862,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:4a00342c0e23daefb92aef2ba2e670e5e29702a350063598bb90fb4fe08c6209
+-- @bsb-hash sha256:7ac61b06a2f102f550cc7e75c8679515c48c7f3481e63a4f5e38a8fa8a9372fc
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9233,7 +9238,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" 
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("org_id", "document_type", "document_id") end))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public

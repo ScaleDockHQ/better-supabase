@@ -1,6 +1,6 @@
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:b0e0c983c43210391152d75a6792f8ad175fbdd0c79463feddb4cc01755a3b9e
+-- @bsb-hash sha256:ce36e1d4ca01ead0f8868638a20f268de3def1b11940cf2bc3d9a217aa2dd1e5
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -759,6 +759,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_task_runs" as res
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "ai_scheduled_tasks_tenant_idx" on "better_supabase"."ai_scheduled_tasks" ("tenant_id");
 create index "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_tasks"

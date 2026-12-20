@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:950d4be84a556de9a6680fc917b04d8cba1d69c5b9c70213edd0ed867eaebc4d
+-- @bsb-hash sha256:ad0820b5a97783ed07421aac3d243a77ba0fcf38135b654df15171e879fb7991
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -509,6 +509,8 @@ as $$
 #variable_conflict use_column
 declare
   today date := (now() at time zone 'utc')::date;
+  v_today numeric;
+  v_period text;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -524,18 +526,24 @@ begin
     values (tenant, meter, idempotency_key, quantity)
     on conflict do nothing;
     if not found then
-      return jsonb_build_object('recorded', false, 'used', "better_supabase"."usage_used"(tenant, meter, coalesce((select q.period from "better_supabase"."usage_quota"(tenant, meter) q), 'month')), 'today', "better_supabase"."usage_used"(tenant, meter, 'day'));
+      return (select jsonb_build_object('recorded', false, 'used', s.used, 'today', case when s.period = 'day' then s.used else "better_supabase"."usage_used"(tenant, meter, 'day') end) from (select p.period, "better_supabase"."usage_used"(tenant, meter, p.period) as used from (select coalesce((select q.period from "better_supabase"."usage_quota"(tenant, meter) q), 'month') as period) p) s);
     end if;
   end if;
   insert into "better_supabase"."usage_counters" as c ("tenant_id", "meter", "day", "value")
   values (tenant, meter, today, quantity)
   on conflict ("tenant_id", "meter", "day") do update
-    set "value" = c."value" + excluded."value", "updated_at" = now();
+    set "value" = c."value" + excluded."value", "updated_at" = now()
+  returning c."value" into v_today;
   insert into "better_supabase"."usage_history" ("tenant_id", "meter", "quantity", "actor_id", "source", "metadata")
   values (tenant, meter, quantity,
     case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(record_usage.actor, auth.uid()) else auth.uid() end,
     record_usage.source, coalesce(record_usage.metadata, '{}'));
-  return jsonb_build_object('recorded', true, 'used', "better_supabase"."usage_used"(tenant, meter, coalesce((select q.period from "better_supabase"."usage_quota"(tenant, meter) q), 'month')), 'today', "better_supabase"."usage_used"(tenant, meter, 'day'));
+  v_period := coalesce((select q.period from "better_supabase"."usage_quota"(tenant, meter) q), 'month');
+  return jsonb_build_object(
+    'recorded', true,
+    'used', case when v_period = 'day' then v_today else "better_supabase"."usage_used"(tenant, meter, v_period) end,
+    'today', v_today
+  );
 end;
 $$;
 
@@ -559,25 +567,35 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  today date := (now() at time zone 'utc')::date;
   quota record;
   used numeric;
+  v_today numeric;
+  v_period text;
   win record;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'usage.record'), false)) then
     raise exception 'Not allowed to record usage in this tenant' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if quantity is null or quantity < 0 then
+    raise exception 'quantity must be zero or more' using errcode = '22023', hint = 'USAGE_QUANTITY';
   end if;
   perform pg_advisory_xact_lock(hashtext('better_supabase.consume_quota'), hashtext(tenant::text || '/' || meter));
   if idempotency_key is not null and exists (
     select 1 from "better_supabase"."usage_events" e
     where e."tenant_id" = consume_quota.tenant and e."meter" = consume_quota.meter and e."idempotency_key" = consume_quota.idempotency_key
   ) then
-    return jsonb_build_object('recorded', false, 'used', "better_supabase"."usage_used"(tenant, meter, coalesce((select q.period from "better_supabase"."usage_quota"(tenant, meter) q), 'month')), 'today', "better_supabase"."usage_used"(tenant, meter, 'day'));
+    return (select jsonb_build_object('recorded', false, 'used', s.used, 'today', case when s.period = 'day' then s.used else "better_supabase"."usage_used"(tenant, meter, 'day') end) from (select p.period, "better_supabase"."usage_used"(tenant, meter, p.period) as used from (select coalesce((select q.period from "better_supabase"."usage_quota"(tenant, meter) q), 'month') as period) p) s);
   end if;
   select * into quota from "better_supabase"."usage_quota"(tenant, meter);
+  v_period := coalesce(quota.period, 'month');
   if quota.quota_limit is not null then
-    used := "better_supabase"."usage_used"(tenant, meter, quota.period);
+    used := "better_supabase"."usage_used"(tenant, meter, v_period);
     if used + quantity > quota.quota_limit then
-      select * into win from "better_supabase"."usage_window"(tenant, quota.period);
+      select * into win from "better_supabase"."usage_window"(tenant, v_period);
       raise exception 'Quota for % exceeded', meter using
         errcode = 'BSQ29',
         hint = 'QUOTA_EXCEEDED',
@@ -589,7 +607,29 @@ begin
         )::text;
     end if;
   end if;
-  return "better_supabase"."record_usage"(tenant, meter, quantity, idempotency_key, source, metadata, actor);
+  if idempotency_key is not null then
+    insert into "better_supabase"."usage_events" ("tenant_id", "meter", "idempotency_key", "quantity")
+    values (tenant, meter, idempotency_key, quantity)
+    on conflict do nothing;
+  end if;
+  insert into "better_supabase"."usage_counters" as c ("tenant_id", "meter", "day", "value")
+  values (tenant, meter, today, quantity)
+  on conflict ("tenant_id", "meter", "day") do update
+    set "value" = c."value" + excluded."value", "updated_at" = now()
+  returning c."value" into v_today;
+  insert into "better_supabase"."usage_history" ("tenant_id", "meter", "quantity", "actor_id", "source", "metadata")
+  values (tenant, meter, quantity,
+    case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(record_usage.actor, auth.uid()) else auth.uid() end,
+    record_usage.source, coalesce(record_usage.metadata, '{}'));
+  return jsonb_build_object(
+    'recorded', true,
+    'used', case
+      when used is not null then used + quantity
+      when v_period = 'day' then v_today
+      else "better_supabase"."usage_used"(tenant, meter, v_period)
+    end,
+    'today', v_today
+  );
 end;
 $$;
 

@@ -1,6 +1,6 @@
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:56e345c26276b09ad804533d690c076152b0034f6b80ca8d91cb73c9d1173b99
+-- @bsb-hash sha256:90b5aeba35d21c3661ca3f032f3c835afbbbb97bd23e0281f521f6d20cee0b01
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1049,7 +1049,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."reports" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and ("visibility" = 'tenant' or "owner_id" = (select auth.uid())))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reports" as restrictive
   for insert to public
@@ -1065,7 +1065,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."report_dashboards" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and ("visibility" = 'tenant' or "owner_id" = (select auth.uid())))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."report_dashboards" as restrictive
   for insert to public
@@ -1081,7 +1081,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."report_panels" as re
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and exists (select 1 from "better_supabase"."report_dashboards" z where z."id" = "dashboard_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."report_panels" as restrictive
   for insert to public
@@ -1097,7 +1097,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."report_exports" as r
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))) and "requested_by" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reports.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."report_exports" as restrictive
   for insert to public

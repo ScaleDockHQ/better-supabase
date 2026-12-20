@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:42fa52ad16022a999d8ba8d2ecb1a9392169dbb4928273602f8b4761a43cec46
+-- @bsb-hash sha256:d852938c5069a8d3eda6bc513b2ba64702b07f0134cd4ca2c21419a0334c2fe9
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -266,6 +266,7 @@ create table "better_supabase"."notification_digests" (
   "sent_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index notification_digests_tenant_idx on "better_supabase"."notification_digests" ("tenant_id");
 create index notification_digests_user_idx on "better_supabase"."notification_digests" ("user_id");
 create index notification_digests_pending_idx on "better_supabase"."notification_digests" ("created_at") where "status" = 'pending';
 alter table "better_supabase"."notification_digests" enable row level security;
@@ -1787,7 +1788,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:3f6cb719edff23d69afaf1ca8bd25b3f0dba0b77c674c1df23ba1fae0bad4c93
+-- @bsb-hash sha256:b38761265e6e678de96818aedc5a597b08fb77ec5e62af3e20a09bd0b627eda4
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2052,6 +2053,7 @@ create table "better_supabase"."notification_digests" (
   "sent_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index notification_digests_tenant_idx on "better_supabase"."notification_digests" ("tenant_id");
 create index notification_digests_user_idx on "better_supabase"."notification_digests" ("user_id");
 create index notification_digests_pending_idx on "better_supabase"."notification_digests" ("created_at") where "status" = 'pending';
 alter table "better_supabase"."notification_digests" enable row level security;
@@ -3651,7 +3653,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:3153aabfd172b4458508c861c84c2001ca4add8045a5dd5e5ec0aeca8fb4e520
+-- @bsb-hash sha256:395a6568c9abb9da8633b89311f461c6e782061a9f4743cfca6b47f2dc135618
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3921,6 +3923,7 @@ create table "app_private"."notification_digests" (
   "sent_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index notification_digests_tenant_idx on "app_private"."notification_digests" ("tenant_id");
 create index notification_digests_user_idx on "app_private"."notification_digests" ("user_id");
 create index notification_digests_pending_idx on "app_private"."notification_digests" ("created_at") where "status" = 'pending';
 alter table "app_private"."notification_digests" enable row level security;
@@ -5442,7 +5445,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:64fa7be058d2cac000f0baa98db1ba6dde5a31ac4340c1968bb97f4b76abf4be
+-- @bsb-hash sha256:7f344ab1506283aa7c41367f68e19650036c6813b9799cd80ab279783c976a88
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5707,6 +5710,7 @@ create table "better_supabase"."notification_digests" (
   "sent_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index notification_digests_tenant_idx on "better_supabase"."notification_digests" ("tenant_id");
 create index notification_digests_user_idx on "better_supabase"."notification_digests" ("user_id");
 create index notification_digests_pending_idx on "better_supabase"."notification_digests" ("created_at") where "status" = 'pending';
 alter table "better_supabase"."notification_digests" enable row level security;
@@ -7525,7 +7529,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:7912c9033e224c5478d4a0ba1ad5a6250ef9bd5a623bd1f66e1a4c820eceb349
+-- @bsb-hash sha256:ed16997749aec10137a208b2a63b4a295d67584ee1a38f0aeaf1ca0536f22d2c
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7784,6 +7788,7 @@ create table "better_supabase"."notification_digests" (
   "sent_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index notification_digests_tenant_idx on "better_supabase"."notification_digests" ("tenant_id");
 create index notification_digests_user_idx on "better_supabase"."notification_digests" ("user_id");
 create index notification_digests_pending_idx on "better_supabase"."notification_digests" ("created_at") where "status" = 'pending';
 alter table "better_supabase"."notification_digests" enable row level security;
@@ -9305,7 +9310,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:0265f964e1a92b400ecebf7a970adaa480fddc9721c031c85280b52bfd4f1507
+-- @bsb-hash sha256:32a6bcb9ea4d6fb4872fb432e710f9bdb130dee829b4dc559ce5a1fa8e0f0031
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9570,6 +9575,7 @@ create table "better_supabase"."notification_digests" (
   "sent_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
+create index notification_digests_tenant_idx on "better_supabase"."notification_digests" ("org_id");
 create index notification_digests_user_idx on "better_supabase"."notification_digests" ("user_id");
 create index notification_digests_pending_idx on "better_supabase"."notification_digests" ("created_at") where "status" = 'pending';
 alter table "better_supabase"."notification_digests" enable row level security;

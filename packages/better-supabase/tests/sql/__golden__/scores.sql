@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:cec33f1f42fcfbf725a6dd14fecaba5b3e26675460b28af41abd5626c0e23110
+-- @bsb-hash sha256:ef370157e7171c049be87beb13153f61fd893b54c0ada78bc7eb7c754cf32634
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -903,6 +903,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
+create index "scores_tenant_idx" on "better_supabase"."scores" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
@@ -925,7 +926,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:09b29b708fc802bfb22cb153e9362f1c9179b10d3de088b60554266f9f3eb136
+-- @bsb-hash sha256:749de524040ae80eb9f8852dab2fd9a17272a3677489110e1a0143c18d150adb
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1877,6 +1878,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
+create index "scores_tenant_idx" on "better_supabase"."scores" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
@@ -1902,7 +1904,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:17718b9369d98a4dfa97e8f365c5e37c3fab79f97e684bac479c47c1a8d2956b
+-- @bsb-hash sha256:bcefbcfc0232a7e1388a2f7c429e6ff2f5ab92778efc56df9a28cd2c115acfbf
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2809,6 +2811,7 @@ create policy bsb_tenant_scope_delete on "app_private"."scores" as restrictive
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "app_private"."score_model_versions" ("tenant_id");
+create index "scores_tenant_idx" on "app_private"."scores" ("tenant_id");
 
 create trigger bsb_updated_at before update on "app_private"."score_models"
   for each row
@@ -2831,7 +2834,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:4f09dc91e74613dfbc8e5fee06c15fcef3860e8e6d1e881986086aa8d3fe6a6c
+-- @bsb-hash sha256:7ca172679935f9c243634ba36c62a9de011e98c41cadf978a24bd9e95b6bb3da
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3733,6 +3736,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
+create index "scores_tenant_idx" on "better_supabase"."scores" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
@@ -3864,7 +3868,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:1ee5f98c82e5eb419eed25b7e967d7681c5e8a317af44d2d2cb4698aca1e9507
+-- @bsb-hash sha256:3d5a8cd7034aebbbc2192c3624550c9eb00e785cb2964ca3ea04b1f481cb3d9a
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4756,6 +4760,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index if not exists "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
+create index if not exists "scores_tenant_idx" on "better_supabase"."scores" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row
@@ -4778,7 +4783,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:bb46a6ae4887847a7deb44328d0275ccdefe34ec52667358d952fb47e38154bd
+-- @bsb-hash sha256:05c05beadac72d27e87580aed3a9145b6963d359277ef8c9307215a0ed98dca4
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5680,6 +5685,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("org_id");
+create index "scores_tenant_idx" on "better_supabase"."scores" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."score_models"
   for each row

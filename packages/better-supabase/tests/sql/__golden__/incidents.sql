@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:1ec148cde56af3924eade353ee1983d658a60f6ba042ddcb92a6b466a2b5aeba
+-- @bsb-hash sha256:e306931bce92d417ec6110a087aa306236c473ca581280ad0d10601549bf7210
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1517,6 +1517,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_page
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "incident_regulatory_filings_tenant_id_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -1550,7 +1554,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:c7e5499be5423f4508bf863cfe6deea436fabe14353ccc24c028a7309b362957
+-- @bsb-hash sha256:bdc741b423f6cbc1d926577a1fe928e2afae7a048d173fd7901cd07a1cf8423b
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3304,6 +3308,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_page
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "incident_regulatory_filings_tenant_id_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -3343,7 +3351,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:33e7483f6638a4b320877522ae8256eeb9384f4e47295bba32fd2f0e7bd9dc75
+-- @bsb-hash sha256:2f698f8b7fb2d2507370e2ce00afd23d15ad58f252d52f3d0ed7211f6aa92bb7
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4864,6 +4872,10 @@ create policy bsb_tenant_scope_delete on "app_private"."incident_status_pages" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "incident_regulatory_filings_tenant_id_idx" on "app_private"."incident_regulatory_filings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "app_private"."incident_status_components"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -4897,7 +4909,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:7b5fc7a0365fa62fd90927fd9060d02cb3966420e505870b51c3e334ef759650
+-- @bsb-hash sha256:d04b3c0c0f67893f24c304b50dcd4273a2d6090a442affaba2027fe5396768a4
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6413,6 +6425,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_page
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "incident_regulatory_filings_tenant_id_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -6632,7 +6648,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:becff13157a2f05facc5d23f9ad285d0bd6c12de1732b080089f9747cbf58a5e
+-- @bsb-hash sha256:53e51968ad6cb00d35c0a5e111d5424cf9192ac194bddb00ed877f04372978dd
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8127,6 +8143,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_page
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "incident_regulatory_filings_tenant_id_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -8160,7 +8180,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:fe33b5e50564c99a3f838a835e2a95e9f1d0d1ec05bc650dc422671ba44bb7e6
+-- @bsb-hash sha256:10c7a86b3951b9355f16b0014c27b4845fb866d3da9a642b36bd146cad7fbfad
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9675,6 +9695,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."incident_status_page
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_pages" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "incident_regulatory_filings_org_id_idx" on "better_supabase"."incident_regulatory_filings" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
   for each row

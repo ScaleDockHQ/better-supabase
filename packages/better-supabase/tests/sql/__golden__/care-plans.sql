@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:fdd6830f6d010bc91d52f232d32f71960418f3a7f36e7c578dabd771d3621d14
+-- @bsb-hash sha256:e7920d6a0002741877ecf916d0fe282c90729bee80d8c4767e0064a1fac47d16
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1880,7 +1880,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
   for insert to public
@@ -1987,7 +1987,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:b3e087a5a3d2bba09eb57f66d9e6d3bc441e1b0372b7657cfdfc24776983c7aa
+-- @bsb-hash sha256:37dcc75230cd348085208c319119e687406c824966d28924968c0d7a0a9a448d
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4170,7 +4170,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
   for insert to public
@@ -4284,7 +4284,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:7cb9f839ea5659739bbcd6beb96b4f2e938df4fce6f79743faf080b412681bf8
+-- @bsb-hash sha256:66a927e5d543583a6e7c2c0203fd5bbfa32998a8a97d34f5b7f28b509c690752
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6168,7 +6168,7 @@ create policy bsb_tenant_scope_select on "app_private"."care_plans" as restricti
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("app_private"."care_plans"."subject_type", "app_private"."care_plans"."subject_id"::text, 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."care_plans" as restrictive
   for insert to public
@@ -6275,7 +6275,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:8f95772fbbb53c9b03868dc450429e255c2d3527af687ff7bb4aa350bf163578
+-- @bsb-hash sha256:ff60bd1e8fc0e6c5a3bad9f4caf43b99d48dd6aece01b10cbed193a8aba86b77
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8154,7 +8154,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
   for insert to public
@@ -8496,7 +8496,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:921c93c9ae6a33a79e2fb7e7ad838f7421b6cec38f6b4e076605209ee489e2ab
+-- @bsb-hash sha256:da774e94b242f6164dc0e8add22bf86d2989e8553a6e76ec52e1e1e0683d4170
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10347,7 +10347,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
   for insert to public
@@ -10454,7 +10454,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:e60d7dfdc1a3acbefb6bae0f4bb6e0776f0fe4f61d497b1fec7356300e325771
+-- @bsb-hash sha256:b3d676e2e5c77babc7e2c73b15b535013a36e990e22e555537b54bf88584c18d
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12333,7 +12333,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restr
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
   for insert to public

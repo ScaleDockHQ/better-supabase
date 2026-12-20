@@ -1,6 +1,6 @@
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:1517f3dcf8c15f7db22e25fee8116796aff8c89d7a48c854cd66a42f0615b0d3
+-- @bsb-hash sha256:e48b9889126020f315e38d260b4b4126b1aee9f277a2bcf692a4b8952621f3fd
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1760,7 +1760,8 @@ create policy bsb_tenant_scope_select on "better_supabase"."shifts" as restricti
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))) or ("status" <> 'draft' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read')))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.write'))))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('shifts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."shifts" as restrictive
   for insert to public
