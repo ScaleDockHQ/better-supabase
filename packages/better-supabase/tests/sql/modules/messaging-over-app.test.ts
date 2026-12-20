@@ -233,6 +233,29 @@ $$;`),
     ).resolves.toBeUndefined();
   });
 
+  it("edits only where the author may still send: not once archived or without the send key", async () => {
+    for (const lose of [
+      "perform better_supabase.archive_conversation(v_room);",
+      `create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+  returns boolean language sql stable as 'select permission <> ''messages.send''';`,
+    ]) {
+      await expect(
+        run(`do $$
+declare
+  v_room uuid;
+  v_msg uuid;
+begin
+  ${as(ALICE)}
+  v_room := (better_supabase.open_conversation('${TENANT}', 'dm', '{}', array['${BOB}'::uuid]) ->> 'id')::uuid;
+  v_msg := (better_supabase.send_message(v_room, 'hello') ->> 'id')::uuid;
+  ${lose.startsWith("create") ? `execute $x$${lose}$x$;` : lose}
+  perform better_supabase.edit_message(v_msg, 'rewritten');
+end;
+$$;`),
+      ).rejects.toThrow(/not allowed to send messages here/);
+    }
+  });
+
   it("refuses a notify level the members table has no column for", async () => {
     await expect(
       run(`do $$
