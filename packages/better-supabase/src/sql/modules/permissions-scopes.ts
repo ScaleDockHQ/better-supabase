@@ -3,6 +3,8 @@ import type {
   OperationModule,
 } from "./permissions-model.ts";
 
+import { DECLARED_BLOCK_PERMISSION_SCOPES } from "./block-permissions.generated.ts";
+
 /**
  * Where each module action checks its key: `tenant` through `member_can`, `can`
  * or `tenant_ids_with` (a provider's `idsWith`), and `platform` through
@@ -189,7 +191,7 @@ export const MODULE_PERMISSION_SCOPES: {
     readRestricted: "tenant",
   },
   deals: { read: "tenant", write: "tenant", manage: "tenant" },
-  tasks: { read: "tenant", write: "tenant", manage: "tenant", share: "tenant" },
+  ...DECLARED_BLOCK_PERMISSION_SCOPES,
   projects: { read: "tenant", manage: "tenant" },
   quotes: { read: "tenant", write: "tenant", manage: "tenant" },
   invoices: {

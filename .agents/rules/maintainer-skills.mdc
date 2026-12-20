@@ -22,3 +22,10 @@ Maintainer skills (third-party skills for working on this repo) live in
 `npx skills add <owner/repo>` and commit the folder and the lock file. That
 folder is a discovery root for `npx skills add`, so keep it to skills
 maintainers need, and never put consumer skills there.
+
+Do not keep a nested `AGENTS.md` inside `.agents/skills/*`: Cursor loads every
+`AGENTS.md` under `.cursor/skills` as an always-applied workspace rule, which
+adds hundreds of kilobytes to non-UI prompts. When an upstream skill bundles a
+compiled `AGENTS.md` alongside `SKILL.md` and `rules/` or `references/`, rename
+it to `FULL_GUIDE.md` and update the link in `SKILL.md`. `pnpm check:agent-docs`
+enforces this rule.

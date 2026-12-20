@@ -8,6 +8,7 @@ import type {
 import { BLOCK_SCOPES } from "../config/blocks.ts";
 import { PRESET_CATALOG } from "../preset/catalog.generated.ts";
 import { applyActorWriteGuards } from "./actor-guard.ts";
+import { DECLARED_BLOCK_SQL_MODULES } from "./block-registry.generated.ts";
 import {
   checkMachine,
   declaredMachines,
@@ -203,7 +204,6 @@ import { SUBSCRIPTIONS } from "./modules/subscriptions.ts";
 import { SUPPORT_SESSIONS } from "./modules/support.ts";
 import { SYNC } from "./modules/sync.ts";
 import { TAGS } from "./modules/tags.ts";
-import { WORK_ITEMS } from "./modules/tasks.ts";
 import { TAX } from "./modules/tax.ts";
 import { TEAMS } from "./modules/teams.ts";
 import { TELEPHONY } from "./modules/telephony.ts";
@@ -452,7 +452,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(PARTIES),
       built(ACTIVITIES),
       built(DEALS),
-      built(WORK_ITEMS),
+      ...DECLARED_BLOCK_SQL_MODULES.map((definition) => built(definition)),
       built(QUOTES),
       built(INVOICES),
       built(SLA),

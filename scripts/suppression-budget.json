@@ -1,0 +1,9 @@
+{
+  "oxlintDisable": 142,
+  "unexplainedDisable": 1,
+  "tsExpectError": 1,
+  "unexplainedTsExpectError": 0,
+  "tsIgnore": 0,
+  "tsNocheck": 0,
+  "asUnknownAs": 30
+}

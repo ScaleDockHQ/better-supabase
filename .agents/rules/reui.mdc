@@ -1,6 +1,9 @@
 ---
 description: ReUI - read the reui skill before any UI work
-alwaysApply: true
+globs: apps/**
+alwaysApply: false
+paths:
+  - "apps/**"
 ---
 
 ## ReUI design rules (every UI edit, follow-ups included)

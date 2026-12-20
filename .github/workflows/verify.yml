@@ -60,7 +60,7 @@ jobs:
           - lane: checks
             tasks: >-
               check:app-architecture check:changesets check:empty-translations check:example-coverage
-              check:migration-order check:naming check:no-permdock
+              check:example-generated check:migration-order check:naming check:no-permdock suppressions:check block-permissions:check
               recipes:check skill-references:check test:scripts catalog:check client-functions:check error-codes:check docs:drift knip
           # The generated lanes were one job of 6.5 minutes (p50): the Next.js example's gen:check and
           # doctor took about 4 and 3.5 minutes each while sharing four cores.

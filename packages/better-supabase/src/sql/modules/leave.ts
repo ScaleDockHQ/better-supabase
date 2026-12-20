@@ -1,17 +1,9 @@
-/* oxlint-disable eslint/max-lines -- the keyset page and get functions add lines past the limit. 1 finding. */
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlString } from "../../core/template.ts";
+import { sqlFunction } from "../builders.ts";
 import { employeeKeySql } from "../employee-key-sql.ts";
-import {
-  filterAny,
-  filterFirst,
-  listBody,
-  listDeclare,
-  searchPattern,
-} from "../list-template.ts";
-import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   loadRecord,
   loadRecordUnguarded,
@@ -23,19 +15,13 @@ import {
   extraFieldsJson,
   fail,
   insertExtraColumns,
-  pageSize,
   schemaPreamble,
   SERVICE_CALLER,
-  userGrant,
   updateExtraColumns,
   conflict,
 } from "../shared.ts";
-import {
-  hasActiveManager,
-  managerMatch,
-  otherDecider,
-} from "./approvals-tenant.ts";
-import { appFunction, deciderCall, managerDecides } from "./direct-approver.ts";
+import { managerMatch } from "./approvals-tenant.ts";
+import { appFunction } from "./direct-approver.ts";
 import { leaveBalanceFunctions, unpostTaken } from "./leave-balances.ts";
 import { leaveCalendar } from "./leave-calendar.ts";
 import {
@@ -44,12 +30,11 @@ import {
   leaveApprovalSubject,
   leaveContract,
   leavePolicy,
-  leavePolicyOf,
-  leaveSelfDecideSteps,
   leaveApprovalOwner,
   leaveStatusMode,
   workingDaysOf,
 } from "./leave-contract.ts";
+import { leaveDecisionFunctionsSql } from "./leave-decisions.ts";
 import {
   leaveEndPart,
   leaveFeed,
@@ -64,9 +49,7 @@ import {
   halfDays,
   leaveAutoApprove,
   leaveBalancesTable,
-  leaveConfidential,
   leaveConfidentialFilter,
-  leaveConfidentialKey,
   leaveConfidentialReader,
   leaveOwner,
   leaveParts,
@@ -78,8 +61,9 @@ import {
   leaveDependencies,
   periodFunctions,
 } from "./leave-periods.ts";
+import { leaveQueryFunctionsSql } from "./leave-queries.ts";
+import { leaveTablesSql } from "./leave-tables.ts";
 import { typeArchiveFunctions } from "./leave-type-archive.ts";
-import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 function build(ctx: BlockSqlContext): string {
@@ -349,221 +333,23 @@ function build(ctx: BlockSqlContext): string {
     ],
   ];
 
-  const decidedFunction =
-    approvals === undefined
-      ? ""
-      : `
--- Stamps the final decision of a request's approval on the request, as
--- decide_leave_request does without approvals: approved books the leave,
--- rejected and cancelled close it. Approvals calls it from its own definer
--- functions, so it runs as their owner; it isn't granted to anyone.
-create or replace function ${fn("leave_approval_decided")}(request_id uuid, decision text, note text, decided_by uuid)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
-declare
-  v_row ${requests}%rowtype;
-begin
-  if leave_approval_decided.decision = 'approved' then
-    perform ${fn("approve_leave_request")}(leave_approval_decided.request_id);${
-      ctx.has("requests", "decidedBy") || ctx.has("requests", "decisionNote")
-        ? `
-    update ${requests} x set ${q("updatedAt")} = now()${decision("decidedBy", "leave_approval_decided.decided_by")}${decision("decisionNote", "nullif(trim(leave_approval_decided.note), '')")}
-      where x.${q("id")} = leave_approval_decided.request_id and x.${q("approvedAt")} is not null and x.${q("cancelledAt")} is null;`
-        : ""
-    }
-  elsif leave_approval_decided.decision = 'rejected' then
-    update ${requests} x set ${q("updatedAt")} = now()${decision("rejectedAt", "now()")}${decision("decidedBy", "leave_approval_decided.decided_by")}${decision("decisionNote", "nullif(trim(leave_approval_decided.note), '')")}
-      where x.${q("id")} = leave_approval_decided.request_id and x.${q("approvedAt")} is null and x.${q("cancelledAt")} is null
-      returning * into v_row;
-    if found then
-      ${requestRecord("leave_request.rejected", "v_row", "rejected leave")}
-    end if;
-  elsif leave_approval_decided.decision = 'cancelled' then
-    update ${requests} x set ${q("cancelledAt")} = now()${decision("cancelledBy", "leave_approval_decided.decided_by")}, ${q("updatedAt")} = now()
-      where x.${q("id")} = leave_approval_decided.request_id and x.${q("approvedAt")} is null and x.${q("cancelledAt")} is null
-      returning * into v_row;
-    if found then
-      ${requestRecord("leave_request.cancelled", "v_row", "cancelled leave")}
-    end if;
-  end if;
-end;
-$$;
-revoke execute on function ${fn("leave_approval_decided")}(uuid, text, text, uuid) from public, anon, authenticated;
-`;
-
-  const manager = managerDecides(ctx, "blocks.leave.options", {
-    requester: owner.requester("v_row"),
-    tenant: `v_row.${q("tenant")}`,
-    ...(ctx.has("requests", "employee")
-      ? { employee: `v_row.${q("employee")}::text` }
-      : {}),
-  });
-
-  const decider = deciderCall(
+  const { decidedFunction, selfDecides, decide } = leaveDecisionFunctionsSql({
     ctx,
-    "blocks.leave.options",
-    "decide_leave_request.request_id",
-    { requester: owner.requester("v_row"), tenant: `v_row.${q("tenant")}` },
-  );
-
-  // In approvals mode a manager step of the policy decides as well.
-  const managerDecidesToo =
-    manager !== "" ||
-    (!statusMode &&
-      leavePolicyOf(ctx).steps.some(
-        (step) =>
-          step.approvers.manager === true || step.escalateTo?.manager === true,
-      ));
-
-  leaveSelfDecideSteps(ctx);
-
-  const top = ctx.flag("selfDecideWhenTopOfChain", false)
-    ? otherDecider(ctx, {
-        requester: owner.requester("v_row"),
-        tenant: `v_row.${q("tenant")}`,
-        permission: approve,
-        manager: managerDecidesToo,
-        chain: decider !== "",
-        ...(ctx.has("requests", "employee")
-          ? { employee: `v_row.${q("employee")}::text` }
-          : {}),
-      })
-    : "";
-
-  if (
-    top === undefined ||
-    (top !== "" &&
-      !(ctx.installed("employees") && ctx.of("employees").mode !== "custom"))
-  ) {
-    throw new TypeError(
-      "blocks.leave.options.selfDecideWhenTopOfChain needs the employees block's tables",
-    );
-  }
-
-  if (
-    top !== "" &&
-    ((ctx.modules.permissions?.model === "custom" &&
-      ctx.modules.permissions.functions?.canUser === undefined) ||
-      ctx.providerCallerOnly === true)
-  ) {
-    throw new TypeError(
-      "blocks.leave.options.selfDecideWhenTopOfChain needs an access model that answers for other users (blocks.permissions.functions.canUser, or the provider's idsWithFor and isPlatformFor) to find the other approvers",
-    );
-  }
-
-  const self =
-    top === ""
-      ? ""
-      : ` or ${fn("leave_request_self_decides")}(v_row.${q("id")})`;
-
-  const ownTop = otherDecider(ctx, {
-    requester: "auth.uid()",
-    tenant: "leave_self_decides.tenant",
-    permission: approve,
-    manager: managerDecidesToo,
-    chain: decider !== "",
+    owner,
+    approvals,
+    statusMode,
+    rejections,
+    requests,
+    q,
+    fn,
+    approve,
+    decision,
+    pendingIn,
+    requestRecord,
+    requestJson,
+    forbidden,
+    invalid,
   });
-
-  const above = hasActiveManager(ctx, {
-    requester: owner.requester("v_row"),
-    tenant: `v_row.${q("tenant")}`,
-    ...(ctx.has("requests", "employee")
-      ? { employee: `v_row.${q("employee")}::text` }
-      : {}),
-  });
-
-  const ownAbove = hasActiveManager(ctx, {
-    requester: "auth.uid()",
-    tenant: "leave_self_decides.tenant",
-  });
-
-  const selfDecides =
-    top === ""
-      ? ""
-      : `
--- Whether the caller decides their own leave in the tenant: they hold the
--- approve permission, and nobody else can decide it or they have no active
--- manager up their reporting chain. Apps show the rule with it.
-create or replace function ${fn("leave_self_decides")}(tenant ${ctx.idType})
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select auth.uid() is not null and coalesce(${ctx.can("tenant", "leave_self_decides.tenant", approve)}, false) and (not ${ownTop ?? "true"} or not ${ownAbove ?? "true"})
-$$;
-${userGrant(`${fn("leave_self_decides")}(${ctx.idType})`)}
-
--- Whether the caller decides this leave request as its requester: they hold the
--- approve permission, and nobody else can decide it or they have no active
--- manager up their reporting chain. decide_leave_request uses it, and apps
--- show the rule with it.
-create or replace function ${fn("leave_request_self_decides")}(request_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((
-    select coalesce(${owner.requester("v_row")} = auth.uid(), false) and coalesce(${ctx.can("tenant", `v_row.${q("tenant")}`, approve)}, false) and (not ${top} or not ${above ?? "true"})
-    from ${requests} v_row where v_row.${q("id")} = leave_request_self_decides.request_id
-  ), false)
-$$;
-${userGrant(`${fn("leave_request_self_decides")}(uuid)`)}
-`;
-
-  const decide = `${selfDecides}
--- Approves or rejects a pending request without the approvals block, as the
--- service role or an approver who didn't ask; approval books the leave.${manager ? "\n-- The requester's manager decides as well (options.approver)." : ""}${decider ? "\n-- So does a caller the app's options.decider function accepts." : ""}${top ? "\n-- A requester with the approve permission decides their own request when\n-- nobody else can decide it or no active manager is above them\n-- (options.selfDecideWhenTopOfChain)." : ""}
-drop function if exists ${fn("decide_leave_request")}(uuid, boolean, text);
-create or replace function ${fn("decide_leave_request")}(request_id uuid, approved boolean, note text default null, decided_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${requests}%rowtype;
-begin
-  ${loadRecord(
-    `select * into v_row from ${requests} x where x.${q("id")} = decide_leave_request.request_id for update;`,
-    fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002"),
-    `if not (${SERVICE_CALLER} or ((${ctx.can("tenant", `v_row.${q("tenant")}`, approve)}${manager}${decider}) and ${owner.requester("v_row")} is distinct from auth.uid())${self}) or (decide_leave_request.decided_by is not null and (not ${SERVICE_CALLER} and decide_leave_request.decided_by is distinct from auth.uid() or decide_leave_request.decided_by = ${owner.requester("v_row")})) then
-    ${forbidden("not allowed to decide this leave request; only the service role decides for another user, never for the requester")}
-  end if;`,
-  )}
-  if not (${pendingIn("v_row", "")}) then
-    ${conflict("LEAVE_REQUEST_CLOSED", "this leave request was already decided or cancelled")}
-  end if;
-  if decide_leave_request.approved is null then
-    ${invalid("approved must be true or false")}
-  end if;
-  if decide_leave_request.approved then
-    perform ${fn("approve_leave_request")}(v_row.${q("id")});
-    update ${requests} x set ${q("updatedAt")} = now()${decision("decidedBy", "coalesce(decide_leave_request.decided_by, auth.uid())")}${decision("decisionNote", "nullif(trim(decide_leave_request.note), '')")}
-      where x.${q("id")} = v_row.${q("id")}
-      returning * into v_row;
-  else${
-    rejections
-      ? `
-    update ${requests} x set ${q("rejectedAt")} = now(), ${q("updatedAt")} = now()${decision("decidedBy", "coalesce(decide_leave_request.decided_by, auth.uid())")}${decision("decisionNote", "nullif(trim(decide_leave_request.note), '')")}
-      where x.${q("id")} = v_row.${q("id")}
-      returning * into v_row;
-    ${requestRecord("leave_request.rejected", "v_row", "rejected leave")}`
-      : `
-    ${fail("LEAVE_REJECTION_UNSUPPORTED", "this leave requests table has no rejected_at column", "22023")}`
-  }
-  end if;
-  return ${requestJson("v_row", "")};
-end;
-$$;
-${userGrant(`${fn("decide_leave_request")}(uuid, boolean, text, uuid)`)}
-`;
 
   const balanceCheck = allowNegative
     ? ""
@@ -572,54 +358,22 @@ ${userGrant(`${fn("decide_leave_request")}(uuid, boolean, text, uuid)`)}
     ${fail("LEAVE_BALANCE_EXCEEDED", "this request is more than the available balance", "23514")}
   end if;`;
 
-  const tables = ctx.manages
-    ? `create table if not exists ${types} (
-  ${ty("id")} uuid primary key default gen_random_uuid(),
-  ${ty("tenant")} ${idType} not null,
-${column("types", "key", (name) => `${name} text not null check (${name} ~ '^[a-z][a-z0-9_-]{0,62}$')`).slice(1)}
-  ${ty("name")} text not null check (length(${ty("name")}) between 1 and 100),
-  ${ty("unit")} text not null default 'days' check (${ty("unit")} in ('days', 'hours')),
-  ${ty("paid")} boolean not null default true,
-  -- Untracked types (unpaid leave, say) book no ledger entries and skip the balance check.
-  ${ty("tracked")} boolean not null default true,${ctx.has("types", "allowance") ? `\n  -- What accrue_leave grants each member per period when it names no amount.` : ""}${column("types", "allowance", (name) => `${name} numeric(8, 2) check (${name} is null or ${name} >= 0)`)}${ctx.has("types", "carryoverMax") ? `\n  -- How much close_leave_year carries into the next period; null carries everything.` : ""}${column("types", "carryoverMax", (name) => `${name} numeric(8, 2) check (${name} is null or ${name} >= 0)`)}${column("types", "color", (name) => `${name} text check (${name} is null or ${name} ~ '^#[0-9a-fA-F]{6}$')`)}${auto ? `\n  ${ty("autoApprove")} boolean not null default false,` : ""}
-  ${ty("archivedAt")} timestamptz,
-  ${ty("createdAt")} timestamptz not null default now(),
-  ${ty("updatedAt")} timestamptz not null default now(),
-${
-  ctx.has("types", "key")
-    ? `  unique (${ty("tenant")}, ${ty("key")}),
-`
-    : ""
-}  unique (${ty("tenant")}, ${ty("id")})
-);${auto && ctx.owns("types") ? `\nalter table ${types} add column if not exists ${ty("autoApprove")} boolean not null default false;` : ""}${ctx.has("types", "key") ? appUniqueIndex(ctx, "types", ["tenant", "key"]) : ""}${appUniqueIndex(ctx, "types", ["tenant", "id"])}
-${lockModuleTable(ctx, "types", { read: true })}
-${renderPolicy(makePolicy({ table: types, name: ctx.naming.rename("leave_types_read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(ty("tenant"), request)} or ${ctx.scope.check(ty("tenant"), read)}` }), { target: types })}
-
-create table if not exists ${requests} (
-  ${q("id")} uuid primary key default gen_random_uuid(),
-  ${q("tenant")} ${idType} not null,
-  ${owner.employee ? `${ctx.has("requests", "user") ? `${q("user")} uuid,\n  ` : ""}${q("employee")} uuid not null` : `${q("user")} uuid not null`},
-  ${q("type")} uuid not null,
-  ${q("startsOn")} date not null,
-  ${q("endsOn")} date not null,
-${column("requests", "partial", (name) => `${name} text not null default 'full' check (${name} in ('full', 'morning', 'afternoon', 'hours'))`).slice(1)}
-  -- Working days, or hours for an hours type, that the request books.
-  ${q("amount")} numeric(8, 2) not null check (${q("amount")} > 0),${column("requests", "note", (name) => `${name} text check (${name} is null or length(${name}) <= 2000)`)}
-${approvals === undefined ? "" : `  ${q("approval")} uuid references ${ar} (${a("id")}) on delete set null,\n`}  ${q("approvedAt")} timestamptz,${decisionColumns.map(([logical, definition]) => column("requests", logical, definition)).join("")}
-  ${q("cancelledAt")} timestamptz,${column("requests", "cancelledBy", (name) => `${name} uuid`)}
-  ${q("createdAt")} timestamptz not null default now(),
-  ${q("updatedAt")} timestamptz not null default now(),
-  check (${q("endsOn")} >= ${q("startsOn")}),
-  foreign key (${q("tenant")}, ${q("type")}) references ${types} (${ty("tenant")}, ${ty("id")}) on delete restrict
-);
-${approvals !== undefined && ctx.owns("requests") ? decisionColumns.flatMap(([logical, definition]) => (ctx.has("requests", logical) ? [`alter table ${requests} add column if not exists ${definition(q(logical))};\n`] : [])).join("") : ""}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_user_idx`)} on ${requests} (${q("tenant")}, ${owner.column}, ${q("startsOn")} desc);
-create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_dates_idx`)} on ${requests} (${q("tenant")}, ${q("startsOn")}, ${q("endsOn")});
-${approvals === undefined ? "" : `create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_approval_idx`)} on ${requests} (${q("approval")}) where ${q("approval")} is not null;\n`}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_type_idx`)} on ${requests} (${q("tenant")}, ${q("type")});
-${lockModuleTable(ctx, "requests", { read: true })}
-${renderPolicy(makePolicy({ table: requests, name: ctx.naming.rename("leave_requests_read"), command: "select", roles: ["authenticated"], using: `${owner.mine} or ${ctx.scope.check(q("tenant"), read)}${leaveConfidential(ctx) ? ` and (${ctx.scope.check(q("tenant"), leaveConfidentialKey(ctx))} or not exists (select 1 from ${types} lc where lc.${ty("id")} = ${requests}.${q("type")} and lc.${ty("confidential")}))` : ""}` }), { target: requests })}
-
-`
-    : "";
+  const tables = leaveTablesSql({
+    ctx,
+    owner,
+    approvals,
+    types,
+    requests,
+    ty,
+    q,
+    ar,
+    a,
+    auto,
+    request,
+    read,
+    decisionColumns,
+    column,
+  });
 
   const pending = (
     tenant: string,
@@ -850,20 +604,19 @@ ${
   const keepParts = (part: "start" | "end"): string =>
     `coalesce(update_leave_request.${part}_part, case when update_leave_request.partial is null then ${part === "start" ? leaveStartPart(ctx, "v_old") : leaveEndPart(ctx, "v_old")} end)`;
 
-  const editFunctions = `
--- Changes a pending or approved request: its dates, parts of the day,
+  const editFunctions = `\n${sqlFunction({
+    comment: `-- Changes a pending or approved request: its dates, parts of the day,
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.
-${extra.drop(fn("update_leave_request"), updateBase)}
-create or replace function ${fn("update_leave_request")}(request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null${parts ? ", start_part text default null, end_part text default null" : ""}${extra.param})
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
+-- again for the new amount, so leave can be shortened.`,
+    drops: [extra.drop(fn("update_leave_request"), updateBase).trimEnd()],
+    name: fn("update_leave_request"),
+    args: `request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null${parts ? ", start_part text default null, end_part text default null" : ""}${extra.param}`,
+    returns: "jsonb",
+    language: "plpgsql",
+    security: "definer",
+    body: `#variable_conflict use_column
 declare
   v_me uuid;${owner.declare}
   v_row ${requests}%rowtype;
@@ -923,14 +676,14 @@ ${measure({
   }
   perform pg_advisory_xact_lock(hashtextextended('leave:' || v_row.${q("tenant")}::text || ':' || ${me}::text, 0));
 ${overlapCheck(`v_row.${q("tenant")}`, "v_starts", "v_ends", `v_row.${q("id")}`)}${
-    allowNegative
-      ? ""
-      : `
+      allowNegative
+        ? ""
+        : `
   if v_type.${ty("tracked")} and ${fn("leave_available")}(v_row.${q("tenant")}, ${me}, v_type.${ty("id")}, ${appBalances ? "v_starts" : "extract(year from v_starts)::integer"})
     + (case when extract(year from v_old.${q("startsOn")}) = extract(year from v_starts) then v_old.${q("amount")} else 0 end) < v_amount then
     ${fail("LEAVE_BALANCE_EXCEEDED", "this request is more than the available balance", "23514")}
   end if;`
-  }
+    }
   if v_status = 'approved' then${taken("v_old", 1, "changed")}
   end if;
   update ${requests} x set ${q("startsOn")} = v_starts, ${q("endsOn")} = v_ends${ctx.has("requests", "partial") ? `, ${q("partial")} = ${ctx.cast("requests", "partial", "v_partial")}` : ""}${parts ? `, ${q("startPart")} = ${ctx.cast("requests", "startPart", "v_start")}, ${q("endPart")} = ${ctx.cast("requests", "endPart", "v_end")}` : ""}, ${q("amount")} = v_amount${ctx.has("requests", "note") ? `, ${q("note")} = case when update_leave_request.note is null then x.${q("note")} else nullif(trim(update_leave_request.note), '') end` : ""}, ${q("updatedAt")} = now()${reapproves ? `, ${q("approvedAt")} = case when v_reapprove then null else x.${q("approvedAt")} end${statusMode ? `${decision("decidedBy", `case when v_reapprove then null else x.${q("decidedBy")} end`)}${decision("decisionNote", `case when v_reapprove then null else x.${q("decisionNote")} end`)}` : ""}` : ""}${updateExtraColumns(requests, extras, "update_leave_request.fields")}
@@ -952,20 +705,21 @@ ${overlapCheck(`v_row.${q("tenant")}`, "v_starts", "v_ends", `v_row.${q("id")}`)
   }
   ${requestRecord("leave_request.updated", "v_row", "changed leave")}
   return ${requestJson("v_row", approvalRow)};
-end;
-$$;
-${userGrant(`${fn("update_leave_request")}(${updateBase}${extra.type})`)}
-
--- Takes a gap out of approved leave, such as sick days during a holiday:
+end;`,
+    access: {
+      kind: "user",
+      signature: `${fn("update_leave_request")}(${updateBase}${extra.type})`,
+    },
+  })}\n\n${sqlFunction({
+    comment: `-- Takes a gap out of approved leave, such as sick days during a holiday:
 -- the request ends before the gap and a new approved request takes the days
--- after it. Needs a manager.
-create or replace function ${fn("split_leave_request")}(request_id uuid, gap_starts date, gap_ends date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
+-- after it. Needs a manager.`,
+    name: fn("split_leave_request"),
+    args: "request_id uuid, gap_starts date, gap_ends date",
+    returns: "jsonb",
+    language: "plpgsql",
+    security: "definer",
+    body: `#variable_conflict use_column
 declare
   v_old ${requests}%rowtype;
   v_row ${requests}%rowtype;
@@ -1010,155 +764,66 @@ ${measure({
     'request', (select ${requestJson("x", approvals === undefined ? "" : "v_approval")} from ${requests} x where x.${q("id")} = v_old.${q("id")}),
     'split', ${requestJson("v_row", approvals === undefined ? "" : "v_approval")}
   );
-end;
-$$;
-${userGrant(`${fn("split_leave_request")}(uuid, date, date)`)}
-`;
-
-  const startKeys = [
-    { expr: `x.${q("startsOn")}`, dir: "asc", type: "date" },
-    { expr: `x.${q("createdAt")}`, dir: "asc", type: "timestamptz" },
-    { expr: `x.${q("id")}`, dir: "asc", type: "uuid" },
-  ] as const;
-
-  const pageList = {
-    name: "page_leave_requests",
-    from: `(select r.*, ${status("r", "p")} as leave_status from ${requests} r${joinApproval("r", "p")})`,
-    alias: "x",
-    where: [
-      `x.${q("tenant")} = page_leave_requests.tenant`,
-      owner.employee
-        ? `(v_everyone or x.${q("employee")} = v_owner)`
-        : `(case when v_everyone then true when v_user_arg is not null then x.${q("user")} = v_user_arg else x.${q("user")} = auth.uid() end)`,
-      filterAny("status", "x.leave_status"),
-      filterAny("typeId", `x.${q("type")}::text`),
-      `(v_from is null or x.${q("endsOn")} >= v_from)`,
-      `(v_to is null or x.${q("startsOn")} <= v_to)`,
-      `(v_search is null${ctx.has("requests", "note") ? ` or (x.${q("note")} ilike v_search and ${noteReader("x")})` : ""} or exists (select 1 from ${types} st where st.${ty("id")} = better_supabase.try_column_type(x.${q("type")}::text, (null::${types}).${ty("id")}) and st.${ty("name")} ilike v_search))`,
-      ...(leaveConfidential(ctx)
-        ? [
-            `(v_confidential or ${owner.employee ? `${ctx.fn("leave_is_mine")}(x.${q("tenant")}, x.${q("employee")})` : `x.${q("user")} = auth.uid()`} or not exists (select 1 from ${types} lc where lc.${ty("id")} = better_supabase.try_column_type(x.${q("type")}::text, (null::${types}).${ty("id")}) and lc.${ctx.col("types", "confidential")}))`,
-          ]
-        : []),
-    ],
-    keys: startKeys,
-    sorts: {
-      startsOn: startKeys,
-      endsOn: [
-        { expr: `x.${q("endsOn")}`, dir: "desc", type: "date" },
-        { expr: `x.${q("id")}`, dir: "asc", type: "uuid" },
-      ],
-      createdAt: [
-        { expr: `x.${q("createdAt")}`, dir: "desc", type: "timestamptz" },
-        { expr: `x.${q("id")}`, dir: "asc", type: "uuid" },
-      ],
+end;`,
+    access: {
+      kind: "user",
+      signature: `${fn("split_leave_request")}(uuid, date, date)`,
     },
-    facets: { status: "x.leave_status", typeId: `x.${q("type")}::text` },
-    rowJson: requestJson("x", "p", "x.leave_status"),
-    defaultLimit: 100,
-    maxLimit: 500,
+  })}\n`;
+
+  const { listSql, pageSql } = leaveQueryFunctionsSql({
+    ctx,
+    owner,
+    types,
+    requests,
+    ty,
+    q,
+    fn,
+    request,
+    read,
+    idType,
+    listBase,
+    approvalVar,
+    approvalRow,
+    loadApproval,
+    joinApproval,
+    status,
+    requestJson,
+    mineRow,
+    noteReader,
+    forbidden,
     invalid,
-  } as const;
+  });
 
-  const pageSql = `
--- The requests that overlap a date range as a keyset page, soonest first (ADR
--- 1077): the caller's, or everyone's with the read permission. filters is
--- { everyone, userId, employeeId, from, to (dates), status, typeId (each a value
--- or a list), search (note, type name), sort (startsOn, endsOn, createdAt),
--- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function ${fn("page_leave_requests")}(tenant ${idType}, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_filters jsonb := coalesce(page_leave_requests.filters, '{}'::jsonb);
-  v_reader boolean := ${SERVICE_CALLER} or ${ctx.can("tenant", "page_leave_requests.tenant", read)};${
-    leaveConfidential(ctx)
-      ? `
-  v_confidential boolean := ${leaveConfidentialReader(ctx, "page_leave_requests.tenant")};`
-      : ""
-  }
-  v_everyone boolean := coalesce(${filterFirst("everyone")}::boolean, false);
-  v_user_arg uuid := ${filterFirst("userId")}::uuid;
-  v_employee_arg uuid := ${filterFirst("employeeId")}::uuid;
-  v_from date := ${filterFirst("from")}::date;
-  v_to date := ${filterFirst("to")}::date;
-  v_search text := ${searchPattern()};${owner.declare}
-  ${listDeclare(pageList)}
-begin
-${
-  owner.employee
-    ? `  ${owner.resolve("page_leave_requests.tenant", "v_user_arg", "v_employee_arg")}
-  if not v_reader and (v_everyone
-    or not ((coalesce(v_user = auth.uid(), false) and ${ctx.can("tenant", "page_leave_requests.tenant", request)}) or ${owner.manages("page_leave_requests.tenant", "v_owner")})) then
-    ${forbidden("not allowed to read this employee's leave")}
-  end if;`
-    : `  if not (v_reader or ${ctx.can("tenant", "page_leave_requests.tenant", request)}) then
-    ${forbidden("not allowed to list leave requests")}
-  end if;
-  if not v_reader and (v_everyone or (v_user_arg is not null and v_user_arg is distinct from auth.uid())) then
-    ${forbidden("not allowed to read another member's leave")}
-  end if;`
-}
-  ${listBody(pageList)}
-end;
-$$;
-${userGrant(`${fn("page_leave_requests")}(${idType}, jsonb)`)}
-
--- One request by id, when the caller may read it: their own, or any with the
--- read permission. It reads the table as its owner, so an app that revokes
--- the note column from authenticated still gets it here.
-create or replace function ${fn("get_leave_request")}(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  v_row ${requests}%rowtype;${approvalVar}
-begin
-  select * into v_row from ${requests} x where x.${q("id")} = get_leave_request.request_id;
-  if not found or not (${SERVICE_CALLER} or coalesce(${mineRow("v_row")}, false) or (${ctx.can("tenant", `v_row.${q("tenant")}`, read)}${leaveConfidentialFilter(ctx, `v_row.${q("type")}`, leaveConfidentialReader(ctx, `v_row.${q("tenant")}`))})) then
-    ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
-  end if;${loadApproval}
-  return ${requestJson("v_row", approvalRow)};
-end;
-$$;
-${userGrant(`${fn("get_leave_request")}(uuid)`)}
-`;
-
-  return `${schemaPreamble(ctx)}
-${owner.helper}${tables}${employeeKey}${appBalances ? leaveBalanceFunctions(ctx, { owner, pending }) : leaveLedgerFunctions(ctx, { owner, pending })}
--- The working days (options.workingDays) from one date to another, inclusive.
-create or replace function ${fn("leave_working_days")}(starts_on date, ends_on date)
-returns integer
-language sql
-immutable
-set search_path = ''
-as $$
-  select count(*)::integer
+  const workingDaysSql = sqlFunction({
+    comment: `-- The working days (options.workingDays) from one date to another, inclusive.`,
+    name: fn("leave_working_days"),
+    args: "starts_on date, ends_on date",
+    returns: "integer",
+    language: "sql",
+    volatility: "immutable",
+    body: `  select count(*)::integer
   from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (${working})
-$$;
-${userGrant(`${fn("leave_working_days")}(date, date)`)}
+  where extract(isodow from d)::integer = any (${working})`,
+    access: {
+      kind: "user",
+      signature: `${fn("leave_working_days")}(date, date)`,
+    },
+  });
 
--- Creates or updates a leave type by key. Without a key column, key is the
+  const upsertTypeSql = sqlFunction({
+    comment: `-- Creates or updates a leave type by key. Without a key column, key is the
 -- id of the type to update, and any other key creates one. auto_approve:
--- its requests need no approval.
-drop function if exists ${fn("upsert_leave_type")}(${idType}, text, text, text, boolean, boolean, numeric, numeric, text);
-create or replace function ${fn("upsert_leave_type")}(tenant ${idType}, key text, name text, unit text default 'days', paid boolean default true, tracked boolean default true, allowance numeric default null, carryover_max numeric default null, color text default null, auto_approve boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
+-- its requests need no approval.`,
+    drops: [
+      `drop function if exists ${fn("upsert_leave_type")}(${idType}, text, text, text, boolean, boolean, numeric, numeric, text);`,
+    ],
+    name: fn("upsert_leave_type"),
+    args: `tenant ${idType}, key text, name text, unit text default 'days', paid boolean default true, tracked boolean default true, allowance numeric default null, carryover_max numeric default null, color text default null, auto_approve boolean default null`,
+    returns: "jsonb",
+    language: "plpgsql",
+    security: "definer",
+    body: `#variable_conflict use_column
 declare
   v_row ${types}%rowtype;
 begin
@@ -1174,38 +839,47 @@ begin
   }
 ${typeUpsert}
   return ${typeJson("v_row")};
-end;
-$$;
-${userGrant(`${fn("upsert_leave_type")}(${idType}, text, text, text, boolean, boolean, numeric, numeric, text, boolean)`)}
+end;`,
+    access: {
+      kind: "user",
+      signature: `${fn("upsert_leave_type")}(${idType}, text, text, text, boolean, boolean, numeric, numeric, text, boolean)`,
+    },
+  });
 
-${typeArchiveFunctions({ ctx, fail, forbidden, manage, read, request, typeJson })}
-
-create or replace function ${fn("list_leave_types")}(tenant ${idType}, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select coalesce(jsonb_agg(${typeJson("x")} order by x.${ty("name")}), '[]'::jsonb)
+  const listTypesSql = sqlFunction({
+    name: fn("list_leave_types"),
+    args: `tenant ${idType}, archived boolean default false`,
+    returns: "jsonb",
+    language: "sql",
+    volatility: "stable",
+    security: "invoker",
+    body: `  select coalesce(jsonb_agg(${typeJson("x")} order by x.${ty("name")}), '[]'::jsonb)
   from ${types} x
   where x.${ty("tenant")} = list_leave_types.tenant
-    and (coalesce(list_leave_types.archived, false) or x.${ty("archivedAt")} is null)
-$$;
-${userGrant(`${fn("list_leave_types")}(${idType}, boolean)`)}
+    and (coalesce(list_leave_types.archived, false) or x.${ty("archivedAt")} is null)`,
+    access: {
+      kind: "user",
+      signature: `${fn("list_leave_types")}(${idType}, boolean)`,
+    },
+  });
 
--- Asks for leave and opens its approval. A day type books working days
+  const requestLeaveSql = sqlFunction({
+    comment: `-- Asks for leave and opens its approval. A day type books working days
 -- (half a day for a morning or afternoon); an hours type books hours.
 -- Without options.allowNegative the request can't exceed the balance of
--- the period it starts in. fields: the extra columns to set.
-${requestTypes === requestBase ? "" : `${dropSignatures(fn("request_leave"), requestBase)}\n`}${extra.drop(fn("request_leave"), requestTypes)}
-create or replace function ${fn("request_leave")}(tenant ${idType}, type_id uuid, starts_on date, ends_on date, partial text default 'full', hours numeric default null, note text default null${requestParams}${extra.param})
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
+-- the period it starts in. fields: the extra columns to set.`,
+    drops: [
+      ...(requestTypes === requestBase
+        ? []
+        : [dropSignatures(fn("request_leave"), requestBase)]),
+      extra.drop(fn("request_leave"), requestTypes).trimEnd(),
+    ],
+    name: fn("request_leave"),
+    args: `tenant ${idType}, type_id uuid, starts_on date, ends_on date, partial text default 'full', hours numeric default null, note text default null${requestParams}${extra.param}`,
+    returns: "jsonb",
+    language: "plpgsql",
+    security: "definer",
+    body: `#variable_conflict use_column
 declare
   v_me uuid := auth.uid();
   v_type ${types}%rowtype;
@@ -1276,19 +950,22 @@ ${overlapCheck("request_leave.tenant", "request_leave.starts_on", "request_leave
   ${requestRecord("leave_request.requested", "v_row", "requested leave")}${autoApproved}
   ${ctx.hook("after_leave_request", [["uuid", `v_row.${q("id")}`]])}
   return ${requestJson("v_row", approvalRow)};
-end;
-$$;
-${userGrant(`${fn("request_leave")}(${requestTypes}${extra.type})`)}
+end;`,
+    access: {
+      kind: "user",
+      signature: `${fn("request_leave")}(${requestTypes}${extra.type})`,
+    },
+  });
 
--- Books the leave once the approval is final: approved_at and, for a
--- tracked type, a taken entry. Approvals calls it; it isn't granted to anyone.
-create or replace function ${fn("approve_leave_request")}(request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
+  const approveLeaveSql = sqlFunction({
+    comment: `-- Books the leave once the approval is final: approved_at and, for a
+-- tracked type, a taken entry. Approvals calls it; it isn't granted to anyone.`,
+    name: fn("approve_leave_request"),
+    args: "request_id uuid",
+    returns: "void",
+    language: "plpgsql",
+    security: "definer",
+    body: `declare
   v_row ${requests}%rowtype;
 begin
   ${requireTouched(
@@ -1300,20 +977,23 @@ begin
   perform ${fn("leave_post")}(v_row.${q("tenant")}, v_row.${owner.column}, v_row.${q("type")}, 'taken', -v_row.${q("amount")}, ${period("v_row")}, v_row.${q("id")})
   from ${types} t where t.${ty("id")} = v_row.${q("type")} and t.${ty("tracked")};
   ${requestRecord("leave_request.approved", "v_row", "approved leave")}
-end;
-$$;
-revoke execute on function ${fn("approve_leave_request")}(uuid) from public, anon, authenticated;
-${decidedFunction}
--- Cancels a request: the requester before it starts, or a manager any
+end;`,
+    access: {
+      kind: "internal",
+      signature: `${fn("approve_leave_request")}(uuid)`,
+    },
+  });
+
+  const cancelLeaveSql = sqlFunction({
+    comment: `-- Cancels a request: the requester before it starts, or a manager any
 -- time. A pending approval is cancelled with it; approved leave goes back
--- to the balance.
-create or replace function ${fn("cancel_leave_request")}(request_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
+-- to the balance.`,
+    name: fn("cancel_leave_request"),
+    args: "request_id uuid",
+    returns: "jsonb",
+    language: "plpgsql",
+    security: "definer",
+    body: `declare
   v_row ${requests}%rowtype;${approvalVar}
   v_manager boolean;
 begin
@@ -1354,67 +1034,27 @@ ${
     returning * into v_row;${loadApproval}
   ${requestRecord("leave_request.cancelled", "v_row", "cancelled leave")}
   return ${requestJson("v_row", approvalRow)};
-end;
-$$;
-${userGrant(`${fn("cancel_leave_request")}(uuid)`)}
+end;`,
+    access: { kind: "user", signature: `${fn("cancel_leave_request")}(uuid)` },
+  });
+
+  return `${schemaPreamble(ctx)}
+${owner.helper}${tables}${employeeKey}${appBalances ? leaveBalanceFunctions(ctx, { owner, pending }) : leaveLedgerFunctions(ctx, { owner, pending })}
+${workingDaysSql}
+
+${upsertTypeSql}
+
+${typeArchiveFunctions({ ctx, fail, forbidden, manage, read, request, typeJson })}
+
+${listTypesSql}
+
+${requestLeaveSql}
+
+${approveLeaveSql}
+${decidedFunction}
+${cancelLeaveSql}
 ${statusMode ? decide : selfDecides}${editFunctions}${leaveFeed(ctx)}${leaveCalendar(ctx, read, mineRow)}
--- Requests that overlap a date range, earliest first: the caller's, or
--- everyone's with the read permission.
-${owner.employee ? `drop function if exists ${fn("list_leave_requests")}(${listBase});\n` : ""}create or replace function ${fn("list_leave_requests")}(tenant ${idType}, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100${owner.employee ? ", employee_id uuid default null" : ""})
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  v_reader boolean := ${SERVICE_CALLER} or ${ctx.can("tenant", "list_leave_requests.tenant", read)};${
-    leaveConfidential(ctx)
-      ? `
-  v_confidential boolean := ${leaveConfidentialReader(ctx, "list_leave_requests.tenant")};`
-      : ""
-  }
-  v_rows jsonb;${owner.declare}
-begin
-${
-  owner.employee
-    ? `  ${owner.resolve("list_leave_requests.tenant", "list_leave_requests.user_id", "list_leave_requests.employee_id")}
-  if not v_reader and (coalesce(list_leave_requests.everyone, false)
-    or not ((coalesce(v_user = auth.uid(), false) and ${ctx.can("tenant", "list_leave_requests.tenant", request)}) or ${owner.manages("list_leave_requests.tenant", "v_owner")})) then
-    ${forbidden("not allowed to read this employee's leave")}
-  end if;`
-    : `  if not (v_reader or ${ctx.can("tenant", "list_leave_requests.tenant", request)}) then
-    ${forbidden("not allowed to list leave requests")}
-  end if;
-  if not v_reader and (coalesce(list_leave_requests.everyone, false) or (list_leave_requests.user_id is not null and list_leave_requests.user_id is distinct from auth.uid())) then
-    ${forbidden("not allowed to read another member's leave")}
-  end if;`
-}
-  select coalesce(jsonb_agg(z.item order by z.starts, z.created), '[]'::jsonb) into v_rows
-  from (
-    select ${requestJson("r", "p")} as item, r.${q("startsOn")} as starts, r.${q("createdAt")} as created
-    from ${requests} r${joinApproval("r", "p")}
-    where r.${q("tenant")} = list_leave_requests.tenant
-      and ${
-        owner.employee
-          ? `(coalesce(list_leave_requests.everyone, false) or r.${q("employee")} = v_owner)`
-          : `(case
-        when coalesce(list_leave_requests.everyone, false) then true
-        when list_leave_requests.user_id is not null then r.${q("user")} = list_leave_requests.user_id
-        else r.${q("user")} = auth.uid()
-      end)`
-      }
-      and (list_leave_requests.status is null or ${status("r", "p")} = list_leave_requests.status)${leaveConfidentialFilter(ctx, `r.${q("type")}`, `(v_confidential or ${owner.employee ? `${ctx.fn("leave_is_mine")}(r.${q("tenant")}, r.${q("employee")})` : `r.${q("user")} = auth.uid()`})`)}
-      and (list_leave_requests.starts is null or r.${q("endsOn")} >= list_leave_requests.starts)
-      and (list_leave_requests.ends is null or r.${q("startsOn")} <= list_leave_requests.ends)
-    order by r.${q("startsOn")}, r.${q("createdAt")}
-    limit ${pageSize("list_leave_requests.page_size", 100, 500)}
-  ) z;
-  return v_rows;
-end;
-$$;
-${userGrant(`${fn("list_leave_requests")}(${listBase}${owner.employee ? ", uuid" : ""})`)}
+${listSql}
 
 ${pageSql}${periodFunctions(ctx, joinApproval("r", "ap"), pendingIn("r", "ap"))}
 `;

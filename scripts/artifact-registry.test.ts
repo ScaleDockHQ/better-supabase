@@ -18,13 +18,13 @@ import { artifactSteps, GENERATED } from "./check-changed.ts";
 const ROOT = join(import.meta.dirname, "..");
 
 // The repo's file list outgrows execFileSync's 1 MiB default output buffer.
-const tracked = execFileSync("git", ["ls-files"], {
-  cwd: ROOT,
-  encoding: "utf-8",
-  maxBuffer: 64 * 1024 * 1024,
-})
+const tracked = execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard"],
+  { cwd: ROOT, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+)
   .split("\n")
-  .filter((file) => file.length > 0);
+  .filter((file) => file.length > 0 && existsSync(join(ROOT, file)));
 
 const scriptsOf = (dir: string): Record<string, string> => {
   // SAFETY: a package.json; only `scripts` is read.
@@ -252,7 +252,10 @@ describe("artifactSteps", () => {
       "packages/better-supabase/src/cli/error-codes.ts",
     ]);
 
-    expect(steps.map((step) => step.name)).toEqual(["fresh error-codes"]);
+    expect(steps.map((step) => step.name)).toEqual([
+      "fresh error-codes",
+      "fresh suppressions",
+    ]);
     expect(notes).toEqual([]);
   });
 

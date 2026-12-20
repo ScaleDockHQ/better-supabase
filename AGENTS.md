@@ -1,168 +1,81 @@
 # better-supabase agent guide
 
-This guide is for agents and humans changing this repository. Apps that use
-better-supabase get the consumer skills in `packages/better-supabase/skills`
-instead. `CLAUDE.md` is the one line `@AGENTS.md`; put everything here or in
-a rule.
+Maintainer guide for this repository. Consumer skills ship in
+`packages/better-supabase/skills`. `CLAUDE.md` imports this file (`@AGENTS.md`).
 
-`better-supabase` is an ESM package with subpath exports, plugins and blocks
-(`better-supabase/blocks/*`). Its CLI ships in the same package, from
-`src/cli`, with its dependencies inlined at build time. Docs live in
-`apps/docs` (Fumadocs), examples in `apps/examples/*`, cross-package tests in
-`tests/*`.
+`better-supabase` is an ESM library with subpath exports, plugins, blocks
+(`better-supabase/blocks/*`), and an inlined CLI (`src/cli`). Full workspace
+layout, change checklists, pre-release pins and rule tables live in
+[`docs/agents/reference.md`](docs/agents/reference.md).
 
 ## Commands
 
-- `pnpm install` (pnpm 12, Node 26), then `pnpm check` before you push: lint,
-  typecheck and the mirrored tests of the changed workspaces only (about 7 s
-  on one library file). It is also what the hooks run.
-- `pnpm verify` is the full gate (format, lint, prose, typecheck, Knip,
-  boundaries, tests, doctor, audit). CI runs it on every pull request and on
-  `main`, with the library's unit suite in 18 coverage shards (ADR 1230). Run
-  `verify` locally only to reproduce a CI failure.
-- `pnpm fix` (`ultracite fix`), `pnpm lint`, `pnpm typecheck`, `pnpm test`
-  (no coverage; `pnpm --filter better-supabase test:coverage` is for thresholds).
-- `pnpm supabase:start`, `pnpm supabase:reset:library`, `pnpm supabase:test`,
-  then `pnpm test:integration` on the stack.
-- `pnpm regen` rewrites stale generated files; `pnpm dev:portless` serves the
-  apps on HTTPS `.localhost` URLs.
+- `pnpm install` (pnpm 12, Node 26).
+- `pnpm agent:check --plan [paths...]`: read-only plan of owning workspaces,
+  guides, generated outputs, fast local checks, prerequisites and deferred CI.
+- `pnpm check` (or `pnpm agent:check [paths...]`): fast local check of changed
+  files (format, lint, typecheck, mirrored tests and cheap freshness checks).
+  Hooks run `pnpm check`.
+- `pnpm verify`: full gate across every workspace. Pull request CI runs
+  `.github/workflows/verify.yml` with `affected: true` (static lanes, affected
+  workspace typechecks/tests, and 18 `better-supabase` coverage shards when the
+  library is affected; ADR 1230), plus integration shards when stack inputs
+  change. Pushes to `main` run the full `pnpm verify` across every workspace.
+  Run `pnpm verify` locally only to reproduce a CI failure.
+- `pnpm fix` (`ultracite fix`), `pnpm regen` (rewrites stale generated files),
+  `pnpm block:prove <block>` (unit, golden, pgTAP and integration for a block),
+  `pnpm suppressions:check`, `pnpm check:agent-docs`, `pnpm check:prose`,
+  `pnpm check:no-permdock`.
+- Stack commands: `pnpm supabase:start`, `pnpm supabase:reset:library`,
+  `pnpm supabase:test`, `pnpm test:integration`.
 
-Every other script, with what it checks, is in
+Every root script is documented in
 [`docs/agents/commands.md`](docs/agents/commands.md).
 
-## Layout
+## Core invariants
 
-```
-packages/better-supabase/  the library and its CLI, skills/, schemas/, api/exports.json
-packages/next-config/      createNextConfig() and the security headers
-packages/typescript-config/ tsconfig presets
-apps/docs/, apps/marketing/ bettersupabase.com/docs and bettersupabase.com
-apps/examples/*            one app per adapter (examples/monorepo/*: one package each)
-tests/*                    bundle size, type matrix and benchmark, validation projects
-supabase/                  the local stack: schemas/, migrations/, tests/ (pgTAP)
-scripts/                   repo checks and release scripts (Node type stripping)
-docs/agents/, docs/decisions/ agent corrections by topic, and the ADRs
-.agents/rules/, .agents/skills/ rules (linked from .cursor and .claude) and maintainer skills
-```
+Full text in [`.agents/rules/architecture.mdc`](.agents/rules/architecture.mdc).
 
-The root `oxlint.config.ts` and `oxfmt.config.ts` extend Ultracite and hold
-every lint and format rule; each workspace config extends the root one.
+1. Core runtime depends only on `@standard-schema/spec` and Supabase packages;
+   CLI and Node entries add four exact-pinned parsers/planners (ADR 1171).
+2. Generated code calls inferring functions (`defineSchema`), never `declare module`.
+3. Repository methods return `Result` with plain `DbError`; only `.orThrow()` throws.
+4. Runtime entries import no Node built-ins (`NODE_ENTRIES` lists exceptions).
+5. Rows keep configured casing (`snake` or `camel`); `$client` and `queryRaw`
+   keep database names.
+6. Auth reads cookies via `@supabase/ssr` and only the proxy refreshes tokens.
+7. Plugins and extension interfaces carry `apiVersion: 1`.
+8. Imports stay at module top; lazy loads live in `.agents/rules/lazy-imports.mdc`.
+9. better-supabase never depends on an authorization library; only the Create
+   page names PermDock as one optional choice.
 
-## Invariants
+## Conventions and hard rules
 
-The full text is in `.agents/rules/architecture.mdc`.
+- TypeScript 7.1 native `tsc` everywhere except `tests/types/ts-6` (6.0.3) and
+  `tests/types/ts-7` (7.0.2). Erasable syntax only; `isolatedDeclarations` in
+  packages (explicit return types on exports).
+- Exhaustive `switch` ends with `never`. Type assertions require `// SAFETY:`;
+  no `as unknown as T` outside tests. Do not add unexplained suppressions
+  (`pnpm suppressions:check`).
+- Tests live in each workspace's `tests/` mirroring `src/`. Fix the code, not
+  the test.
+- Never edit generated files by hand (`database.types.ts`, `*.generated.*`,
+  `api/exports.json`); use `pnpm regen`.
+- Never edit a pushed migration; edit `supabase/schemas` and generate a new one.
+- Never commit secrets or bypass `minimumReleaseAge`.
+- Prose follows [`.agents/rules/writing.mdc`](.agents/rules/writing.mdc)
+  (`pnpm check:prose`). Git and PR workflow follow
+  [`.agents/rules/git-workflow.mdc`](.agents/rules/git-workflow.mdc).
 
-1. The core depends only on `@standard-schema/spec` and the Supabase packages; the CLI and Node entries add four pinned parsers and planners (ADR 1171).
-2. Generated code never uses `declare module`; it calls inferring functions.
-3. Rows keep the configured casing; `$client` and `queryRaw` use database names.
-4. Repository methods return a `Result` with plain `DbError`s; only `.orThrow()` throws.
-5. Event handlers and sinks can never change a result.
-6. Runtime entries import no Node built-ins (`NODE_ENTRIES` lists the exceptions).
-7. Auth never calls the Auth server for a valid token; only the proxy refreshes, through `@supabase/ssr`.
-8. Every followed spec version is pinned in `SPEC_PINS`.
-9. Every public API has a docs page and an example.
-10. Plugins and extension interfaces are versioned (`apiVersion: 1`).
-11. `@supabase/postgrest-typegen` is an optional peer that only the CLI loads.
-12. Imports stay at the top; lazy loads are listed in `.agents/rules/lazy-imports.mdc`.
-13. Splinter lints are fetched at a pinned commit and hash, never vendored.
-14. Never bypass `minimumReleaseAge`; if a release is too new, pin the previous one.
-15. better-supabase never depends on an authorization library; only the Create page names PermDock, as one optional choice.
+## Topic notes
 
-## Conventions
-
-- Exhaustive `switch` over unions ends in a `never` check.
-- Tests sit in the workspace's `tests/` folder and mirror the `src/` path.
-- A type assertion carries a `SAFETY:` comment; `as unknown as T` is rejected
-  outside tests. Prefer a type guard or a schema parse.
-- Only erasable syntax, and `isolatedDeclarations` in packages: exported
-  functions have explicit return types.
-- TypeScript 7.1 (`tsc` is the native one) everywhere except `tests/types/ts-6`
-  (6.0.3) and `tests/types/ts-7` (7.0.2, the `ts70` catalog), which keep the
-  older compilers consumers may use under test.
-- Docs pages, prose and comments follow `.agents/rules/writing.mdc` and
-  `.agents/rules/docs-content.mdc`.
-
-## Agent workflow
-
-Bundle related work into few PRs to spare CI (independent work may have its
-own), Conventional Commits, `pnpm check` before every push, and `pnpm verify` in
-CI (`.agents/rules/git-workflow.mdc`, ADR 0686). Read the
-`docs/agents` page for the area first, and add a correction there when an
-agent needs it twice.
-
-## When you change X, also update Y
-
-| Change                                 | Also update                                                                                                                                                                                        |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A subpath                              | exports map, `tsdown.config.ts`, `pnpm regen exports bundle`, README table                                                                                                                         |
-| A public export                        | `pnpm regen exports`, review the `api/exports.json` diff                                                                                                                                           |
-| An env key                             | the app's `env.ts`, all three Vercel environments, `turbo.json`, `.env.example`                                                                                                                    |
-| A CLI command or flag                  | its docs page under `cli/`, the help snapshot, the changeset                                                                                                                                       |
-| A dependency bump                      | the catalog pin, "Pre-release pins", the changeset or commit note, an ADR                                                                                                                          |
-| A `typescript` bump                    | `oxlint-tsgolint` in the same commit                                                                                                                                                               |
-| A Next.js bump                         | run `next dev` once in each Next.js app                                                                                                                                                            |
-| A file move                            | Knip entries, the `tests/` mirror path, the folder's `meta.json` for a docs page                                                                                                                   |
-| A rename                               | the docs Naming page (`docs:drift` checks `lib/supabase/*` names), the changeset's old-to-new table                                                                                                |
-| A block's permission key               | `OPERATIONS`, `MODULE_PERMISSION_SCOPES` and `DEFAULT_ROLES` in `src/sql/modules`, the manifest's `entities.<key>.permissions`, `pnpm regen` (writes the catalog migration), the block's docs page |
-| The access token hook's claims         | `supabase/tests/database/permission_claim_bitset.test.sql` (the bitset claim stays under 160 bytes), the permissions docs page                                                                     |
-| A list option that has a per-call form | the `ListExtra` type, `list.mdx` and the config's own doc comment                                                                                                                                  |
-| A perf-sensitive change                | the bundle (with the CLI startup entry), type and benchmark baselines, before and after numbers in the commit                                                                                      |
-| A user-visible change                  | a changeset (`pnpm changeset`)                                                                                                                                                                     |
-
-The rows for each area are in `.agents/rules/also-update-library.mdc`,
-`also-update-blocks.mdc` and `also-update-repo.mdc`.
-
-## Hard rules
-
-- `pnpm check` passes before every push and CI runs `pnpm verify`. Fix the code, not the test.
-- Never commit secrets. Server-only keys never get a `NEXT_PUBLIC_` prefix,
-  and `.env.example` lists keys without values.
-- Never edit generated files by hand (`database.types.ts`, the examples'
-  `src/lib/supabase/*`, `api/exports.json`).
-- Never change a pushed migration. Edit `supabase/schemas` and generate a new one.
-- Never turn a lint rule off without a comment that gives the reason and the finding count.
-- Pin exact versions in the catalog, and never bypass `minimumReleaseAge`.
-
-## Decisions
-
-One ADR per decision in `docs/decisions` (copy `0000-template.md`, then run `pnpm adrs` to
-write the index). Baseline raises, dependency moves, list, archive and import
-rollouts edit their living record (1290 to 1294), not a new ADR. `scripts/check-adrs.ts` checks the index and `archive/`.
-
-## Pre-release pins
-
-| Package                           | Version        | Why                                                         |
-| --------------------------------- | -------------- | ----------------------------------------------------------- |
-| `@orpc/server`                    | 2.0.0-beta.54  | `better-supabase/orpc` targets oRPC 2, which has no stable  |
-| `@orpc/contract`, `@orpc/openapi` | 2.0.0-beta.54  | move with `@orpc/server`                                    |
-| `c12`                             | 4.0.0-rc.4     | loads a `.ts` config through Node type stripping (ADR 0003) |
-| `@supabase/pg-delta`              | 1.0.0-alpha.66 | `db diff` plans with its library (ADR 1171)                 |
-| `@supabase/pg-topo`               | 1.0.0-alpha.10 | pg-delta's peer (ADR 1171)                                  |
-| `@supabase/pg-parser`             | 0.1.7          | reads SQL, 0.x (ADR 1171)                                   |
-| `oxc-parser`                      | 0.163.0        | reads TypeScript, 0.x (ADR 1171)                            |
-
-Move each to its stable release when it ships, and update this list.
-
-## Rules and agent notes
-
-| Rule (`.agents/rules`)                    | Applies to                                   |
-| ----------------------------------------- | -------------------------------------------- |
-| `architecture`, `writing`, `git-workflow` | always                                       |
-| `code-conventions`                        | TypeScript files                             |
-| `lazy-imports`                            | `packages/better-supabase/src/**`            |
-| `also-update-library`, `-blocks`, `-repo` | the library, blocks and SQL, the repo        |
-| `docs-content`                            | `apps/docs/content/**`                       |
-| `local-dev-portless-agent-browser`        | `apps/**`                                    |
-| `maintainer-skills`                       | skills, `skills-lock.json`, plugin manifests |
-
-Agent notes, by topic: [`adapters`](docs/agents/adapters.md),
-[`blocks`](docs/agents/blocks.md), [`cli`](docs/agents/cli.md),
-[`commands`](docs/agents/commands.md),
+Read the note for the area you touch before editing:
+[`adapters`](docs/agents/adapters.md), [`blocks`](docs/agents/blocks.md),
+[`cli`](docs/agents/cli.md), [`commands`](docs/agents/commands.md),
 [`core`](docs/agents/core.md), [`database`](docs/agents/database.md),
-[`eve`](docs/agents/eve.md),
-[`formatting`](docs/agents/formatting.md),
-[`providers`](docs/agents/providers.md), [`nextjs`](docs/agents/nextjs.md),
-[`tooling`](docs/agents/tooling.md) and
+[`eve`](docs/agents/eve.md), [`formatting`](docs/agents/formatting.md),
+[`nextjs`](docs/agents/nextjs.md), [`providers`](docs/agents/providers.md),
+[`reference`](docs/agents/reference.md), [`tooling`](docs/agents/tooling.md),
 [`vercel-upstream-issues`](docs/agents/vercel-upstream-issues.md).
 
 <!-- BEGIN:turborepo-agent-rules -->

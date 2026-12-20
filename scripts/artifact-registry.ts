@@ -132,6 +132,25 @@ export const ARTIFACTS: readonly Artifact[] = [
     checkSeconds: 0.1,
   },
   {
+    name: "block-permissions",
+    summary:
+      "generated permission operations, scopes, default grants and SQL registry from block *-meta.ts declarations",
+    kind: "generated",
+    inputs: [
+      `${LIB}/src/sql/block-permissions.ts`,
+      `${LIB}/src/sql/modules/*-meta.ts`,
+      "scripts/build-block-permissions.ts",
+    ],
+    outputs: [
+      `${LIB}/src/sql/modules/block-permissions.generated.ts`,
+      `${LIB}/src/sql/block-registry.generated.ts`,
+    ],
+    write: pnpm("block-permissions"),
+    check: pnpm("block-permissions:check"),
+    needs: [],
+    checkSeconds: 0.2,
+  },
+  {
     name: "emoji-data",
     summary: "the RGI emoji table",
     kind: "generated",
@@ -531,6 +550,22 @@ export const ARTIFACTS: readonly Artifact[] = [
     check: pnpm("check:test-budget"),
     needs: [],
     checkSeconds: 0.1,
+  },
+  {
+    name: "suppressions",
+    summary: "the suppression budget ratchet for library and script sources",
+    kind: "baseline",
+    inputs: [`${LIB}/src/**`, "scripts/*.ts"],
+    excludes: [
+      `${LIB}/src/**/*.generated.ts`,
+      "scripts/*.test.ts",
+      "scripts/check-suppression-budget.ts",
+    ],
+    outputs: ["scripts/suppression-budget.json"],
+    write: pnpm("suppressions:update"),
+    check: pnpm("suppressions:check"),
+    needs: [],
+    checkSeconds: 0.4,
   },
   {
     name: "bundle",
