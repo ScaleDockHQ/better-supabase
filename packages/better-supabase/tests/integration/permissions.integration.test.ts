@@ -190,7 +190,7 @@ describe.skipIf(!live)("access contract against the local database", () => {
       ids: [],
       member: false,
     });
-    expect(rows.unmapped).toMatchObject({ invite: false, audit: true });
+    expect(rows.unmapped).toMatchObject({ invite: false, audit: false });
     expect(rows.capped).toMatchObject({ invite: true, audit: false, ids: [] });
     expect(rows.support).toMatchObject({ invite: true, audit: true });
   });
