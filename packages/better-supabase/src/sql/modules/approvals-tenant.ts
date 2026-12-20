@@ -25,7 +25,10 @@ import {
 import { approvalConditions } from "./approvals-conditions.ts";
 import { effectivePolicySql, level } from "./approvals-effective.ts";
 import { approvalPolicies, floorsJson } from "./approvals-policies.ts";
-import { fieldsWithoutRequestColumns } from "./approvals-request-columns.ts";
+import {
+  fieldsWithoutRequestColumns,
+  serviceFieldsCheck,
+} from "./approvals-request-columns.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 /** The table `options.tenantPolicies` adds, for the module's names. */
@@ -970,7 +973,7 @@ begin
   if not v_service and request_approval.subject_type in (${helpers.blockFiled.map((type) => sqlString(type)).join(", ")}) then
     ${fail("APPROVAL_SUBJECT_BLOCK_FILED", "the block that owns this subject type files its approval requests")}
   end if;`
-  }
+  }${serviceFieldsCheck(ctx, extras, "request_approval.fields", "v_service")}
   if request_approval.requested_by is not null and not v_service and request_approval.requested_by is distinct from auth.uid() then
     ${fail("APPROVAL_FORBIDDEN", "only the service role files a request for another user")}
   end if;

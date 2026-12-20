@@ -55,6 +55,13 @@ export type ApprovalsSqlOptions = {
    */
   readonly externalApprovers?: boolean;
   /**
+   * Columns the app adds to `approval_requests` that only the service role sets
+   * through `request_approval`'s `fields`, such as the agent run, tool call or
+   * workflow a request came from. Any other caller passing one gets
+   * `APPROVAL_FORBIDDEN`. Default none.
+   */
+  readonly serviceFields?: readonly string[];
+  /**
    * Columns the app adds to `approval_policies`, such as a description. Needs
    * `tenantPolicies`; `savePolicy` writes them from `fields`.
    */
@@ -70,6 +77,7 @@ export const approvalsSqlOptions: BlockOptionsSchema<ApprovalsSqlOptions> =
     notifications: option.boolean({ default: true }),
     emailLinks: option.unknown<ApprovalLinkOptions>(),
     externalApprovers: option.boolean({ default: false }),
+    serviceFields: option.strings(),
     requestColumns:
       option.unknown<
         Readonly<Record<string, Readonly<Record<string, string>>>>

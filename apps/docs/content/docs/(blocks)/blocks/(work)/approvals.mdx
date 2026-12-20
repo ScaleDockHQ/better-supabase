@@ -636,6 +636,18 @@ const client = createApprovals({
 });
 ```
 
+Any caller who may file a request sets these fields. A column that records
+where a request came from, such as the agent run, tool call or workflow behind
+it, belongs to your server: list it in `options.serviceFields` and only the
+service role sets it, while another caller passing it gets `APPROVAL_FORBIDDEN`.
+Each name must be one of the columns your schema files add.
+
+```ts title="better-supabase.config.ts"
+approvals: {
+  options: { serviceFields: ["agent_run_id", "tool_call_id", "source"] },
+},
+```
+
 Columns you add to `approval_policies` with `alter table` in your own schema files are fields of the block ([details](/docs/blocks/sql#columns-your-files-add-to-a-block-table)): the same way, such as a description. It needs `tenantPolicies`. `savePolicy` writes them from `fields`, where a key left out keeps its value, and `listPolicies` and `savePolicy` return them under `fields`.
 
 ```ts
