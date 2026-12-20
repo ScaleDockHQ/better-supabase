@@ -58,6 +58,7 @@ export const ERROR_CODES = [
   {"code":"ACTIVITY_TRANSCRIPT_INVALID"},
   {"code":"ACTIVITY_TYPE_INVALID","message":"unknown activity type"},
   {"code":"ACTOR_READ_ONLY","message":"This session is read-only"},
+  {"code":"ACTOR_SESSION_ENDED","message":"This session has ended"},
   {"code":"ADVISORY_EMPTY","message":"an advisory needs at least one vulnerability before it is published"},
   {"code":"ADVISORY_FINAL","message":"a final advisory can"},
   {"code":"ADVISORY_REVISION_IMMUTABLE","message":"a published revision can"},

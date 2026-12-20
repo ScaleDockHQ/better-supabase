@@ -38,6 +38,22 @@ export function candidateSubjectIdType(
   return subject?.config.idType ?? "text";
 }
 
+/**
+ * Refuses a token whose session was signed out, revoked or banned, when the
+ * sessions module is installed. Security definer functions skip the restrictive
+ * `bsb_session_active` policies, so they check it themselves.
+ */
+export function sessionLiveCheck(ctx: BlockSqlContext): string {
+  if (!ctx.installed("sessions")) {
+    return "";
+  }
+
+  return `
+  if not (select better_supabase.session_active()) then
+    ${fail("ACTOR_SESSION_ENDED", "This session has ended")}
+  end if;`;
+}
+
 export function reviewable(
   check: string | undefined,
   editable: string,

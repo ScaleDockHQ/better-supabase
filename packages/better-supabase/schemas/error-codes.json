@@ -230,6 +230,10 @@
     "message": "This session is read-only"
   },
   {
+    "code": "ACTOR_SESSION_ENDED",
+    "message": "This session has ended"
+  },
+  {
     "code": "ADVISORY_EMPTY",
     "message": "an advisory needs at least one vulnerability before it is published"
   },
