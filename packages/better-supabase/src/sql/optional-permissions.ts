@@ -47,6 +47,7 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
   "time-entries": { purge: "tenant" },
   "data-lifecycle": { deletePlatform: "platform", restore: "tenant" },
   tags: { create: "tenant", update: "tenant", delete: "tenant" },
+  templates: { create: "tenant", update: "tenant", delete: "tenant" },
   webhooks: { create: "tenant", update: "tenant", delete: "tenant" },
   tasks: {
     archive: "tenant",

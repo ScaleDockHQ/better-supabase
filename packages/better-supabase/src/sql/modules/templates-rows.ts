@@ -107,14 +107,72 @@ function settingsCheck(
 }
 
 /**
- * Refuses a caller who may not change the template in `row`: a system one is
- * the service role's, a tenant's needs templates.manage there.
+ * The key a template change checks, as a SQL literal: `permissions.create`,
+ * `update` or `delete` when the app names it, else the manage key.
  */
-function manageGuard(ctx: BlockSqlContext, row: string): string {
-  const manage = ctx.permission("manage", OPERATIONS["templates.manage"]);
+export function templateKey(
+  ctx: BlockSqlContext,
+  action: "create" | "update" | "delete",
+): string {
+  return sqlString(
+    ctx.namedKey(action) ??
+      ctx.permissionKey("manage", OPERATIONS["templates.manage"]),
+  );
+}
+
+/** Who may change templates, by key, as SQL conditions. */
+export interface TemplateAccess {
+  readonly create: string;
+  readonly update: string;
+  readonly remove: string;
+  /**
+   * A system template only the service role changes; a tenant's needs `key`
+   * there, the manage key by default.
+   */
+  readonly may: (tenant: string, key?: string) => string;
+  /** `may` with the update key. */
+  readonly mayUpdate: (tenant: string) => string;
+  /** Upsert_template's check: create for a new template, update otherwise. */
+  readonly save: string;
+}
+
+export function templateAccess(
+  ctx: BlockSqlContext,
+  manage: string,
+): TemplateAccess {
+  const create = templateKey(ctx, "create");
+  const update = templateKey(ctx, "update");
+
+  const may = (tenant: string, key = manage): string =>
+    `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, key)}))`;
+
+  const tenant = "upsert_template.tenant";
+
+  return {
+    create,
+    update,
+    remove: templateKey(ctx, "delete"),
+    may,
+    mayUpdate: (row) => may(row, update),
+    save:
+      create === update
+        ? may(tenant, create)
+        : `(case when upsert_template.template_id is null then ${may(tenant, create)} else ${may(tenant, update)} end)`,
+  };
+}
+
+/**
+ * Refuses a caller who may not change the template in `row`: a system one is
+ * the service role's, a tenant's needs the `action` key there.
+ */
+function manageGuard(
+  ctx: BlockSqlContext,
+  row: string,
+  action: "create" | "update",
+): string {
   const tenant = `${row}.${ctx.col("templates", "tenant")}`;
 
-  return `if not (${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, manage)})) then
+  return `if not (${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, templateKey(ctx, action))})) then
     ${fail("TEMPLATE_FORBIDDEN", "You may not edit this template")}
   end if;`;
 }
@@ -293,7 +351,7 @@ declare
   v_root record;
   v_body jsonb;
 begin
-  ${loadRecord(`select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = pack_template.template;`, fail("TEMPLATE_NOT_FOUND", "No such template", "P0002"), manageGuard(ctx, "v_tpl"))}
+  ${loadRecord(`select * into v_tpl from ${ctx.table("templates")} x where x.${ctx.col("templates", "id")} = pack_template.template;`, fail("TEMPLATE_NOT_FOUND", "No such template", "P0002"), manageGuard(ctx, "v_tpl", "update"))}
   case v_tpl.${ctx.col("templates", "type")}
     ${branches}
     else
@@ -350,7 +408,7 @@ function unpackSql(
 -- root row from body.row, each child list of body.children under it and the
 -- extension, with fresh ids. The body alone is enough, so a system starter
 -- synced with a packed body forks without a stored row of its own. The
--- template must be tenant's and the caller needs templates.manage there.
+-- template must be tenant's and the caller needs the create key there.
 create or replace function ${fn("unpack_template")}(template uuid, version uuid, tenant ${id})
 returns uuid
 language plpgsql
@@ -366,7 +424,7 @@ begin
   if v_tpl.${ctx.col("templates", "tenant")} is distinct from unpack_template.tenant then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  ${manageGuard(ctx, "v_tpl")}
+  ${manageGuard(ctx, "v_tpl", "create")}
   select y.${ctx.col("versions", "body")} into v_body from ${ctx.table("versions")} y
     where y.${ctx.col("versions", "id")} = unpack_template.version and y.${ctx.col("versions", "template")} = v_tpl.${ctx.col("templates", "id")};
   if v_body is null or jsonb_typeof(v_body -> 'row') is distinct from 'object' then

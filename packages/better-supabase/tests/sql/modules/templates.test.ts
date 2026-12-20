@@ -67,3 +67,59 @@ describe("templates module", () => {
     expect(sql).toContain("TEMPLATE_NOT_PUBLISHED");
   });
 });
+
+describe("templates permission keys", () => {
+  const split = sqlOf(["templates"], {
+    modules: {
+      templates: {
+        permissions: {
+          create: "template.create",
+          update: "template.update",
+          delete: "template.delete",
+        },
+      },
+    },
+  });
+
+  const body = (sql: string, name: string): string => {
+    const start = sql.indexOf(
+      `create or replace function "better_supabase"."${name}"(`,
+    );
+
+    const open = sql.indexOf("as $$", start);
+
+    return sql.slice(open, sql.indexOf("$$;", open + 5));
+  };
+
+  it("checks the manage key everywhere without the split keys", () => {
+    const plain = sqlOf(["templates"]);
+
+    expect(plain).not.toMatch(/'templates\.(create|update|delete)'/u);
+    expect(body(plain, "upsert_template")).toContain("'templates.manage'");
+    expect(body(plain, "delete_template")).toContain("'templates.manage'");
+  });
+
+  it.each([
+    ["fork_template", "template.create"],
+    ["unpack_template", "template.create"],
+    ["upsert_template_draft", "template.update"],
+    ["publish_template_version", "template.update"],
+    ["set_default_template", "template.update"],
+    ["pack_template", "template.update"],
+    ["delete_template", "template.delete"],
+  ])("%s checks %s", (name, key) => {
+    const text = body(split, name);
+
+    expect(text).toContain(`'${key}'`);
+    expect(text).not.toContain("'templates.manage'");
+  });
+
+  it("checks create for a new template and update for an existing one", () => {
+    expect(body(split, "upsert_template")).toContain(
+      "case when upsert_template.template_id is null then",
+    );
+    expect(body(split, "upsert_template")).toMatch(
+      /'template\.create'[\s\S]*else[\s\S]*'template\.update'/u,
+    );
+  });
+});

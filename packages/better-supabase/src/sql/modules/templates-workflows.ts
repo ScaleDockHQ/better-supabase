@@ -23,7 +23,8 @@ export function workflowParts(
   shared: {
     readonly builder: BlockSqlContext;
     readonly schemas: boolean;
-    readonly mayManage: (tenant: string) => string;
+    /** Whether the caller may change the template of a tenant. */
+    readonly mayUpdate: (tenant: string) => string;
     /** Whether the caller may read the template at `prefix`. */
     readonly seen: (prefix: string) => string;
   },
@@ -175,7 +176,7 @@ begin
   if not found or not ${shared.seen("v_tpl.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  if not ${shared.mayManage(`v_tpl.${ct("tenant")}`)} then
+  if not ${shared.mayUpdate(`v_tpl.${ct("tenant")}`)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not change this template")}
   end if;
   select * into v_def from ${d} x where x.${cd("id")} = attach_template_workflow.definition;
@@ -212,7 +213,7 @@ begin
   if not found or not ${shared.seen("v_tpl.")} then
     return false;
   end if;
-  if not ${shared.mayManage(`v_tpl.${ct("tenant")}`)} then
+  if not ${shared.mayUpdate(`v_tpl.${ct("tenant")}`)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not change this template")}
   end if;
   delete from ${wf} w where w.${cw("template")} = detach_template_workflow.template_id

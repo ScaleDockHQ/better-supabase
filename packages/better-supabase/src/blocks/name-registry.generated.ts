@@ -2952,7 +2952,7 @@ export interface BlockNameRegistry {
       readonly "runs": "schedule" | "tenant" | "occurrence" | "application" | "createdAt";
     };
     readonly functions: "clone_row" | "delete_template" | "fork_template" | "page_templates" | "publish_template_version" | "record_template_application" | "set_default_template" | "sync_templates" | "template_applications_list" | "template_apply_target" | "template_get" | "template_row_guard" | "template_table" | "template_versions_list" | "templates_get_many" | "templates_list" | "upsert_template" | "upsert_template_draft";
-    readonly actions: "read" | "apply" | "manage";
+    readonly actions: "read" | "apply" | "manage" | "create" | "update" | "delete";
     readonly hooks: "before_template_save" | "after_template_save" | "before_template_apply" | "after_template_apply";
     readonly entities: {
       readonly "template": "id" | "tenant_id" | "scope" | "brand" | "key" | "type" | "name" | "language" | "is_default" | "settings" | "forked_from" | "forked_from_version" | "created_by" | "created_at" | "updated_at";

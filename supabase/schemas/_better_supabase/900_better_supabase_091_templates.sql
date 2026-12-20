@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:0e0386959a8afae3bb05bda83d13e7a7f219e5fcfe9f64ef00512ce7a97f42b2
+-- @bsb-hash sha256:aff3d61df0834355a35226fc664a31a17b8421a52ff6e5a015d67fb6db6c336b
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -175,7 +175,8 @@ grant execute on function "better_supabase"."template_workflow_input_errors"(uui
 
 -- Creates a template (template_id null) or renames it and replaces its
 -- settings. tenant null saves a system template, which only the service
--- role may; a tenant's needs templates.manage there.
+-- role may; a tenant's needs the create key there, or the update key to
+-- change one (both templates.manage unless permissions names them).
 -- fields: the extra columns (columns your schema files add) to set.
 
 create or replace function "better_supabase"."upsert_template"(template_id uuid, tenant uuid, type text, name text, language text, settings jsonb)
@@ -1050,7 +1051,7 @@ grant execute on function "better_supabase"."set_default_template"(uuid, boolean
 
 -- Copies the newest published version of source (a system template, or one
 -- in tenant) into a new template in tenant, published as its version 1, and
--- records the version it copied. templates.manage in tenant.
+-- records the version it copied. The create key in tenant.
 create or replace function "better_supabase"."fork_template"(source uuid, tenant uuid)
 returns jsonb
 language plpgsql
