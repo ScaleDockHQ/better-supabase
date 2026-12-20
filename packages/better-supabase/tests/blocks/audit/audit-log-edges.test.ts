@@ -67,6 +67,7 @@ describe("audit log edges", () => {
     const audit = createAudit<{ ticket: string }>({ transport: t });
 
     const page = await audit.list().orThrow();
+
     expect(page.entries[0]).toMatchObject({
       ...FULL,
       occurredAt: expect.anything(),
@@ -78,6 +79,7 @@ describe("audit log edges", () => {
     ).text();
 
     const ocsf: unknown = JSON.parse(line.trim());
+
     expect(JSON.stringify(ocsf)).toContain("invoices");
   });
 
@@ -138,11 +140,13 @@ describe("audit log edges", () => {
     });
 
     const bare = transport({ reveal_audit_entry: { changes: null } });
+
     expect(
       await createAudit({ transport: bare.t }).reveal("9").orThrow(),
     ).toEqual({ entry: "9" });
 
     const nothing = transport({ reveal_audit_entry: null });
+
     expect(
       await createAudit({ transport: nothing.t }).reveal("9").orThrow(),
     ).toEqual({ entry: "9" });
@@ -356,10 +360,12 @@ describe("audit log edges", () => {
   it("reads a list that is not an array as empty and a non-record row as a bare entry", async () => {
     const none = transport({ list_audit_events: null });
     const page = await createAudit({ transport: none.t }).list().orThrow();
+
     expect(page).toEqual({ entries: [], next: undefined });
 
     const bare = transport({ list_audit_events: [null] });
     const rows = await createAudit({ transport: bare.t }).list().orThrow();
+
     expect(rows.entries[0]!.occurredAt.epochMilliseconds).toBe(0);
   });
 
@@ -401,7 +407,9 @@ describe("audit log edges", () => {
     });
 
     expect(typeof audit.sink().send).toBe("function");
+
     await audit.reveal("1").orThrow();
+
     expect(errors).toHaveLength(1);
   });
 });

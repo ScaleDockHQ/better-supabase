@@ -16,6 +16,7 @@ const sqlOf = (
 describe("custom-fields module", () => {
   it("appends a rank key per tenant and entity on a new definition", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(`"rank" text collate "C" not null default 'V',`);
     expect(sql).toContain(
       `where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity;`,

@@ -81,6 +81,7 @@ describe("tasks module", () => {
 
   it("leaves out the lock when the app maps locked to null", () => {
     const kept = body("tasks");
+
     expect(kept).toContain('"locked" boolean not null default false');
     expect(kept).toContain("TASK_LOCKED");
 
@@ -95,6 +96,7 @@ describe("tasks module", () => {
 
   it("binds work items to pipelines per team with Linear's categories", () => {
     const pipelines = body("pipelines", {}, ["tasks"]);
+
     expect(pipelines).toContain(
       'create trigger bsb_pipeline_task before insert or update of "stage_id", "pipeline_id" on "better_supabase"."tasks"',
     );
@@ -105,6 +107,7 @@ describe("tasks module", () => {
 
   it("checks the create and delete keys and the author's delete", () => {
     const all = body("tasks");
+
     expect(all).toContain('x."created_by" = auth.uid() or');
 
     const keyed = body("tasks", {
@@ -159,6 +162,7 @@ describe("tasks module", () => {
 
   it("renders projects and iterations unless turned off", () => {
     const all = body("tasks");
+
     expect(all).toContain('references "better_supabase"."projects"');
     expect(all).toContain("upsert_iteration");
 
@@ -234,6 +238,7 @@ describe("tasks module", () => {
     expect(quiet).not.toContain("v_claims");
 
     const notified = assignees(body("tasks", {}, ["notifications"]));
+
     expect(notified).toContain("v_new uuid[];");
     expect(notified).toContain("v_claims text;");
   });

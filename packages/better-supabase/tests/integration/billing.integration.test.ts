@@ -90,6 +90,7 @@ describe.skipIf(!live)("billing", () => {
         },
       ]);
       expect(await billing.customer(organization).orThrow()).toBe("cus_test1");
+
       // A second checkout reuses the customer.
       await billing
         .checkout({
@@ -97,6 +98,7 @@ describe.skipIf(!live)("billing", () => {
           options: { price: "price_seat", successUrl: "https://app.test" },
         })
         .orThrow();
+
       expect(
         calls.filter(([name]) => name === "customers.create"),
       ).toHaveLength(1);
@@ -119,6 +121,7 @@ describe.skipIf(!live)("billing", () => {
           created: 1,
         },
       ]);
+
       expect(
         await billing
           .syncSeats({ organizationId: organization, key: "evt" })
@@ -132,7 +135,9 @@ describe.skipIf(!live)("billing", () => {
           options: { idempotencyKey: "seats:si_1:1:2:evt" },
         },
       ]);
+
       const status = await billing.status(organization).orThrow();
+
       expect(status).toMatchObject({
         customerId: "cus_test1",
         seats: 2,
@@ -177,8 +182,10 @@ describe.skipIf(!live)("billing", () => {
       ).not.toContainEqual(
         expect.objectContaining({ organizationId: organization }),
       );
+
       const staff = await s.user("staff");
       await s.asRole(staff, { platform_permissions: ["billing.read"] });
+
       expect((await billing.subscription(organization).orThrow())?.["id"]).toBe(
         "sub_1",
       );
@@ -187,17 +194,21 @@ describe.skipIf(!live)("billing", () => {
           (entry) => entry.organizationId === organization,
         ),
       ).toBe(true);
+
       await s.asRole(staff);
+
       expect(await billing.subscription(organization)).toMatchObject({
         error: { hint: "BILLING_FORBIDDEN" },
       });
       expect(await billing.allSubscriptions()).toMatchObject({
         error: { hint: "BILLING_FORBIDDEN" },
       });
+
       await s.service();
 
       // Members without billing.read cannot read the status.
       await s.asRole(member);
+
       expect(await billing.status(organization)).toMatchObject({
         ok: false,
         error: { hint: "BILLING_FORBIDDEN" },
@@ -310,22 +321,28 @@ describe.skipIf(!live)("billing", () => {
         .orThrow();
 
       expect(invoices.map((row) => row["id"])).toEqual(["in_bs_2", "in_bs_1"]);
+
       await s.asRole(member);
+
       expect(
         (await billing.invoices({ organizationId: organization })).ok,
       ).toBe(false);
       expect(await billing.allInvoices()).toMatchObject({
         error: { hint: "BILLING_FORBIDDEN" },
       });
+
       await s.service();
       const staff = await s.user("staff");
       await s.asRole(staff, { platform_permissions: ["billing.read"] });
+
       expect(
         (
           await billing.invoices({ organizationId: organization }).orThrow()
         ).map((row) => row["id"]),
       ).toEqual(["in_bs_2", "in_bs_1"]);
+
       const open = await billing.allInvoices({ status: "open" }).orThrow();
+
       expect(
         open
           .filter((entry) => entry.organizationId === organization)
@@ -369,6 +386,7 @@ describe.skipIf(!live)("billing", () => {
         },
       ]);
       await s.asRole(owner);
+
       expect(
         await billing
           .taxIds({ organizationId: organization, options: { from: "sync" } })
@@ -391,7 +409,9 @@ describe.skipIf(!live)("billing", () => {
           created: 1,
         },
       ]);
+
       await s.asRole(member);
+
       expect(
         await billing.taxIds({
           organizationId: organization,
@@ -446,6 +466,7 @@ describe.skipIf(!live)("billing", () => {
         "update stripe.invoices set _updated_at = to_timestamp(8) where id = 'in_bs_1'",
       );
       await s.asRole(staff, { platform_permissions: ["billing.read"] });
+
       expect(
         await s.rows(
           `select s.subscription, s.customer_email, s.customer_name, s.status, s.price, s.price_metadata,
@@ -474,7 +495,9 @@ describe.skipIf(!live)("billing", () => {
           cancel_at_period_end: false,
         },
       ]);
+
       await s.service();
+
       expect(
         await s.rows(
           `select o.name, s.plan from better_supabase.billing_platform_subscriptions() s
@@ -527,7 +550,9 @@ describe.skipIf(!live)("billing", () => {
         { status: "open", n: 1, total: 500 },
         { status: "paid", n: 1, total: 1000 },
       ]);
+
       await s.asRole(member);
+
       expect(
         await s.hint(
           "select * from better_supabase.billing_platform_invoices()",
@@ -579,6 +604,7 @@ describe.skipIf(!live)("billing", () => {
         $$;
         grant execute on function ${fn}(uuid) to authenticated;`);
       await s.asRole(member);
+
       expect(
         await s.hint("better_supabase.billing_subscription($1)", [
           organization,
@@ -590,15 +616,19 @@ describe.skipIf(!live)("billing", () => {
           organization,
         ]),
       ).toMatch(/permission denied for function billing_tenant_subscription/);
+
       await s.service();
       await s.client.query("set local role service_role");
+
       expect(
         await s.hint("better_supabase.billing_tenant_subscription($1)", [
           organization,
         ]),
       ).toMatch(/permission denied/);
+
       await s.client.query("reset role");
       await s.asRole(owner);
+
       expect(
         await s.value("better_supabase.billing_subscription($1) ->> 'id'", [
           organization,
@@ -750,6 +780,7 @@ describe.skipIf(!live)("billing", () => {
       });
 
       await s.asRole(owner);
+
       expect(await billing.status(organization).orThrow()).toMatchObject({
         customerId: "cus_1x",
         subscription: {
@@ -800,6 +831,7 @@ describe.skipIf(!live)("billing", () => {
       ).toBe("acct_1x");
 
       await s.service();
+
       expect(
         await billing
           .syncSeats({ organizationId: organization, key: "1x" })
@@ -874,9 +906,11 @@ describe.skipIf(!live)("billing", () => {
       });
 
       await s.asRole(owner);
+
       expect(await billing.allCustomers()).toMatchObject({
         error: { hint: "BILLING_FORBIDDEN" },
       });
+
       await s.service();
       const staff = await s.user("staff");
       await s.asRole(staff, { platform_permissions: ["billing.read"] });
@@ -992,6 +1026,7 @@ describe.skipIf(!live)("billing", () => {
           },
         })
         .orThrow();
+
       expect(calls.at(-1)).toMatchObject([
         "checkout.create",
         { customer_account: "acct_bs_test1" },
@@ -1075,6 +1110,7 @@ describe.skipIf(!live)("billing", () => {
         organizationId: organization,
         options: { returnUrl: "https://app.test" },
       });
+
       expect(calls.at(-1)).toEqual([
         "portal.create",
         { customer_account: "acct_bs_test1", return_url: "https://app.test" },
@@ -1089,6 +1125,7 @@ describe.skipIf(!live)("billing", () => {
           options: { price: "price_seat", successUrl: "https://a" },
         })
         .orThrow();
+
       expect(calls.at(-1)).toMatchObject([
         "checkout.create",
         { customer: "cus_bs_old" },

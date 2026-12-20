@@ -117,6 +117,7 @@ describe.skipIf(!live)("approvals", () => {
         result.ok ? "ok" : result.error.hint;
 
       await s.asRole(requester);
+
       expect(
         await s.hint(
           "better_supabase.transition('invoice', $1, 'sent', null)",
@@ -153,6 +154,7 @@ describe.skipIf(!live)("approvals", () => {
       );
 
       await s.service();
+
       expect(
         await s.rows<{ user_id: string }>(
           `select r.user_id::text from better_supabase.notification_recipients r
@@ -163,10 +165,13 @@ describe.skipIf(!live)("approvals", () => {
       ).toEqual([{ user_id: owner.id }]);
 
       await s.asRole(finance);
+
       expect(await approvals.approve({ id: request.id }).then(hint)).toBe(
         "APPROVAL_FORBIDDEN",
       );
+
       await s.asRole(owner);
+
       expect((await approvals.get(request.id).orThrow()).canDecide).toBe(true);
 
       const second = await approvals
@@ -179,6 +184,7 @@ describe.skipIf(!live)("approvals", () => {
       );
 
       await s.asRole(finance);
+
       expect(
         (await approvals.list({ assigned: true }).orThrow()).map(
           (row) => row.id,
@@ -189,12 +195,14 @@ describe.skipIf(!live)("approvals", () => {
           .delegate({ id: request.id, userId: requester.id })
           .then(hint),
       ).toBe("APPROVAL_DELEGATE_INVALID");
+
       await approvals
         .delegate({ id: request.id, userId: deputy.id, comment: "on leave" })
         .orThrow();
 
       await s.asRole(deputy);
       const done = await approvals.approve({ id: request.id }).orThrow();
+
       expect(done.status).toBe("approved");
       expect(await status()).toBe("sent");
       expect(
@@ -208,6 +216,7 @@ describe.skipIf(!live)("approvals", () => {
 
       await s.asRole(requester);
       const detail = await approvals.get(request.id).orThrow();
+
       expect(detail.canDecide).toBe(false);
       expect(detail.decisions.map((row) => [row.step, row.decision])).toEqual([
         [0, "approved"],
@@ -290,11 +299,14 @@ describe.skipIf(!live)("approvals", () => {
       const rejected = await ask(a!.id);
       const cancelled = await ask(b!.id);
       const expired = await ask(c!.id);
+
       expect(expired.expiresAt).toBeDefined();
       expect((await approvals.cancel(cancelled.id).orThrow()).status).toBe(
         "cancelled",
       );
+
       await s.asRole(owner);
+
       expect(
         (
           await approvals
@@ -313,16 +325,19 @@ describe.skipIf(!live)("approvals", () => {
         "update better_supabase.approval_requests set created_at = now() - interval '2 days', expires_at = now() + interval '1 hour' where id = $1",
         [expired.id],
       );
+
       expect(await s.value<number>("better_supabase.remind_approvals()")).toBe(
         1,
       );
       expect(await s.value<number>("better_supabase.remind_approvals()")).toBe(
         0,
       );
+
       await s.client.query(
         "update better_supabase.approval_requests set expires_at = now() - interval '1 minute' where id = $1",
         [expired.id],
       );
+
       expect(await s.value<number>("better_supabase.expire_approvals()")).toBe(
         1,
       );
@@ -352,6 +367,7 @@ describe.skipIf(!live)("approvals", () => {
       ]);
 
       await s.asRole(requester);
+
       expect(
         (await approvals.list({ status: null }).orThrow())
           .map((row) => `${row.id}:${row.status}`)

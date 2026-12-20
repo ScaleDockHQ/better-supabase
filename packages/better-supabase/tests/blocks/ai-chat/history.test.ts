@@ -86,6 +86,7 @@ describe("repairDanglingToolCalls", () => {
     ];
 
     const repaired = repairDanglingToolCalls(messages);
+
     expect(repaired[0]).toBe(messages[0]);
     expect(repaired[2]).toBe(messages[2]);
     expect(repaired[1]?.parts.map((part) => part.type)).toEqual([

@@ -144,7 +144,9 @@ describe("webhook", () => {
 
     expect(response.status).toBe(200);
     expect(after).toHaveBeenCalledWith({ id: "e1", duplicate: false });
+
     const args = call.mock.calls[0]?.[2];
+
     expect(args).toMatchObject({
       adapter: "slack",
       external_id: "Ev1",
@@ -235,6 +237,7 @@ describe("webhook", () => {
     });
 
     const response = await handle(post("{}"));
+
     expect(response.status).toBe(503);
     expect(isProblem(await response.json())).toBe(true);
   });
@@ -296,6 +299,7 @@ describe("inboundHandler", () => {
     };
 
     await handler.process(stored);
+
     expect(slack).not.toHaveBeenCalled();
     expect(statuses()).toEqual(["processing", "processed"]);
 
@@ -320,6 +324,7 @@ describe("inboundHandler", () => {
       ) => {
         expect(request.url).toBe("https://inbox.local/slack");
         expect(await request.text()).toBe('{"a":1}');
+
         options?.waitUntil?.(
           new Promise((resolve) => {
             setTimeout(resolve, 1);
@@ -345,6 +350,7 @@ describe("inboundHandler", () => {
     });
 
     const result = await handler.drain({ maxAttempts: 3 });
+
     expect(finished).toBe(true);
     expect(result).toEqual({ processed: 3, failed: 0 });
     expect(statuses()).toEqual([
@@ -387,6 +393,7 @@ describe("inboundHandler", () => {
     });
 
     await inboundHandler({ chat, inbox, inboxes: {} }).drain();
+
     expect(slack.mock.calls[0]).not.toHaveProperty("1.propagateHandlerErrors");
 
     await inboundHandler({
@@ -395,6 +402,7 @@ describe("inboundHandler", () => {
       inboxes: {},
       propagateHandlerErrors: true,
     }).drain();
+
     expect(slack.mock.calls[1]).toHaveProperty(
       "1.propagateHandlerErrors",
       true,
@@ -462,7 +470,9 @@ describe("inboundHandler", () => {
     });
 
     expect(await handler.mirror(thread, otherBot)).not.toBeNull();
+
     await state.set("better-supabase:inbox:echo:slack:1.5", true);
+
     expect(
       await handler.mirror(thread, createTestMessage("1.5", "echo")),
     ).toBeNull();
@@ -514,6 +524,7 @@ describe("inboundHandler", () => {
         attachments: [{ type: "image" }, { type: "file" }],
       }),
     );
+
     expect(copyFile).toHaveBeenCalledWith(
       { type: "image" },
       { adapter: "slack", threadId: "t" },
@@ -696,6 +707,7 @@ describe("deliver", () => {
       message_id: "m1",
       conversation_id: "c1",
     });
+
     expect(postMessage).toHaveBeenCalledWith("whatsapp:+3100:+3199", {
       raw: "template",
     });
@@ -709,6 +721,7 @@ describe("deliver", () => {
       inbox: markdown.inbox,
       template: () => null,
     })({ message_id: "m1", conversation_id: "c1" });
+
     expect(markdown.postMessage).toHaveBeenCalledWith("whatsapp:+3100:+3199", {
       markdown: "**x**",
     });
@@ -752,6 +765,7 @@ describe("deliver", () => {
 
     const long = setup();
     long.postMessage.mockRejectedValue(new RateLimitError("later", 60_000));
+
     await expect(
       deliver({ chat: long.chat, inbox: long.inbox })({
         message_id: "m1",
@@ -762,6 +776,7 @@ describe("deliver", () => {
 
     const capped = setup();
     capped.postMessage.mockRejectedValue(new RateLimitError("again"));
+
     await expect(
       deliver({ chat: capped.chat, inbox: capped.inbox, rateLimitRetries: 1 })({
         message_id: "m1",
@@ -779,6 +794,7 @@ describe("deliver", () => {
       { conversation: null },
     ]) {
       const { chat, inbox } = setup(overrides);
+
       expect(
         await deliver({ chat, inbox })({
           message_id: "m1",
@@ -796,7 +812,9 @@ describe("deliver", () => {
     await expect(
       deliver({ chat, inbox })({ message_id: "m1", conversation_id: "c1" }),
     ).rejects.toThrow(/no adapter/);
+
     const custom = setup();
+
     await expect(
       deliver({
         chat: custom.chat,
@@ -848,6 +866,7 @@ describe("inboundHandler replay options", () => {
     await handler.process({ ...stored(), attempt: 1 });
     await handler.process({ ...stored(), attempt: 2 });
     await handler.process(stored());
+
     expect(whatsapp.mock.calls[0]?.[1]).not.toHaveProperty("deduplicate");
     expect(whatsapp.mock.calls[1]?.[1]).toMatchObject({ deduplicate: false });
     expect(whatsapp.mock.calls[2]?.[1]).not.toHaveProperty("deduplicate");
@@ -859,6 +878,7 @@ describe("inboundHandler replay options", () => {
 
     await always.handler.process({ ...stored(), attempt: 4 });
     await never.handler.process({ ...stored(), attempt: 1 });
+
     expect(always.whatsapp.mock.calls[0]?.[1]).not.toHaveProperty(
       "deduplicate",
     );
@@ -886,6 +906,7 @@ describe("inboundHandler replay options", () => {
     });
 
     await handler.drain();
+
     expect(whatsapp.mock.calls[0]?.[1]).toMatchObject({ deduplicate: false });
   });
 
@@ -919,6 +940,7 @@ describe("inboundHandler replay options", () => {
     const { whatsapp, handler } = build({ onAction });
 
     await handler.process(stored(reply));
+
     expect(onAction).toHaveBeenCalledWith(
       expect.objectContaining({ actionId: "approve", from: "3199" }),
       expect.objectContaining({ adapter: "whatsapp" }),
@@ -937,6 +959,7 @@ describe("inboundHandler replay options", () => {
     const { handler } = build({ onAction, actions });
 
     await handler.process(stored(reply));
+
     expect(actions).toHaveBeenCalledOnce();
     expect(onAction).not.toHaveBeenCalled();
   });

@@ -32,6 +32,7 @@ const orders = {
 describe("metrics module", () => {
   it("rolls each stored grain up in the metric's time zone", () => {
     const sql = sqlOf({ metrics: [orders] });
+
     expect(sql).toContain(`create table "better_supabase"."metric_points"`);
     expect(sql).toContain(
       `v_from := date_trunc('hour', v_since, 'Europe/Amsterdam');`,
@@ -119,6 +120,7 @@ describe("metrics module", () => {
 
   it("renders the functions without metrics", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("p_metric <> all (array[]::text[])");
     expect(sql).toContain("METRIC_UNKNOWN");
     expect(sql).toContain(`select '[]'::jsonb`);

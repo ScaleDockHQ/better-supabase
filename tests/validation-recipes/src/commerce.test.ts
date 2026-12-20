@@ -212,6 +212,7 @@ describe.skipIf(!live)("commerce recipe", () => {
       );
 
       expect(imported).toMatchObject({ status: "completed", imported: 2 });
+
       const tee = { id: variants.get("TEE")! };
 
       const warehouse = await inventory
@@ -303,6 +304,7 @@ describe.skipIf(!live)("commerce recipe", () => {
         .setShippingRate({ cartId: saved.id, rateId: rate.id })
         .orThrow();
       const priced = await orders.priceCart(saved.id).orThrow();
+
       expect(priced.subtotal).toEqual(money(6000, "EUR"));
       expect(priced.discountTotal).toEqual(money(600, "EUR"));
       expect(priced.promotions).toMatchObject([{ code: "WELCOME10" }]);
@@ -310,12 +312,14 @@ describe.skipIf(!live)("commerce recipe", () => {
       const watchers = await watching(s, ORDER_EVENTS);
       await s.as(shopper);
       const { order } = await orders.checkout({ cartId: saved.id }).orThrow();
+
       expect(order.status).toBe("paid");
       expect(order.number).toBe("SO-0001");
       expect(order.invoiceNumber).toMatch(/^INV-\d{4}-00001$/);
       expect(order.discountTotal).toEqual(money(600, "EUR"));
 
       await s.client.query("reset role");
+
       expect(
         await s.rows(
           "select on_hand, reserved from better_supabase.stock_levels where variant_id = $1",
@@ -349,6 +353,7 @@ describe.skipIf(!live)("commerce recipe", () => {
         .orThrow();
 
       await watchers.relay();
+
       expect(await received(s, member, order.id)).toEqual([
         "order.paid",
         "order.shipped",
@@ -411,7 +416,9 @@ describe.skipIf(!live)("commerce recipe", () => {
         .orThrow();
 
       expect(small.status).toBe("succeeded");
+
       const blocked = await orders.refund({ orderId: order.id });
+
       expect(blocked.ok ? undefined : blocked.error.hint).toBe(
         "REFUND_APPROVAL_REQUIRED",
       );
@@ -427,6 +434,7 @@ describe.skipIf(!live)("commerce recipe", () => {
       await approvals.approve({ id: request.id }).orThrow();
       await s.as(owner);
       const rest = await orders.refund({ orderId: order.id }).orThrow();
+
       expect(rest.amount.amount).toBe(order.total.amount - 1000n);
     });
   }, 30_000);
@@ -499,6 +507,7 @@ describe.skipIf(!live)("commerce recipe", () => {
       await s.as(finance);
       await approvals.approve({ id: request.id }).orThrow();
       await s.as(owner);
+
       expect(
         await promotions
           .setPromotionActive({ promotionId: draft.id, active: true })
@@ -552,6 +561,7 @@ describe.skipIf(!live)("commerce recipe", () => {
       }
 
       await s.as(stranger);
+
       expect(await search.search({ q: "linen" }).orThrow()).toEqual([]);
 
       await s.as(owner);
@@ -565,6 +575,7 @@ describe.skipIf(!live)("commerce recipe", () => {
       });
 
       expect(invalid.ok ? undefined : invalid.error.kind).toBe("validation");
+
       await savedViews
         .upsert({
           organizationId,

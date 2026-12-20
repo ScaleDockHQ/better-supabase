@@ -74,6 +74,7 @@ describe("clinical decision support engine", () => {
       { ...context, medications: [] },
       {},
     );
+
     expect(calls).toHaveLength(0);
   });
 });

@@ -176,33 +176,44 @@ describe("createAiFiles", () => {
     );
 
     const resolved = await files.files.resolve(aiFileUrl(fileRow()));
+
     expect(resolved.ok && resolved.data.id).toBe("f1");
     expect(user).toHaveBeenCalledWith(
       "better_supabase",
       "get_ai_file_by_path",
       { bucket: "ai-files", path: "o1/u1/f1/report one.pdf" },
     );
+
     const read = await files.files.read(resolved.ok ? resolved.data : "f1");
+
     expect(read.ok && [...read.data.data]).toEqual([1, 2, 3, 4]);
   });
 
   it("fails with not_found for a file the caller can't see", async () => {
     const { files } = setup(() => null);
     const result = await files.files.get("f9");
+
     expect(result.ok ? undefined : result.error.kind).toBe("not_found");
+
     const bad = await files.files.resolve("https://example.com/x");
+
     expect(bad.ok ? undefined : bad.error.hint).toBe("AI_FILE_URL");
   });
 
   it("won't sign or read a pending file, or one over maxBytes", async () => {
     const pending = setup(() => fileRow({ status: "pending" }));
     const signed = await pending.files.files.sign("f1");
+
     expect(signed.ok ? undefined : signed.error.hint).toBe("AI_FILE_NOT_READY");
+
     const large = setup(() => fileRow({ byte_size: 10 }), 5);
     const read = await large.files.files.read("f1");
+
     expect(read.ok ? undefined : read.error.hint).toBe("AI_FILE_TOO_LARGE");
+
     const lying = setup(() => fileRow({ byte_size: 1 }), 2);
     const big = await lying.files.files.read("f1");
+
     expect(big.ok ? undefined : big.error.hint).toBe("AI_FILE_TOO_LARGE");
   });
 
@@ -213,10 +224,13 @@ describe("createAiFiles", () => {
     }));
 
     const removed = await files.files.remove("f1");
+
     expect(removed.ok && removed.data).toBe(true);
     expect(bucket.calls).toEqual(["remove:o1/u1/f1/a.pdf"]);
+
     const none = setup(() => null);
     const nothing = await none.files.files.remove("f1");
+
     expect(nothing.ok && nothing.data).toBe(false);
   });
 
@@ -302,7 +316,9 @@ describe("createAiFiles", () => {
       "confirm_ai_file",
       { file_id: "f1", sha256: "abc" },
     );
+
     const listed = await files.files.list("c1");
+
     expect(listed.ok && listed.data.map((file) => file.id)).toEqual(["f1"]);
   });
 
@@ -353,6 +369,7 @@ describe("createAiFiles", () => {
 
     status = "ready";
     await files.files.confirm({ fileId: "f1" }).orThrow();
+
     expect(claimed).toHaveLength(1);
 
     const taken = createAiFiles({
@@ -439,7 +456,9 @@ describe("createAiFiles", () => {
       "rollback_ai_document",
       { document_id: "d1", version: 1 },
     );
+
     const removed = await files.documents.remove("d1");
+
     expect(removed.ok && removed.data).toBe(true);
 
     const suggested = await files.documents.suggest({
@@ -464,6 +483,7 @@ describe("createAiFiles", () => {
     ]);
 
     const purged = await files.files.purge({ batch: 10 });
+
     expect(purged.ok && purged.data).toBe(2);
     expect(bucket.calls).toEqual(["remove:a,b"]);
   });
@@ -486,12 +506,14 @@ describe("createAiFiles", () => {
     });
 
     expect(cached.ok && cached.data?.reference).toBe("file-abc");
+
     await files.providerFiles.upsert({
       fileId: "f1",
       provider: "openai",
       reference: "file-abc",
       expiresAt: Temporal.Instant.from(AT),
     });
+
     expect(server).toHaveBeenLastCalledWith(
       "better_supabase",
       "set_ai_provider_file",
@@ -549,20 +571,27 @@ describe("createAiFiles", () => {
     });
 
     const doc = await files.documents.get("d1");
+
     expect(doc.ok && doc.data.content).toBe("let a = 1");
     expect(doc.ok && doc.data.kind).toBe("code");
+
     await files.documents.update({
       documentId: "d1",
       edit: { content: "x", expectedVersion: 2 },
     });
+
     expect(user).toHaveBeenLastCalledWith(
       "better_supabase",
       "update_ai_document",
       expect.objectContaining({ content: "x", expected_version: 2 }),
     );
+
     const versions = await files.documents.versions("d1");
+
     expect(versions.ok && versions.data[0]?.messageId).toBe("m1");
+
     const suggestions = await files.documents.suggestions({ documentId: "d1" });
+
     expect(suggestions.ok && suggestions.data[0]?.accepted).toBeUndefined();
   });
 
@@ -572,6 +601,7 @@ describe("createAiFiles", () => {
       organizationId: "o1",
       document: { kind: "text", title: "Notes", ownerId: "u1" },
     });
+
     expect(user).not.toHaveBeenCalled();
     expect(server.mock.calls[0]?.[1]).toBe("create_ai_document");
   });
@@ -758,6 +788,7 @@ describe("createAiFiles provenance", () => {
     );
 
     const read = await second.files.files.confirm({ fileId: "f1" }).orThrow();
+
     expect(read.c2paStatus).toBe("absent");
     expect(unused.seen).toEqual([]);
   });

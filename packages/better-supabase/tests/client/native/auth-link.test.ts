@@ -68,6 +68,7 @@ describe("linkParams", () => {
 describe("handleAuthDeepLink", () => {
   it("exchanges a code, sets tokens and verifies a token hash", async () => {
     const fake = fakeAuth();
+
     expect(await handleAuthDeepLink(fake.client, "app://cb?code=abc")).toEqual({
       type: "signed-in",
       via: "code",
@@ -93,6 +94,7 @@ describe("handleAuthDeepLink", () => {
 
   it("returns none for other links and errors the link or the server reports", async () => {
     const fake = fakeAuth({ message: "expired", code: "otp_expired" });
+
     expect(await handleAuthDeepLink(fake.client, "app://home?tab=1")).toEqual({
       type: "none",
     });
@@ -117,6 +119,7 @@ describe("handleAuthDeepLink", () => {
   it("accepts a real supabase-js client", () => {
     const asLink = (client: SupabaseClient): AuthLinkClient => client;
     const asOAuth = (client: SupabaseClient): OAuthClient => client;
+
     expectTypeOf(asLink).returns.toEqualTypeOf<AuthLinkClient>();
     expectTypeOf(asOAuth).returns.toEqualTypeOf<OAuthClient>();
   });

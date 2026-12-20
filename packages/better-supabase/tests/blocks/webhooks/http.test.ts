@@ -39,6 +39,7 @@ describe("fetchTransport", () => {
     );
 
     const transport = fetchTransport({ fetch });
+
     expect(await transport.send(request)).toEqual({ status: 202, body: "ok" });
     expect(calls[0]!.init).toMatchObject({
       method: "POST",
@@ -58,7 +59,9 @@ describe("fetchTransport", () => {
       body: "",
       retryAfter: 120,
     });
+
     const now = Date.parse("2026-10-04T12:00:00Z");
+
     expect(parseRetryAfter("Sun, 04 Oct 2026 12:01:30 GMT", now)).toBe(90);
     expect(parseRetryAfter("Sun, 04 Oct 2026 11:00:00 GMT", now)).toBe(0);
     expect(parseRetryAfter("soon", now)).toBeUndefined();
@@ -110,6 +113,7 @@ describe("fetchTransport", () => {
 
   it("follows no redirects by default", async () => {
     const { fetch, calls } = fakeFetch(() => redirect("/moved"));
+
     await expect(fetchTransport({ fetch }).send(request)).rejects.toThrow(
       "Redirect 307 not followed (maxRedirects is 0)",
     );
@@ -131,11 +135,14 @@ describe("fetchTransport", () => {
     });
 
     const { fetch } = fakeFetch(() => new Response(stream, { status: 500 }));
+
     expect(
       await fetchTransport({ fetch, maxResponseBytes: 12 }).send(request),
     ).toEqual({ status: 500, body: "abcdefghabcd" });
     expect(pulled).toBeLessThan(5);
+
     const empty = fakeFetch(() => new Response(null, { status: 204 }));
+
     expect(await fetchTransport({ fetch: empty.fetch }).send(request)).toEqual({
       status: 204,
       body: "",
@@ -171,10 +178,13 @@ describe("fetchTransport", () => {
 
   it("stops at a redirect without a location or after too many hops", async () => {
     const missing = fakeFetch(() => redirect(null));
+
     await expect(
       fetchTransport({ fetch: missing.fetch }).send(request),
     ).rejects.toThrow("without a location");
+
     const loop = fakeFetch(() => redirect("/in", 302));
+
     await expect(
       fetchTransport({ fetch: loop.fetch, maxRedirects: 2 }).send(request),
     ).rejects.toThrow("More than 2 redirects");
@@ -189,8 +199,11 @@ describe("fetchTransport", () => {
       signal: controller.signal,
     });
     const signal = calls[0]!.init.signal!;
+
     expect(signal.aborted).toBe(false);
+
     controller.abort();
+
     expect(signal.aborted).toBe(true);
   });
 

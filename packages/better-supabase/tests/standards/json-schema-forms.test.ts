@@ -65,12 +65,14 @@ describe("JSON Schema draft-07 for forms", () => {
 
   it("generates schemas that are valid draft-07 schemas", () => {
     const meta = metaSchemaDraft07();
+
     expect(problems(meta, schema)).toEqual([]);
     expect(problems(meta, FORM_DEFINITION_SCHEMA)).toEqual([]);
   });
 
   it("checks a definition against its own meta-schema", () => {
     const definitions = ajv.compile(FORM_DEFINITION_SCHEMA);
+
     expect(problems(definitions, SIGNUP)).toEqual([]);
     expect(definitions({ steps: [] })).toBe(false);
     expect(

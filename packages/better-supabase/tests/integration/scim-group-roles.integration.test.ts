@@ -119,6 +119,7 @@ describe.skipIf(!live)("SCIM group roles per organization", () => {
           },
         ],
       );
+
       expect(await roleIn(s, first, user)).toBe("admin");
 
       await s.as(owner);
@@ -129,6 +130,7 @@ describe.skipIf(!live)("SCIM group roles per organization", () => {
           role: null,
         })
         .orThrow();
+
       expect(await roleIn(s, first, user)).toBe("member");
     });
   });
@@ -147,11 +149,13 @@ describe.skipIf(!live)("SCIM group roles per organization", () => {
           .error?.hint;
 
       await s.as(owner);
+
       expect(await hintOf(first, "admin")).toBe("SCIM_NOT_FOUND");
       expect(await hintOf(second, "admin")).toBe("SSO_FORBIDDEN");
       expect(await hintOf(first, "owner")).toBe("SSO_ROLE_INVALID");
 
       await s.as(member);
+
       expect(await hintOf(first, "admin")).toBe("SSO_FORBIDDEN");
     });
   });
@@ -175,6 +179,7 @@ describe.skipIf(!live)("SCIM group roles per organization", () => {
             role: "member",
           })
           .orThrow();
+
         expect(await roleIn(s, tenant, user)).toBe("member");
       },
     );

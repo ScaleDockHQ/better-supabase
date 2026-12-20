@@ -77,7 +77,9 @@ describe("supabaseJwtAuth", () => {
     );
 
     expect(rejected).toBeInstanceOf(EveAuthRejection);
+
     const { response } = rejected as EveAuthRejection;
+
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
       'Bearer error="invalid_token"',
@@ -88,6 +90,7 @@ describe("supabaseJwtAuth", () => {
     const entries = [auth(), none()];
 
     const rejected = await routeAuth(bearer("not.a.token"), entries);
+
     expect(rejected).toBeInstanceOf(Response);
     expect((rejected as Response).status).toBe(401);
 

@@ -27,6 +27,8 @@ import type { DealRow } from "../pipeline/pipeline-queries";
 import { getDeals } from "../pipeline/pipeline-queries";
 import { moneyFormatter, requirePermission } from "./overview-support";
 
+const ONE = 1n;
+
 /** Deals shown in one calendar day before the rest fold into a count. */
 const DAY_LIMIT = 3;
 
@@ -263,7 +265,7 @@ export async function DealTimeline() {
 
   const largest = open.reduce(
     (max, deal) => (deal.amount.amount > max ? deal.amount.amount : max),
-    1n,
+    ONE,
   );
 
   const today = Temporal.Now.plainDateISO();

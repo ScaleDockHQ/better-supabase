@@ -30,6 +30,7 @@ describe("rateLimitGate", () => {
     });
 
     const outcome = await gate("k");
+
     expect(outcome.kind).toBe("allow");
 
     if (outcome.kind !== "allow") {
@@ -49,6 +50,7 @@ describe("rateLimitGate", () => {
     });
 
     const outcome = await gate("k");
+
     expect(outcome.kind).toBe("deny");
 
     if (outcome.kind !== "deny") {
@@ -86,6 +88,7 @@ describe("rateLimitGate", () => {
     });
 
     const outcome = await strict("k");
+
     expect(outcome.kind === "deny" && outcome.error.kind).toBe("network");
   });
 

@@ -47,6 +47,7 @@ describe("cancel_approval reaches the subject", () => {
     );
 
     const own = sqlOf(names, layout, "time-entries");
+
     expect(own).toContain("timesheet_approval_cancelled");
   });
 

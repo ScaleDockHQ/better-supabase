@@ -121,6 +121,7 @@ describe("RFC 6902 JSON Patch", () => {
     "%s",
     (_name, example) => {
       const before = structuredClone(example.doc);
+
       expect(applyPatch(example.doc, example.patch)).toEqual(example.expected);
       expect(example.doc).toEqual(before);
     },
@@ -194,6 +195,7 @@ describe("RFC 6902 JSON Patch", () => {
 
   it("refuses an unknown operation", () => {
     const unknown = { op: "merge", path: "" } as unknown as JsonPatchOperation;
+
     expect(() => applyPatch({}, [unknown])).toThrow(/unknown operation/);
   });
 
@@ -206,6 +208,7 @@ describe("RFC 6902 JSON Patch", () => {
     ["scalars", "x", 2],
   ])("createPatch round-trips %s", (_name, from, to) => {
     const patch = createPatch(from, to);
+
     expect(applyPatch(from, patch)).toEqual(to);
   });
 

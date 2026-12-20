@@ -77,10 +77,12 @@ describe("createProfiles", () => {
     });
 
     const mine = await profiles.mine().orThrow();
+
     expect(mine).toEqual({ id: "u1", locale: "nl", marketing_opt_in: true });
     expect(mine?.locale).toBe("nl");
 
     const bad = await profiles.updateMine({ locale: "fr" as "en" });
+
     expect(bad).toMatchObject({ ok: false, error: { kind: "validation" } });
     expect(calls).toHaveLength(1);
 

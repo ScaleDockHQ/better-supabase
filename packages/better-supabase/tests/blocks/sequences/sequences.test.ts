@@ -164,7 +164,9 @@ describe("createSequences", () => {
       tenant: "org",
       status: null,
     });
+
     await sequences.list({ status: "archived" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "list_sequences", {
       tenant: "org",
       status: "archived",
@@ -229,6 +231,7 @@ describe("createSequences", () => {
         attrs: { variables: { name: "Ada" } },
       },
     );
+
     await sequences
       .enroll({ sequenceId: "s1", subject: { type: "person", id: "p1" } })
       .orThrow();
@@ -244,8 +247,10 @@ describe("createSequences", () => {
       "change_sequence_enrollment",
       { enrollment_id: "e1", action: "exit" },
     );
+
     await sequences.pause("e1").orThrow();
     await sequences.resume("e1").orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "change_sequence_enrollment",

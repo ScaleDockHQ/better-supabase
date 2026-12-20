@@ -10,9 +10,11 @@ describe("createRateLimit", () => {
     ]);
 
     const limit = createRateLimit({ sql: fake.sql });
+
     expect(
       await limit.check({ scope: "preview", key: "token-1" }).orThrow(),
     ).toEqual({ allowed: false, remaining: 0, retryAfter: 42 });
+
     await limit
       .check({ scope: "chat", key: "thread-1", rule: { max: 20, period: 60 } })
       .orThrow();
@@ -23,6 +25,7 @@ describe("createRateLimit", () => {
         rule: { max: 5, period: "1 hour" },
       })
       .orThrow();
+
     expect(fake.calls.map((call) => call.values)).toEqual([
       ["preview", "token-1", null, null, null],
       ["chat", "thread-1", 20, "60 seconds", null],
@@ -50,6 +53,7 @@ describe("createRateLimit", () => {
     await limit
       .setRule({ scope: "ai", organizationId: "org-1", max: null })
       .orThrow();
+
     expect(fake.calls.map((call) => call.values)).toEqual([
       ["ai", "u1", null, null, "org-1"],
       ["ai", "org-1", 10, "1 hour"],
@@ -63,6 +67,7 @@ describe("createRateLimit", () => {
   it("refuses a bad limit and reads a missing row as refused", async () => {
     const fake = fakeSql([]);
     const limit = createRateLimit({ sql: fake.sql });
+
     expect(
       await limit.check({ scope: "x", key: "k", rule: { max: 0, period: 1 } }),
     ).toMatchObject({ ok: false, error: { kind: "invalid_input" } });
@@ -92,9 +97,11 @@ describe("createRateLimit over a BlockTransport", () => {
     expect(
       await limit.check({ scope: "preview", key: "token-1" }).orThrow(),
     ).toEqual({ allowed: false, remaining: 0, retryAfter: 7 });
+
     await limit
       .check({ scope: "chat", key: "t", rule: { max: 3, period: 60 } })
       .orThrow();
+
     expect(calls).toEqual([
       [
         "better_supabase",
@@ -147,6 +154,7 @@ describe("createRateLimit over a BlockTransport", () => {
 
     await limit.check({ scope: "preview", key: "token-1" }).orThrow();
     await limit.purge().orThrow();
+
     expect(schemas).toEqual(["api", "api"]);
   });
 });
@@ -154,6 +162,7 @@ describe("createRateLimit over a BlockTransport", () => {
 describe("rateLimited", () => {
   it("answers 429 problem+json with Retry-After", async () => {
     const response = rateLimited({ retryAfter: 2.2 }, { instance: "/api/x" });
+
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3");
     expect(response.headers.get("content-type")).toBe(

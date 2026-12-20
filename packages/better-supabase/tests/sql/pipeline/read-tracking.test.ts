@@ -71,15 +71,18 @@ describe("createReadTracker", () => {
 
   it("records `in`, enumeration and spreading", () => {
     const has = track({ a: 1 }, (view) => "a" in view);
+
     expect(holds(has, { a: 5 })).toBe(true);
     expect(holds(has, { b: 1 })).toBe(false);
 
     const keys = track({ a: 1, b: 2 }, (view) => Object.keys(view));
+
     expect(holds(keys, { a: 9, b: 9 })).toBe(true);
     expect(holds(keys, { a: 1, b: 2, c: 3 })).toBe(false);
     expect(holds(keys, { b: 2, a: 1 })).toBe(false);
 
     const spread = track({ a: 1, b: { c: 2 } }, (view) => ({ ...view }));
+
     expect(holds(spread, { a: 1, b: { c: 99 } })).toBe(true);
     expect(holds(spread, { a: 2, b: { c: 2 } })).toBe(false);
   });
@@ -139,6 +142,7 @@ describe("createReadTracker", () => {
     expect(mapped.uncacheable()).toBe(false);
 
     const fn = track({ f: () => 1 }, (view) => (view["f"] as () => number)());
+
     expect(fn.uncacheable()).toBe(true);
 
     const instance = track(
@@ -254,10 +258,12 @@ describe("createReadTracker", () => {
   it("refuses a render that defines or deletes a property of its input", () => {
     const defined = createReadTracker();
     Object.defineProperty(defined.wrap("layout", { a: 1 }), "b", { value: 2 });
+
     expect(defined.uncacheable()).toBe(true);
 
     const deleted = createReadTracker();
     delete (deleted.wrap("layout", { a: 1 }) as Input)["a"];
+
     expect(deleted.uncacheable()).toBe(true);
   });
 

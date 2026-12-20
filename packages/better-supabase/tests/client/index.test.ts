@@ -145,6 +145,7 @@ describe("bindClient verifySession", () => {
     fake.emit(signedIn);
     fake.emit(signedIn);
     await flushTimers();
+
     expect(fake.schemaOf).toHaveBeenCalledWith("better_supabase");
     expect(fake.rpc).toHaveBeenCalledExactlyOnceWith("bootstrap_app", {
       args: {},
@@ -167,6 +168,7 @@ describe("bindClient verifySession", () => {
       session(token({ sub: "u2", role: "authenticated" }), { id: "u2" }),
     );
     await flushTimers();
+
     expect(fake.rpc).toHaveBeenCalledTimes(2);
     expect(fake.signOut).toHaveBeenCalledOnce();
   });
@@ -197,6 +199,7 @@ describe("bindClient verifySession", () => {
     plain.emit(signedIn);
 
     await flushTimers();
+
     expect(active.schemaOf).toHaveBeenCalledWith("app_api");
     expect(active.signOut).not.toHaveBeenCalled();
     expect(failed.signOut).not.toHaveBeenCalled();
@@ -237,9 +240,11 @@ describe("bindClient without the auth module", () => {
     };
 
     const bound = bindClient(betterSupabase, supabase, { engine });
+
     expect(await bound.db.customers.count().orThrow()).toBe(3);
     expect(bound.db).toBe(bound.db);
     expect(servers).toEqual(["postgrest"]);
+
     bound.dispose();
   });
 });
@@ -250,15 +255,21 @@ describe("createClient", () => {
     const listener = vi.fn();
     browser.auth.subscribe(listener);
     browser.dispose();
+
     expect(unsubscribe).toHaveBeenCalledOnce();
+
     emit(session(token({ sub: "u1" }), { id: "u1" }));
+
     expect(listener).not.toHaveBeenCalled();
   });
 
   it("defaults the block tenant to the session's tenant claim", () => {
     const { browser, emit } = setup();
+
     expect(currentTenant(browser.tenant)).toBeUndefined();
+
     emit(session(token({ sub: "u1", tenant_id: "org-1" }), { id: "u1" }));
+
     expect(currentTenant(browser.tenant)).toBe("org-1");
   });
 
@@ -275,6 +286,7 @@ describe("createClient", () => {
 
   it("passes staleTime to every query option", () => {
     const { browser } = setup({ staleTime: 30_000 });
+
     expect(browser.queries.customers.list({}).staleTime).toBe(30_000);
     expect(setup().browser.queries.customers.list({})).not.toHaveProperty(
       "staleTime",
@@ -283,6 +295,7 @@ describe("createClient", () => {
 
   it("uses the given client and starts loading as anon", () => {
     const { browser, client } = setup();
+
     expect(browser.supabase).toBe(client);
     expect(browser.betterSupabase).toBe(betterSupabase);
     expect(browser.auth.current()).toEqual({
@@ -305,6 +318,7 @@ describe("createClient", () => {
     };
 
     emit(session(token(claims), { id: "u1", email: "ada@example.test" }));
+
     expect(browser.auth.current()).toEqual({
       status: "signed-in",
       user: { id: "u1", email: "ada@example.test", role: "authenticated" },
@@ -322,6 +336,7 @@ describe("createClient", () => {
     });
 
     emit(null);
+
     expect(browser.auth.current()).toEqual({
       status: "signed-out",
       user: null,
@@ -343,6 +358,7 @@ describe("createClient", () => {
       emit(null);
       emit(session(accessToken, { id: "u1", role: "member" }));
       const current = browser.auth.current();
+
       expect(current.status).toBe("signed-in");
       expect(current.user).toEqual({ id: "u1", role: "member" });
       expect(browser.db.$context.actor).toEqual({
@@ -354,6 +370,7 @@ describe("createClient", () => {
 
     emit(null);
     emit(session("opaque", { id: "u1" }));
+
     expect(browser.auth.current()).toEqual({
       status: "signed-in",
       user: { id: "u1" },
@@ -389,12 +406,15 @@ describe("createClient", () => {
     };
 
     emit(session(token(claims), missing as never));
+
     expect(browser.auth.current()).toEqual({
       status: "signed-in",
       user: { id: "u1", email: "ada@example.test", role: "authenticated" },
       claims,
     });
+
     emit(session("opaque", missing as never));
+
     expect(browser.auth.current().status).toBe("signed-out");
   });
 
@@ -405,6 +425,7 @@ describe("createClient", () => {
         id: "u1",
       }),
     );
+
     expect(browser.db.$context.actor).toEqual({
       id: "u1",
       kind: "user",
@@ -421,28 +442,34 @@ describe("createClient", () => {
     emit(session(token({ exp: 1, tenant_id: "t1" }), user));
     const db = browser.db;
     const snapshot = browser.auth.current();
+
     expect(listener).toHaveBeenCalledOnce();
 
     emit(session(token({ exp: 2, iat: 1, jti: "j", tenant_id: "t1" }), user));
+
     expect(listener).toHaveBeenCalledOnce();
     expect(browser.db).toBe(db);
     expect(browser.auth.current()).toBe(snapshot);
 
     emit(session(token({ exp: 3, tenant_id: "t2" }), user));
+
     expect(listener).toHaveBeenCalledTimes(2);
     expect(browser.db).not.toBe(db);
     expect(browser.auth.current().claims).toEqual({ exp: 3, tenant_id: "t2" });
 
     emit(session(token({ exp: 3, tenant_id: "t2" }), { id: "u2" }));
+
     expect(listener).toHaveBeenCalledTimes(3);
     expect(browser.auth.current().user?.id).toBe("u2");
 
     emit(null);
     emit(null);
+
     expect(listener).toHaveBeenCalledTimes(4);
 
     unsubscribe();
     emit(session(token({ exp: 3 }), user));
+
     expect(listener).toHaveBeenCalledTimes(4);
     expect(browser.auth.current().status).toBe("signed-in");
   });
@@ -450,6 +477,7 @@ describe("createClient", () => {
   it("builds query options that run on the current repositories", async () => {
     const { browser, requests } = setup();
     const options = browser.queries.customers.list({ select: ["id"] });
+
     expect(options.queryKey.slice(0, 3)).toEqual(["bsb", "customers", "list"]);
 
     const queryFn = options.queryFn as (context: {
@@ -467,9 +495,12 @@ describe("createClient", () => {
   it("creates a client from env, with cookies or localStorage", () => {
     const env = { url: URL_BASE, publishableKey: "sb_publishable_test" };
     const local = createClient(betterSupabase, { env, storage: "local" });
+
     expect(local.supabase.storage).toBeDefined();
     expect(local.auth.current().status).toBe("loading");
+
     const cookies = createClient(betterSupabase, { env });
+
     expect(cookies.supabase).not.toBe(local.supabase);
     expect(cookies.db.$context).toEqual(ANON);
   });
@@ -490,6 +521,7 @@ describe("createClient", () => {
       cookies: { encode: "tokens-only" },
       auth: { userStorage },
     });
+
     expect(browserClients).toEqual([
       [
         URL_BASE,
@@ -568,6 +600,7 @@ describe("bindClient watchStorage", () => {
 
       doc.dispatchEvent(new Event("visibilitychange"));
       await flushTimers();
+
       expect(seen).toEqual(["u1"]);
 
       // The server cleared the cookie: auth-js reports nothing.
@@ -575,15 +608,19 @@ describe("bindClient watchStorage", () => {
       doc.visibilityState = "hidden";
       doc.dispatchEvent(new Event("visibilitychange"));
       await flushTimers();
+
       expect(supabase.auth.getSession).toHaveBeenCalledOnce();
+
       doc.visibilityState = "visible";
       doc.dispatchEvent(new Event("visibilitychange"));
       await flushTimers();
+
       expect(seen).toEqual(["u1", null]);
 
       bound.dispose();
       doc.dispatchEvent(new Event("visibilitychange"));
       await flushTimers();
+
       expect(supabase.auth.getSession).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllGlobals();
@@ -599,6 +636,7 @@ describe("bindClient watchStorage", () => {
       bindClient(betterSupabase, supabase, { watchStorage: false });
       doc.dispatchEvent(new Event("visibilitychange"));
       await flushTimers();
+
       expect(supabase.auth.getSession).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

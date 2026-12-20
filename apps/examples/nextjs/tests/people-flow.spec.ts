@@ -98,6 +98,7 @@ test("an employee opens with its tabs, then the onboarding checklist and leave b
 
   await main.getByRole("link", { name: "Onboarding" }).click();
   await page.waitForURL((url) => url.searchParams.get("tab") === "onboarding");
+
   await expect(main.getByRole("link", { name: "Onboarding" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -140,11 +141,13 @@ test("the course lists its enrollments with the assign action", async ({
 
 test("the shift and leave overviews show their KPI band", async ({ page }) => {
   await page.goto("/shifts?view=table");
+
   await expect(
     page.getByRole("main").getByTestId("kpi-band").filter({ visible: true }),
   ).toBeVisible();
 
   await page.goto("/people/leave");
+
   await expect(
     page.getByRole("main").getByTestId("kpi-band").filter({ visible: true }),
   ).toBeVisible();

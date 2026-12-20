@@ -137,6 +137,7 @@ describe("realtimeRelay", () => {
 
     await sub.unsubscribe();
     await tick();
+
     expect(upstream.open).toEqual([]);
   });
 
@@ -258,7 +259,9 @@ describe("realtimeRelay", () => {
     expect((await anon.GET(get("org:o1:notes:u1"))).status).toBe(401);
 
     const open = await anon.GET(get("feed:o1"));
+
     expect(open.status).toBe(200);
+
     await open.body?.cancel();
 
     const throwing = realtimeRelay(relayServer(user("u1"), upstream), {
@@ -269,6 +272,7 @@ describe("realtimeRelay", () => {
     });
 
     const unavailable = await throwing.GET(get("org:o1:notes:u1"));
+
     expect(unavailable.status).toBe(200);
     expect(await unavailable.text()).toBe(
       'retry: 1000\n\nevent: end\ndata: {"reason":"unavailable"}\n\n',
@@ -297,6 +301,7 @@ describe("realtimeRelay", () => {
     );
 
     await expect(sub.ready).rejects.toThrow("The relay could not join");
+
     await sub.unsubscribe();
   });
 
@@ -388,6 +393,7 @@ describe("realtimeRelay", () => {
       { key: "k1", state: { name: "Ann" } },
     ]);
     expect(await sub.track({ name: "Me" })).toMatchObject({ ok: false });
+
     await sub.unsubscribe();
 
     upstream.refuse(true);
@@ -510,8 +516,11 @@ describe("realtimeRelay edges", () => {
     });
 
     const response = await stream(relay, "org:o1:notes:u1");
+
     expect(response.status).toBe(200);
+
     await response.body?.cancel();
+
     expect(fake.transactions).toBe(1);
     expect(JSON.parse(String(fake.calls[1]?.values[0]))).toMatchObject({
       sub: "u1",
@@ -531,6 +540,7 @@ describe("realtimeRelay edges", () => {
     });
 
     const unavailable = await stream(failing, "org:o1:notes:u1");
+
     expect(unavailable.status).toBe(200);
     expect(await collect(unavailable)).toEqual([
       "retry:1000",
@@ -548,8 +558,11 @@ describe("realtimeRelay edges", () => {
     );
 
     const response = await stream(service, "org:o1:notes:u1");
+
     expect(response.status).toBe(200);
+
     await response.body?.cancel();
+
     expect(fake.calls).toEqual([]);
 
     const seen: RelayAccessInput[] = [];
@@ -569,8 +582,11 @@ describe("realtimeRelay edges", () => {
     );
 
     const keyed = await stream(apiKey, "org:o1:notes:u1");
+
     expect(keyed.status).toBe(200);
+
     await keyed.body?.cancel();
+
     expect(seen[0]?.claims).toEqual({ sub: "u1", role: "authenticated" });
   });
 
@@ -613,6 +629,7 @@ describe("realtimeRelay edges", () => {
 
     for (const kind of ["network", "unexpected"] as const) {
       const response = await stream(relayWith(kind), "org:o1:notes:u1");
+
       expect(response.status).toBe(200);
       expect(await collect(response)).toEqual([
         "retry:1000",
@@ -775,6 +792,7 @@ describe("realtimeRelay edges", () => {
       { topic: "org:o1:notes:u1", event: "typing", payload: { any: 1 } },
     ]);
     expect(upstream.open).toHaveLength(1);
+
     await listening.body?.cancel();
 
     expect((await post("not json")).status).toBe(400);

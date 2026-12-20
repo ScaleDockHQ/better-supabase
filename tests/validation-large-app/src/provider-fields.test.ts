@@ -25,8 +25,11 @@ describe("the provider snapshot carries the 0.82 fields", () => {
   it("names each new field and requires its function", () => {
     for (const field of NEW_FIELDS) {
       const template = provider.functions[field];
+
       expect(template).toBeDefined();
+
       const name = /^([\w.]+)\(/.exec(template ?? "")?.[1];
+
       expect(provider.requires?.some((item) => item.function === name)).toBe(
         true,
       );

@@ -49,6 +49,7 @@ describe("reminder deliveries", () => {
         },
       },
     );
+
     expect(seen).toEqual(["sent:rem-1:1997-09-02T09:00:00Z", "notify:org-1"]);
   });
 });

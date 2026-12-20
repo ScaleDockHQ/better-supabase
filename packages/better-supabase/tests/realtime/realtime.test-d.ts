@@ -50,6 +50,7 @@ describe("topic types", () => {
     expectTypeOf(notifications.params).toEqualTypeOf<
       readonly ("organizationId" | "userId")[]
     >();
+
     notifications.subscribe(
       client,
       { organizationId: "o", userId: "u" },
@@ -111,6 +112,7 @@ describe("topic types", () => {
     void subscription.track({ title: "x" });
     // @ts-expect-error wrong state
     void subscription.track({ name: "x" });
+
     expectTypeOf(subscription.members()).toEqualTypeOf<
       readonly PresenceMember<{ title: string; at: Date }>[]
     >();
@@ -133,6 +135,7 @@ describe("topic types", () => {
 
   it("keeps generated bucket paths typed", () => {
     const logos = defineBucket(buckets.customerLogos);
+
     expectTypeOf(logos.params).toEqualTypeOf<
       readonly ("organizationId" | "customerId" | "version")[]
     >();

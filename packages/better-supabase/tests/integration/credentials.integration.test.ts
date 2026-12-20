@@ -170,6 +170,7 @@ describe.skipIf(!live)("credentials module", () => {
         },
       });
       await s.service();
+
       expect(
         await s.rows(
           "select better_supabase.credential_get('stripe', 'live') as v",
@@ -203,6 +204,7 @@ describe.skipIf(!live)("credentials module", () => {
       await s.rows(
         "select better_supabase.credential_set('vault', 'private', 'xoxb-1')",
       );
+
       expect(
         await s.hint(
           "select better_supabase.credential_set('vault', 'bad name', 'x')",
@@ -215,12 +217,15 @@ describe.skipIf(!live)("credentials module", () => {
       ).toBe("CREDENTIAL_EMPTY");
 
       await s.as(user);
+
       expect(
         await s.hint(
           "select better_supabase.credential_get('vault', 'private')",
         ),
       ).toBe("CREDENTIALS_FORBIDDEN");
+
       await s.asRole(user);
+
       expect(
         await s.hint(
           "select better_supabase.credential_get('vault', 'private')",

@@ -337,6 +337,7 @@ describe("entityList with a per-call organization (ADR 0939)", () => {
     const { list, calls } = callListOf("block-org");
 
     await list.count().orThrow();
+
     expect(calls[0]?.args["tenant"]).toBe("block-org");
   });
 

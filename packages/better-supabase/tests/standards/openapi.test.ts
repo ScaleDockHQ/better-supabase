@@ -55,6 +55,7 @@ describe("OpenAPI 3.2", () => {
 
   it("validates against the official OpenAPI 3.2 schema", () => {
     const validate = validatorFor("openapi-3.2.json");
+
     expect(problems(validate, JSON.parse(JSON.stringify(doc)))).toEqual([]);
   });
 

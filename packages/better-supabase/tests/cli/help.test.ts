@@ -24,6 +24,7 @@ describe("help", () => {
   )("reads the %s meta from the manifest", async (path, load) => {
     const { meta } = await load();
     const spec = findSpec(path.split(" "));
+
     expect(meta).toEqual({ name: spec?.name, description: spec?.description });
     expect(await help(path)).toContain(`\n\n${spec?.description}\n`);
   });

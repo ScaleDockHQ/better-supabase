@@ -236,6 +236,7 @@ describe.skipIf(!live)("orders block in Postgres", () => {
     await orders
       .addToCart({ cartId: cart.id, variantId: tee, quantity: 2 })
       .orThrow();
+
     expect(
       await orders
         .checkout({ cartId: cart.id })
@@ -249,12 +250,16 @@ describe.skipIf(!live)("orders block in Postgres", () => {
         })
         .orThrow(),
     ).toBe(true);
+
     const options = await orders.shippingOptions(cart.id).orThrow();
+
     expect(options).toEqual([
       { id: flat, name: "Standard", kind: "flat", amount: money(495, "EUR") },
     ]);
+
     await orders.setShippingRate({ cartId: cart.id, rateId: flat }).orThrow();
     const priced = await orders.priceCart(cart.id).orThrow();
+
     expect(priced.total).toEqual(money(4495, "EUR"));
     expect(priced.problems).toEqual([]);
 
@@ -273,6 +278,7 @@ describe.skipIf(!live)("orders block in Postgres", () => {
     expect(order.lines[0]?.reservationId).not.toBeNull();
 
     const again = await orders.checkout({ cartId: cart.id }).orThrow();
+
     expect(again.order.id).toBe(order.id);
     expect(payments.created.size).toBe(1);
 
@@ -289,6 +295,7 @@ describe.skipIf(!live)("orders block in Postgres", () => {
       })
       .orThrow();
     await admin.deliverFulfillment(fulfillment.id).orThrow();
+
     expect((await admin.getOrder(order.id).orThrow()).status).toBe("completed");
 
     const returned = await orders
@@ -299,6 +306,7 @@ describe.skipIf(!live)("orders block in Postgres", () => {
       .orThrow();
 
     expect(returned.quantity).toBe(1);
+
     await admin.receiveReturn({ returnId: returned.id }).orThrow();
 
     const refunder = createOrders({
@@ -321,6 +329,7 @@ describe.skipIf(!live)("orders block in Postgres", () => {
     expect(refund.taxReversal?.totalTax.amount).toBeLessThan(0n);
 
     const rest = await refunder.refund({ orderId: order.id }).orThrow();
+
     expect(rest.amount).toEqual(money(3019, "EUR"));
     expect(rest.orderStatus).toBe("refunded");
   });
@@ -350,10 +359,12 @@ describe.skipIf(!live)("orders block in Postgres", () => {
       .orThrow();
     await orders.setShippingRate({ cartId: cart.id, rateId: flat }).orThrow();
     const { order } = await orders.checkout({ cartId: cart.id }).orThrow();
+
     expect(order.status).toBe("pending_payment");
     expect(order.payments[0]?.status).toBe("authorized");
 
     const captured = await orders.capture(order.id).orThrow();
+
     expect(captured.status).toBe("paid");
 
     const outcome = await orders

@@ -65,6 +65,7 @@ describe.skipIf(!live)("chat-sdk state and webhook inbox", () => {
 
     try {
       await state.set("thread-state:t1", { step: 2 }, WEEKS);
+
       expect(await state.get("thread-state:t1")).toEqual({ step: 2 });
     } finally {
       await pool.query(

@@ -203,7 +203,9 @@ describe("durableTurn", () => {
       providerOptions: { gateway: { user: "user" } },
     });
     expect(h.calls.map((call) => call.name)).toEqual(["save", "release"]);
+
     const save = h.calls[0]?.input as DurableSaveInput;
+
     expect(save).toMatchObject({
       chatId: "c1",
       parentId: "u1",
@@ -259,6 +261,7 @@ describe("durableTurn", () => {
     await vi.waitFor(() => {
       expect(h.calls).toHaveLength(3);
     });
+
     expect(h.calls.map((call) => call.name)).toEqual([
       "save",
       "approvals",
@@ -278,7 +281,9 @@ describe("durableTurn", () => {
         },
       ],
     });
+
     const waiting = (h.calls[0]!.input as DurableSaveInput).message.parts;
+
     expect(waiting).toContainEqual(
       expect.objectContaining({
         type: "tool-approval",
@@ -288,6 +293,7 @@ describe("durableTurn", () => {
     );
 
     h.turn.push({ streamId: "s2", runId: "run2" });
+
     await expect(running).resolves.toEqual({
       status: "completed",
       messageId: "m1",
@@ -315,7 +321,9 @@ describe("durableTurn", () => {
       "save",
       "release",
     ]);
+
     const saved = (h.calls[4]!.input as DurableSaveInput).message.parts;
+
     expect(h.calls[4]?.input).toMatchObject({ runId: "run2" });
     expect(saved).toContainEqual(
       expect.objectContaining({
@@ -353,6 +361,7 @@ describe("durableTurn", () => {
       expect(reads).toBe(1);
     });
     h.stop.push({});
+
     await expect(running).resolves.toMatchObject({ status: "cancelled" });
     expect(reads).toBe(1);
     expect(h.calls.at(-1)).toEqual({
@@ -397,6 +406,7 @@ describe("durableTurn", () => {
       expect(reads).toBe(1);
     });
     h.turn.push({ streamId: "s3", runId: "run3" });
+
     await expect(running).resolves.toMatchObject({
       status: "completed",
       segments: 2,
@@ -421,6 +431,7 @@ describe("durableTurn", () => {
       expect(h.calls).toHaveLength(3);
     });
     h.stop.push({});
+
     await expect(running).resolves.toEqual({
       status: "cancelled",
       messageId: "m1",
@@ -443,6 +454,7 @@ describe("durableTurn", () => {
       expect(h.agentArgs).toHaveLength(1);
     });
     h.stop.push({});
+
     await expect(running).resolves.toMatchObject({ status: "cancelled" });
     expect(h.calls[0]?.input).toMatchObject({ status: "aborted" });
     expect(h.calls[1]?.input).toMatchObject({ status: "cancelled" });
@@ -464,6 +476,7 @@ describe("durableTurn", () => {
   it("reports a thrown non-error", async () => {
     const h = harness(() => Promise.reject("boom"));
     await h.run();
+
     expect(h.calls[1]?.input).toMatchObject({ error: "boom" });
   });
 

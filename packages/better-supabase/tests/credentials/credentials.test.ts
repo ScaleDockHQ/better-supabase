@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AuthState } from "../../src/auth/resolve.ts";
 import type { BlockTransport } from "../../src/core/block-transport.ts";
@@ -130,10 +130,13 @@ describe("vaultCredentials", () => {
     const provider = vaultCredentials({ transport: vault.transport });
     const ref = tenantCredentialRef("org-1", tokenRef);
     await provider.set(ref, "tenant-token").orThrow();
+
     expect(vault.secrets.get("bs:cred:vault:tenant/org-1/slack")).toBe(
       "tenant-token",
     );
+
     vault.secrets.set("bs:cred:vault:slack", "app-token");
+
     expect(
       (await provider.getToken(ref, { subject: APP }).orThrow()).token,
     ).toBe("tenant-token");
@@ -145,6 +148,7 @@ describe("vaultCredentials", () => {
       { provider: "vault", secret: "x", tenant: 7 } as unknown as CredentialRef,
     ]) {
       const result = await provider.getToken(bad, { subject: APP });
+
       expect(result.ok ? undefined : result.error.hint).toBe(
         "CREDENTIAL_REF_INVALID",
       );
@@ -153,6 +157,7 @@ describe("vaultCredentials", () => {
 
   it("binds refs to a tenant", () => {
     const ref = tenantCredentialRef("org-1", tokenRef);
+
     expect(ref).toEqual({
       provider: "vault",
       secret: "slack",
@@ -182,8 +187,11 @@ describe("vaultCredentials", () => {
 
     await vault.set(ref, "sk-1").orThrow();
     const token = await vault.getToken(ref, { subject: APP }).orThrow();
+
     expect(token.headers).toEqual({ "x-api-key": "sk-1" });
+
     await vault.set(tokenRef, "xoxb").orThrow();
+
     expect(
       (await vault.getToken(tokenRef, { subject: APP }).orThrow()).headers,
     ).toEqual({ authorization: "Bearer xoxb" });
@@ -195,6 +203,7 @@ describe("vaultCredentials", () => {
     cached.secrets.set("bs:cred:vault:slack", "a");
     await vault.getToken(tokenRef, { subject: APP }).orThrow();
     await vault.getToken(tokenRef, { subject: APP }).orThrow();
+
     expect(cached.calls.filter((fn) => fn === "credential_get")).toHaveLength(
       1,
     );
@@ -210,7 +219,47 @@ describe("vaultCredentials", () => {
     await live.getToken(tokenRef, { subject: APP }).orThrow();
     uncached.secrets.set("bs:cred:vault:slack", "b");
     const next = await live.getToken(tokenRef, { subject: APP }).orThrow();
+
     expect(next.token).toBe("b");
+  });
+
+  it("does not recache a secret after revoke overtook the read", async () => {
+    const vault = fakeVault();
+    vault.secrets.set("bs:cred:vault:slack", "old-secret");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let gets = 0;
+
+    const provider = vaultCredentials({
+      transport: {
+        async call(schema, fn, args) {
+          if (fn === "credential_get") {
+            gets += 1;
+            const value = await vault.transport.call(schema, fn, args);
+
+            if (gets === 1) {
+              await promise;
+            }
+
+            return value;
+          }
+
+          return vault.transport.call(schema, fn, args);
+        },
+      },
+    });
+
+    const first = provider.getToken(tokenRef, { subject: APP });
+    await vi.waitFor(() => {
+      expect(gets).toBe(1);
+    });
+    await provider.revoke(tokenRef, { subject: APP }).orThrow();
+    vault.secrets.set("bs:cred:vault:slack", "new-secret");
+    resolve();
+    await first;
+
+    expect(
+      (await provider.getToken(tokenRef, { subject: APP }).orThrow()).token,
+    ).toBe("new-secret");
   });
 
   it("refuses malformed refs", async () => {
@@ -225,6 +274,7 @@ describe("vaultCredentials", () => {
       { provider: "vault", secret: "x", signatureHeader: false },
     ]) {
       const result = await vault.getToken(ref, { subject: APP });
+
       expect(result.ok ? undefined : result.error.hint).toBe(
         "CREDENTIAL_REF_INVALID",
       );
@@ -236,7 +286,9 @@ describe("vaultCredentials", () => {
       revoke: true,
       inbound: false,
     });
+
     const set = await vault.set({ provider: "other" }, "x");
+
     expect(set.ok).toBe(false);
 
     const revoked = await vault.revoke(
@@ -321,6 +373,7 @@ describe("vaultCredentials", () => {
     expect(vault.capabilities(db).inbound).toBe(true);
 
     const none = await vault.verifyInbound(shared, tokenRef);
+
     expect(none.ok ? undefined : none.error.hint).toBe(
       "CREDENTIAL_REF_INVALID",
     );
@@ -401,6 +454,7 @@ describe("subjectFor", () => {
 describe("credentialProviderOf", () => {
   it("rejects another apiVersion", () => {
     const provider = vaultCredentials({ transport: fakeVault().transport });
+
     expect(credentialProviderOf(provider)).toBe(provider);
     expect(() =>
       credentialProviderOf({
@@ -443,8 +497,11 @@ describe("credentialRouter", () => {
 
   it("routes by provider and refuses what the chosen provider lacks", async () => {
     const router = credentialRouter([oauthOnly], { name: "apps" });
+
     expect(router.name).toBe("apps");
+
     const ref = { provider: "oauth" };
+
     expect((await router.getToken(ref, { subject: APP })).ok).toBe(true);
     expect(router.capabilities({ provider: "nope" }).revoke).toBe(false);
 
@@ -458,7 +515,9 @@ describe("credentialRouter", () => {
     expect(refusals.map((result) => !result?.ok && result?.error.kind)).toEqual(
       ["unsupported", "unsupported", "unsupported", "unsupported"],
     );
+
     const unknown = await router.revoke({ provider: "nope" }, { subject: APP });
+
     expect(!unknown.ok && unknown.error.hint).toBe(
       "CREDENTIAL_PROVIDER_UNKNOWN",
     );
@@ -474,6 +533,7 @@ describe("revokeIfConfigured", () => {
     const vault = vaultCredentials({ transport });
     const ref = tenantCredentialRef("t1", tokenRef);
     await vault.set(ref, "secret").orThrow();
+
     expect(
       await revokeIfConfigured(undefined, ref, { subject: APP }).orThrow(),
     ).toBe(false);

@@ -145,7 +145,9 @@ describe("createQueue over pgmq_public", () => {
         })
         .orThrow(),
     ).toBe(7);
+
     const [job] = await jobs.claim({ queue: "emails", lease: 60 }).orThrow();
+
     expect(job).toMatchObject({
       id: 7,
       queue: "emails",
@@ -196,6 +198,7 @@ describe("createQueue over pgmq_public", () => {
     );
 
     const jobs = createQueue({ client, queues: { emails: v.object({}) } });
+
     expect(await jobs.claim({ queue: "emails" }).orThrow()).toEqual([]);
     expect(calls.at(-1)).toEqual({
       schema: "pgmq_public",
@@ -252,6 +255,7 @@ describe("createQueue over pgmq_public", () => {
     );
 
     const jobs = createQueue({ client, schema: "api", queues });
+
     expect(
       await jobs
         .enqueue({ queue: "emails", payload: { to: "a@example.com" } })
@@ -277,6 +281,7 @@ describe("createQueue over pgmq_public", () => {
     );
 
     const jobs = createQueue({ client, queues });
+
     expect(
       await jobs
         .enqueue({ queue: "emails", payload: { to: "a@example.com" } })
@@ -328,6 +333,7 @@ describe("createQueue over pgmq_public", () => {
   it("leaves a failed job queued until its last attempt, and cannot extend a lease", async () => {
     const { client, calls } = fakeClient(() => true);
     const jobs = createQueue({ client, queues });
+
     expect(
       await jobs
         .fail({ job: sampleJob({ attempts: 2, maxAttempts: 5 }), error: "x" })
@@ -371,6 +377,7 @@ describe("createQueue over pgmq_public", () => {
 
     await vi.advanceTimersByTimeAsync(5000);
     finish();
+
     expect(await draining).toEqual({ succeeded: 1, failed: 0 });
     expect(calls.map((call) => call.fn)).toEqual(["read", "archive", "read"]);
   });
@@ -417,6 +424,7 @@ describe("job context", () => {
         context: { actor: ACTOR, claims: { tenant_id: "o1" } },
       })
       .orThrow();
+
     expect(sent).toEqual([
       {
         payload: {
@@ -427,7 +435,9 @@ describe("job context", () => {
         max_attempts: 5,
       },
     ]);
+
     const [job] = await jobs.claim({ queue: "emails" }).orThrow();
+
     expect(job?.payload).toEqual({ to: "a@example.com" });
     expect(job?.context).toEqual({ actor: ACTOR, tenant: "o1" });
   });
@@ -454,12 +464,15 @@ describe("job context", () => {
         },
       })
       .orThrow();
+
     expect(sent).toMatchObject([
       {
         payload: { $bs: 1, context: { act }, payload: { to: "a@example.com" } },
       },
     ]);
+
     const [job] = await jobs.claim({ queue: "emails" }).orThrow();
+
     expect(job?.context).toEqual({
       actor: { ...ACTOR, impersonator: "admin-1" },
       claims: { act },
@@ -500,6 +513,7 @@ describe("job context", () => {
         ticket: "tk-1",
       })
       .orThrow();
+
     expect(sent).toMatchObject([
       {
         payload: {
@@ -513,7 +527,9 @@ describe("job context", () => {
         },
       },
     ]);
+
     const [job] = await jobs.claim({ queue: "emails" }).orThrow();
+
     expect(job?.context).toEqual({
       actor: ACTOR,
       ticket: "tk-1",
@@ -581,6 +597,7 @@ describe("job context", () => {
         context: { claims: {} },
       })
       .orThrow();
+
     expect(
       sent.map((message) => (message as { payload: unknown }).payload),
     ).toEqual([
@@ -605,6 +622,7 @@ describe("job context", () => {
         context: db.$context,
       })
       .orThrow();
+
     expect(
       sent.map((message) => (message as { payload: unknown }).payload),
     ).toEqual([
@@ -669,6 +687,7 @@ describe("job context", () => {
       batch: 2,
       allTenants: true,
     });
+
     expect(seen).toEqual([
       ["a@example.com", false],
       ["b@example.com", false],
@@ -688,6 +707,7 @@ describe("job context", () => {
         context: { tenant: "o1" },
       })
       .orThrow();
+
     expect(JSON.parse(String(fake.calls[0]?.values[3]))).toEqual({
       $bs: 1,
       context: { tenant: "o1" },
@@ -700,6 +720,7 @@ describe("createQueue over SQL", () => {
   it("enqueues through enqueue_job with the validated payload and defaults", async () => {
     const fake = fakeSql([["enqueue_job", [{ id: "17" }]]]);
     const jobs = createQueue({ sql: fake.sql, queues });
+
     expect(
       await jobs
         .enqueue({ queue: "reports", payload: { day: "mon" } })
@@ -724,6 +745,7 @@ describe("createQueue over SQL", () => {
         dedupeKey: "welcome:u1",
       })
       .orThrow();
+
     expect(fake.calls[0]!.values).toEqual([
       "emails",
       '{"to":"a@example.com"}',
@@ -732,6 +754,7 @@ describe("createQueue over SQL", () => {
       "welcome:u1",
       true,
     ]);
+
     await createQueue({ sql: fake.sql, queues })
       .enqueue({
         queue: "emails",
@@ -740,6 +763,7 @@ describe("createQueue over SQL", () => {
         dedupe: "waiting",
       })
       .orThrow();
+
     expect(fake.calls[1]!.values.slice(4)).toEqual(["signals:p1", false]);
   });
 
@@ -763,6 +787,7 @@ describe("createQueue over SQL", () => {
         runAt: Temporal.Instant.from("2026-10-01T11:00:00Z"),
       })
       .orThrow();
+
     expect(fake.calls.map((call) => call.values[2])).toEqual([61, 0]);
   });
 
@@ -796,6 +821,7 @@ describe("createQueue over SQL", () => {
       })
       .orThrow();
     await jobs.runSchedules().orThrow();
+
     expect(fake.calls[0]!.values[2]).toBe(30);
     expect(fake.calls.at(-1)!.values).toEqual([
       "first",
@@ -817,6 +843,7 @@ describe("createQueue over SQL", () => {
 
     const jobs = createQueue({ sql: fake.sql, queues, temporal: Polyfill });
     const seen: Job[] = [];
+
     expect(
       await jobs.drain({
         queue: "reports",
@@ -844,6 +871,7 @@ describe("createQueue over SQL", () => {
     })
       .enqueue({ queue: "ping", payload: undefined })
       .orThrow();
+
     expect(fake.calls[0]!.values[1]).toBe("{}");
   });
 
@@ -952,9 +980,12 @@ describe("createQueue over SQL", () => {
   it("claims one job for 300 seconds by default, and rejects unknown queues", async () => {
     const fake = fakeSql();
     const jobs = createQueue({ sql: fake.sql, queues });
+
     expect(await jobs.claim({ queue: "emails" }).orThrow()).toEqual([]);
     expect(fake.calls[0]!.values).toEqual(["emails", 300, 1]);
+
     const unknown = await jobs.claim({ queue: "sms" as never });
+
     expect(unknown.error).toMatchObject({
       message: 'Unknown queue "sms". Queues: emails, reports',
     });
@@ -969,6 +1000,7 @@ describe("createQueue over SQL", () => {
 
     const jobs = createQueue({ sql: fake.sql, queues });
     const job = sampleJob();
+
     expect(await jobs.complete(job).orThrow()).toBe(true);
     expect(
       await jobs
@@ -998,6 +1030,7 @@ describe("createQueue over SQL", () => {
     ]);
 
     const jobs = createQueue({ sql: fake.sql, queues });
+
     expect(await jobs.replay({ queue: "emails", id: 12 }).orThrow()).toBe(41);
     expect(await jobs.replay({ queue: "emails", id: 13 }).orThrow()).toBeNull();
     expect(fake.calls[0]).toEqual({
@@ -1010,6 +1043,7 @@ describe("createQueue over SQL", () => {
     const fake = fakeSql();
     const jobs = createQueue({ sql: fake.sql, queues });
     const job = sampleJob();
+
     expect(await jobs.complete(job).orThrow()).toBe(false);
     expect(await jobs.fail({ job, error: "x" }).orThrow()).toBeNull();
     expect(await jobs.extend({ job, lease: 10 }).orThrow()).toBe(false);
@@ -1025,6 +1059,7 @@ describe("createQueue over SQL", () => {
       .orThrow();
     await jobs.fail({ job: sampleJob(), error: 404 }).orThrow();
     await jobs.fail({ job: sampleJob(), error: null }).orThrow();
+
     expect(fake.calls.map((call) => call.values[3])).toEqual([
       "from a DbError",
       "404",
@@ -1043,6 +1078,7 @@ describe("createQueue over SQL", () => {
         payload: { day: "sun" },
       })
       .orThrow();
+
     expect(await jobs.unschedule("nightly").orThrow()).toBe(true);
     expect(fake.calls).toEqual([
       {
@@ -1079,6 +1115,7 @@ describe("schedules with the drain scheduler", () => {
       })
       .orThrow();
     const [name, , , , zone, next] = fake.calls[0]!.values;
+
     expect([name, zone]).toEqual(["digest", "Europe/Amsterdam"]);
 
     const local = Temporal.Instant.from(String(next)).toZonedDateTimeISO(
@@ -1125,7 +1162,9 @@ describe("schedules with the drain scheduler", () => {
     expect(
       await createQueue({ sql: fake.sql, queues }).runSchedules().orThrow(),
     ).toBe(1);
+
     const [, enqueue, advance] = fake.calls;
+
     expect(enqueue!.values).toEqual([
       "reports",
       '{"day":"mon"}',
@@ -1249,6 +1288,7 @@ describe("schedules with the drain scheduler", () => {
         payload: { day: "mon" },
       })
       .orThrow();
+
     expect(fake.calls.map((call) => call.values[6])).toEqual([
       "t1",
       "t2",
@@ -1437,6 +1477,7 @@ describe("schedules with the drain scheduler", () => {
         .map((call) => call.values[0]);
 
     await ensure(definitions);
+
     expect(writes()).toEqual(["wf:a", "wf:b"]);
     expect(Object.keys(stored[0]!["payload"] as object)).not.toEqual(
       Object.keys(JSON.parse(String(fake.calls[1]!.values[3])) as object),
@@ -1451,6 +1492,7 @@ describe("schedules with the drain scheduler", () => {
     const second = { ...definitions[1], payload: { to: "b@example.com" } };
 
     await ensure([definitions[0], second]);
+
     expect(writes()).toEqual(["wf:a", "wf:b", "wf:b"]);
 
     for (const [index, changed] of [
@@ -1459,6 +1501,7 @@ describe("schedules with the drain scheduler", () => {
       { ...definitions[0], tenant: "t2" },
     ].entries()) {
       await ensure([changed, second]);
+
       expect(writes()).toHaveLength(4 + index);
       expect(writes().at(-1)).toBe("wf:a");
     }
@@ -1504,7 +1547,9 @@ describe("schedules with the drain scheduler", () => {
       error: null,
       data: { scheduled: [], removed: [] },
     });
+
     const { client } = fakeClient(() => []);
+
     expect(
       await createQueue({ client, queues }).ensureSchedules({
         definitions: [good],
@@ -1516,6 +1561,7 @@ describe("schedules with the drain scheduler", () => {
   it("can't list schedules over pgmq_public", async () => {
     const { client } = fakeClient(() => []);
     const jobs = createQueue({ client, queues });
+
     expect(await jobs.listSchedules()).toMatchObject({
       ok: false,
       error: { kind: "invalid_request" },
@@ -1527,6 +1573,7 @@ describe("schedules with the drain scheduler", () => {
 
   it("runs no schedules over pgmq_public", async () => {
     const { client } = fakeClient(() => []);
+
     expect(await createQueue({ client, queues }).runSchedules().orThrow()).toBe(
       0,
     );
@@ -1566,6 +1613,7 @@ describe("drainRoute", () => {
     });
 
     const denied = await route(request({ headers: {} }));
+
     expect(denied.status).toBe(401);
     expect((await route(request({ method: "PUT" }))).status).toBe(405);
   });
@@ -1617,6 +1665,7 @@ describe("drainRoute", () => {
     });
 
     const response = await route(request());
+
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       schedules: 0,
@@ -1644,6 +1693,7 @@ describe("drainRoute", () => {
     });
 
     const body = await (await route(request({ method: "POST" }))).json();
+
     expect(body).toMatchObject({
       queues: {
         emails: { succeeded: 0, failed: 0 },
@@ -1773,6 +1823,7 @@ describe("drainRoute", () => {
     });
 
     const body = await (await route(request())).json();
+
     expect(body).toEqual({
       schedules: 0,
       queues: {},
@@ -1829,6 +1880,7 @@ describe("queue health", () => {
     ]);
 
     const jobs = createQueue({ sql: fake.sql, queues });
+
     expect(await jobs.stats().orThrow()).toEqual({
       emails: {
         ready: 2,
@@ -1869,12 +1921,16 @@ describe("queue health", () => {
       lastError: null,
       diedAt: null,
     });
+
     await jobs.listDead({ queue: "emails" }).orThrow();
+
     expect(
       await jobs.retryDead({ queue: "emails", ids: [9, 8] }).orThrow(),
     ).toBe(2);
+
     await jobs.retryDead({ queue: "emails" }).orThrow();
     const values = fake.calls.map((call) => call.values);
+
     expect(values.slice(3)).toEqual([
       ["emails", 5, 10],
       ["emails", 100, null],
@@ -1915,6 +1971,7 @@ describe("queue health", () => {
         .retryDead({ queue: "emails" })
         .orThrow(),
     ).toBe(0);
+
     const { client } = fakeClient(() => []);
     const remote = createQueue({ client, queues });
 
@@ -1967,6 +2024,7 @@ describe("custom queue backends", () => {
     };
 
     const jobs = createQueue({ backend, queues });
+
     expect(
       await jobs
         .enqueue({ queue: "emails", payload: { to: "a@example.com" } })
@@ -2127,7 +2185,9 @@ describe("drain and work", () => {
 
     expect(result).toEqual({ succeeded: 0, failed: 1 });
     expect(signal?.aborted).toBe(true);
+
     const failCall = fake.calls.find((call) => call.text.includes("fail_job"));
+
     expect(failCall?.values).toEqual(["emails", 5, 1, "smtp down", null]);
     expect(errors).toHaveLength(1);
     expect(errors[0]![0]).toMatchObject({
@@ -2358,6 +2418,7 @@ describe("drain and work", () => {
       handler: () => undefined,
       concurrency: 0,
     });
+
     expect(fake.calls).toHaveLength(1);
   });
 
@@ -2384,15 +2445,24 @@ describe("drain and work", () => {
     });
 
     await vi.advanceTimersByTimeAsync(1999);
+
     expect(leaseExtensions()).toHaveLength(0);
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(leaseExtensions()).toHaveLength(1);
     expect(leaseExtensions()[0]!.values).toEqual(["emails", 9, 1, 4]);
+
     await vi.advanceTimersByTimeAsync(2000);
+
     expect(leaseExtensions()).toHaveLength(2);
+
     finish();
+
     expect(await draining).toEqual({ succeeded: 1, failed: 0 });
+
     await vi.advanceTimersByTimeAsync(10_000);
+
     expect(leaseExtensions()).toHaveLength(2);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -2421,15 +2491,20 @@ describe("drain and work", () => {
     });
 
     await vi.advanceTimersByTimeAsync(999);
+
     expect(fake.texts().filter((text) => text.includes("extend"))).toHaveLength(
       0,
     );
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(fake.texts().filter((text) => text.includes("extend"))).toHaveLength(
       1,
     );
     expect(signal.aborted).toBe(true);
+
     finish();
+
     expect(await draining).toEqual({ succeeded: 0, failed: 1 });
     expect(errors.map((error) => error.code)).toEqual(["JOB_LEASE_LOST"]);
     expect(
@@ -2478,8 +2553,11 @@ describe("drain and work", () => {
     });
 
     await vi.advanceTimersByTimeAsync(49);
+
     expect(claims()).toHaveLength(1);
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(await working).toEqual({ succeeded: 1, failed: 0 });
     expect(claims()).toHaveLength(2);
   });
@@ -2499,15 +2577,25 @@ describe("drain and work", () => {
 
     const claims = () => fake.calls.length;
     await vi.advanceTimersByTimeAsync(100);
+
     expect(claims()).toBe(2);
+
     await vi.advanceTimersByTimeAsync(199);
+
     expect(claims()).toBe(2);
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(claims()).toBe(3);
+
     await vi.advanceTimersByTimeAsync(300);
+
     expect(claims()).toBe(4);
+
     await vi.advanceTimersByTimeAsync(300);
+
     expect(claims()).toBe(5);
+
     controller.abort();
     await working;
   });
@@ -2554,7 +2642,9 @@ describe("drain and work", () => {
       .map((call) => call.values[1]);
 
     expect(extended).toEqual([1, 2]);
+
     finish();
+
     expect(await draining).toEqual({ succeeded: 2, failed: 0 });
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -2571,10 +2661,15 @@ describe("drain and work", () => {
     });
 
     await vi.advanceTimersByTimeAsync(999);
+
     expect(fake.calls).toHaveLength(1);
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(fake.calls).toHaveLength(2);
+
     controller.abort();
+
     expect(await working).toEqual({ succeeded: 0, failed: 0 });
     expect(vi.getTimerCount()).toBe(0);
     expect(fake.calls).toHaveLength(2);
@@ -2664,8 +2759,10 @@ describe("withLease", () => {
 
     expect(failing.ok).toBe(false);
     expect(fake.calls.at(-1)!.text).toContain("release_lease");
+
     const held = fakeSql([["acquire_lease", [{ holder: null }]]]);
     const fn = vi.fn();
+
     expect(await withLease(held.sql, "k", fn).orThrow()).toEqual({
       acquired: false,
     });
@@ -2690,6 +2787,7 @@ describe("createIdempotency", () => {
     ]);
 
     const idempotency = createIdempotency({ sql: fake.sql });
+
     expect(
       await idempotency.begin({ key: "k1", fingerprint: "fp" }).orThrow(),
     ).toEqual({
@@ -3178,6 +3276,7 @@ describe("createWebhookInbox", () => {
     });
 
     expect((await inbox.receive(await signed({ type: "a" }))).status).toBe(202);
+
     await Promise.all(kept);
     await inbox.store({ id: "e2", payload: { type: "b" } }).orThrow();
     await Promise.all(kept);
@@ -3247,10 +3346,13 @@ describe("createWebhookInbox", () => {
     });
 
     const response = await inbox.receive(await signed({ type: 7 }));
+
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id: 5, duplicate: true });
+
     await inbox.receive(await signed(["not", "an", "object"]));
     await inbox.receive(await signed(null));
+
     expect(fake.calls.map((call) => call.values[2])).toEqual([
       null,
       null,
@@ -3373,9 +3475,11 @@ describe("createWebhookInbox", () => {
       "t1",
       8,
     ]);
+
     await inbox
       .store({ id: "d2", payload: {}, type: "message", tenant: "t2" })
       .orThrow();
+
     expect(fake.calls[1]!.values[2]).toBe("message");
     expect(fake.calls[1]!.values[5]).toBe("t2");
 
@@ -3398,7 +3502,9 @@ describe("createWebhookInbox", () => {
       lastError: null,
     });
     expect(listed[1]!.processedAt?.toString()).toBe("2026-01-02T00:00:01Z");
+
     await inbox.list({ tenant: "t1" }).orThrow();
+
     expect(fake.calls[3]!.values).toEqual(["t1", "chat", null, 100]);
     expect(
       await inbox
@@ -3406,7 +3512,9 @@ describe("createWebhookInbox", () => {
         .orThrow(),
     ).toBe(3);
     expect(fake.calls[4]!.values).toEqual(["0 seconds", true, 10_000, "t1"]);
+
     await inbox.purge().orThrow();
+
     expect(fake.calls[5]!.values).toEqual(["30 days", false, 10_000, null]);
   });
 
@@ -3444,14 +3552,18 @@ describe("createWebhookInbox", () => {
     await inbox.receive(
       new Request("https://api.test/hooks", { method: "POST", body: "{}" }),
     );
+
     expect(fake.calls[0]!.values[5]).toBe("t9");
+
     const progress: unknown[] = [];
     await inbox.process({
       handler: async (message) => {
         progress.push(message.progress, message.tenant);
+
         expect(await message.checkpoint({ cursor: "b" })).toBe(true);
       },
     });
+
     expect(progress).toEqual([{ cursor: "a" }, "t9"]);
 
     const saved = fake.calls.find((call) =>
@@ -3485,9 +3597,11 @@ describe("createWebhookInbox", () => {
 
     expect(big.status).toBe(413);
     expect(await big.json()).toMatchObject({ code: "WEBHOOK_TOO_LARGE" });
+
     await inbox.receive(
       new Request("https://api.test/hooks", { method: "POST", body: "{}" }),
     );
+
     expect(seen).toEqual(["{}"]);
     expect(fake.calls).toHaveLength(1);
 
@@ -3806,12 +3920,15 @@ describe("createWebhookInbox", () => {
       }).process({
         handler: async () => {
           expect(renewals()).toBe(1);
+
           await vi.advanceTimersByTimeAsync(4500);
+
           expect(renewals()).toBe(3);
         },
         lease: 4,
       });
       await vi.advanceTimersByTimeAsync(10_000);
+
       expect(renewals()).toBe(3);
     } finally {
       vi.useRealTimers();
@@ -3895,13 +4012,16 @@ describe("createWebhookInbox", () => {
     });
 
     await inbox.store({ id: "m1", payload: {} }).orThrow();
+
     expect(fake.calls[0]!.values[6]).toBe(3);
+
     const last: boolean[] = [];
     await inbox.process({
       handler: (message) => {
         last.push(message.attempts === message.maxAttempts);
       },
     });
+
     expect(last).toEqual([true]);
 
     for (const maxAttempts of [0, 1.5]) {

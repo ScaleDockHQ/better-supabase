@@ -263,6 +263,7 @@ describe.skipIf(!live)("Realtime module", async () => {
       );
 
       expect(kvk).toEqual([]);
+
       await client.query(
         "insert into public.customers (organization_id, name, kvk) values ($1, 'Kvk Co', $2)",
         [ACME, "012345678"],
@@ -289,6 +290,7 @@ describe.skipIf(!live)("Realtime module", async () => {
         [ACME],
       );
       client.off("notice", onNotice);
+
       expect(warnings).toEqual([
         expect.stringContaining("contains characters topics do not allow"),
       ]);
@@ -313,12 +315,14 @@ describe.skipIf(!live)("Realtime module", async () => {
         `create trigger bsb_before before insert on public.customers
            for each row execute function better_supabase.broadcast_topic('x:{name}', '')`,
       );
+
       await expect(
         client.query(
           "insert into public.customers (organization_id, name) values ($1, 'Before Co')",
           [ACME],
         ),
       ).rejects.toThrow("runs after the write");
+
       await client.query("rollback to savepoint before");
     } finally {
       await client.query("rollback");
@@ -371,14 +375,17 @@ describe.skipIf(!live)("Realtime module", async () => {
       await client.query(
         "update public.bsb_rt_children set note = 'only a note' where id = 10",
       );
+
       expect(await sent("rtboard:org-a:1")).toEqual(["INSERT"]);
 
       await client.query(
         "update public.bsb_rt_children set status = 'done' where id = 10",
       );
+
       expect(await sent("rtboard:org-a:1")).toEqual(["INSERT", "UPDATE"]);
 
       await client.query("delete from public.bsb_rt_children where id = 10");
+
       expect(await sent("rtboard:org-a:1")).toEqual([
         "INSERT",
         "UPDATE",
@@ -445,6 +452,7 @@ describe.skipIf(!live)("Realtime module", async () => {
     });
 
     const received = await got;
+
     expect(rowKeys(betterSupabase, "customers", received)).toMatchObject({
       operation: "INSERT",
       table: "customers",
@@ -532,7 +540,9 @@ describe.skipIf(!live)("Realtime module", async () => {
 
   it("refuses private topics of another tenant", async () => {
     const sub = customers.subscribe(other, { organizationId: ACME }, {});
+
     await expect(sub.ready).rejects.toThrow(/./);
+
     await sub.unsubscribe();
   }, 20_000);
 

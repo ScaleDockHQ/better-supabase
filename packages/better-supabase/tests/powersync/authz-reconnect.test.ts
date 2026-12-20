@@ -157,14 +157,17 @@ describe("PowerSync after an authorization change", () => {
   it("drops revoked rows once the refreshed token reconnects", async () => {
     const { service, session, local } = setup();
     await settle();
+
     expect(local.state.rows).toEqual(["acme-public", "acme-payroll"]);
 
     service.roles.get("u1")?.set("acme", "member");
     await settle();
+
     expect(local.state.rows).toContain("acme-payroll");
 
     session.refresh({ sub: "u1", authz_ver: 2 });
     await settle();
+
     expect(local.state.rows).toEqual(["acme-public"]);
     expect(local.state.connects).toBe(2);
   });
@@ -174,6 +177,7 @@ describe("PowerSync after an authorization change", () => {
     await settle();
     session.refresh({ sub: "u1", authz_ver: 1, iat: 2 });
     await settle();
+
     expect(local.state.connects).toBe(1);
   });
 
@@ -182,6 +186,7 @@ describe("PowerSync after an authorization change", () => {
     await settle();
     service.activeTenant.set("u1", "globex");
     await sync.reconnect();
+
     expect(local.state.rows).toEqual(["globex-public"]);
   });
 
@@ -195,6 +200,7 @@ describe("PowerSync after an authorization change", () => {
     release();
     await reconnecting;
     await settle();
+
     expect(local.state).toMatchObject({ rows: [], connected: false });
   });
 });

@@ -259,6 +259,7 @@ describe("tasks block", () => {
         { taskId: "w1", field: "endAt", value: "2026-10-23T09:00:00Z" },
       ],
     });
+
     await items
       .update({
         changes: [
@@ -274,6 +275,7 @@ describe("tasks block", () => {
         atomic: true,
       })
       .orThrow();
+
     expect(t.calls[1]?.[1]).toEqual({
       changes: [
         {
@@ -450,7 +452,9 @@ describe("tasks block, sparse rows and options", () => {
     });
     expect(item.progress).toBeUndefined();
     expect(t.calls[0]?.[1]).toMatchObject({ assignees: null });
+
     const [node] = await items.tree("w1").orThrow();
+
     expect(node).toMatchObject({
       parentId: "w0",
       locked: true,
@@ -567,9 +571,11 @@ describe("tasks block, sparse rows and options", () => {
       checklist_item: "c1",
       attrs: { done: false },
     });
+
     await items
       .saveChecklistItem({ taskId: "w1", input: { title: "Send" } })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ checklist_item: null });
     expect(await items.removeChecklistItem("c1").orThrow()).toBe(true);
 
@@ -590,6 +596,7 @@ describe("tasks block, sparse rows and options", () => {
     ).toBeUndefined();
 
     const next = Temporal.Instant.from("2026-10-31T09:00:00Z");
+
     expect(
       (await items.repeat({ taskId: "w1", dueAt: next }).orThrow())
         .recursFromId,
@@ -748,6 +755,7 @@ describe("tasks.create with custom values", () => {
 
     await tasks.bulk(["w1"], "restore").orThrow();
     await tasks.bulk(["w1", "w1x"], "purge").orThrow();
+
     expect(await tasks.bulk([], "purge").orThrow()).toEqual({
       succeeded: [],
       failed: [],
@@ -840,9 +848,11 @@ describe("tasks.create with custom values", () => {
     expect(
       await tasks.pageIterations({ organizationId: "o" }).orThrow(),
     ).toMatchObject([{ id: "i1" }]);
+
     await tasks
       .pageIterations({ organizationId: "o", teamId: "t", limit: 5 })
       .orThrow();
+
     expect((await tasks.getIteration("none")).ok).toBe(false);
     expect((await tasks.getIteration("missing")).ok).toBe(false);
     expect(await tasks.getIteration("i1").orThrow()).toMatchObject({
@@ -852,6 +862,7 @@ describe("tasks.create with custom values", () => {
     await tasks
       .saveMilestone({ organizationId: "o", projectId: "p", name: "Launch" })
       .orThrow();
+
     expect(
       await tasks
         .saveMilestone({
@@ -873,6 +884,7 @@ describe("tasks.create with custom values", () => {
     expect(await tasks.removeMilestone("m").orThrow()).toBe(true);
     expect(await tasks.acceptTask("w").orThrow()).toEqual({ id: "w" });
     expect(await tasks.declineTask("w").orThrow()).toEqual({});
+
     await tasks.markDuplicate({ taskId: "w", originalId: "w0" }).orThrow();
     await tasks
       .snoozeTask({ taskId: "w", until: "2026-12-01T00:00:00Z" })
@@ -883,6 +895,7 @@ describe("tasks.create with custom values", () => {
     await tasks
       .saveIterationCadence({ organizationId: "o", teamId: "t" })
       .orThrow();
+
     expect(
       t.calls.find(([fn]) => fn === "save_iteration_cadence")?.[1],
     ).toMatchObject({
@@ -894,6 +907,7 @@ describe("tasks.create with custom values", () => {
         rollover: null,
       },
     });
+
     await tasks
       .saveIterationCadence({
         organizationId: "o",

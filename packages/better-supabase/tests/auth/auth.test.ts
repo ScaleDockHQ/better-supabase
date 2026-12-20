@@ -93,6 +93,7 @@ describe("session cookies", () => {
     };
 
     const writes = writeSession([], NAME, big);
+
     expect(writes.length).toBeGreaterThan(1);
     expect(writes.map((write) => write.name)).toEqual(
       writes.map((_, index) => `${NAME}.${index}`),
@@ -114,6 +115,7 @@ describe("session cookies", () => {
     });
 
     const { data } = await client.auth.getSession();
+
     expect(data.session?.access_token).toBe(big.access_token);
   });
 
@@ -182,6 +184,7 @@ describe("resolveAuth", async () => {
       });
 
     const lite = { ...options, jwtSecret: secret };
+
     expect((await resolveAuth(bearer(shared), lite)).auth).toMatchObject({
       kind: "user",
       user: { id: USER },
@@ -197,7 +200,9 @@ describe("resolveAuth", async () => {
     expect((await resolveAuth(bearer(shared), options)).auth.kind).toBe(
       "invalid",
     );
+
     const signed = await signer.sign({ sub: USER });
+
     expect((await resolveAuth(bearer(signed), lite)).auth.kind).toBe("user");
   });
 
@@ -318,7 +323,9 @@ describe("resolveAuth", async () => {
       kind: "none",
       reason: "refresh_failed",
     });
+
     await request();
+
     expect(hung).toHaveBeenCalledTimes(2);
   });
 
@@ -338,6 +345,7 @@ describe("resolveAuth", async () => {
 
     await request();
     const again = await request();
+
     expect(again.auth).toEqual({ kind: "none", reason: "signed_out" });
     expect(dead).toHaveBeenCalledOnce();
   });
@@ -376,7 +384,9 @@ describe("resolveAuth", async () => {
     ]);
 
     expect(fetchSpy).toHaveBeenCalledOnce();
+
     const [url, init] = fetchSpy.mock.calls[0]!;
+
     expect(url).toBe(`${PROJECT_URL}/auth/v1/token?grant_type=refresh_token`);
     expect(new Headers(init?.headers).get("apikey")).toBe(
       "sb_publishable_test",
@@ -391,6 +401,7 @@ describe("resolveAuth", async () => {
     }
 
     const response = a.apply(new Response("ok"));
+
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.getSetCookie()[0]).toMatch(
       /^sb-abcdefghijklmnopqrst-auth-token=/,
@@ -402,6 +413,7 @@ describe("resolveAuth", async () => {
       refresh: true,
       fetch: fetchSpy,
     });
+
     expect(fetchSpy).toHaveBeenCalledOnce();
   });
 
@@ -489,13 +501,17 @@ describe("resolveAuth", async () => {
 
     expect(sent(0).get("apikey")).toBe("sb_secret_test");
     expect(sent(0).get("sb-forwarded-for")).toBe("2001:db8::1");
+
     await resolveAuth(request("ip-b"), { ...secretEnv, clientIp: false });
+
     expect(sent(1).get("apikey")).toBe("sb_publishable_test");
     expect(sent(1).has("sb-forwarded-for")).toBe(false);
+
     await resolveAuth(request("ip-c"), {
       ...secretEnv,
       clientIp: (req) => req.headers.get("x-real-ip") ?? undefined,
     });
+
     expect(sent(2).has("sb-forwarded-for")).toBe(false);
   });
 
@@ -626,9 +642,11 @@ describe("resolveAuth", async () => {
       }
 
       expect(first.validate).toHaveBeenCalledOnce();
+
       const second = counted(claims);
       await resolveAuth(bearer(token), { ...options, claims: second.schema });
       await resolveAuth(bearer(token), { ...options, claims: second.schema });
+
       expect(second.validate).toHaveBeenCalledTimes(2);
     });
 
@@ -812,6 +830,7 @@ describe("env", () => {
       JSON.stringify([key]),
     ]) {
       const result = parseEnv({ ...base, SUPABASE_JWKS: value });
+
       expect(result.env?.jwks).toEqual({ keys: [key] });
       expect(toServerEnv(result.env!).jwks).toEqual({ keys: [key] });
     }
@@ -851,6 +870,7 @@ describe("env", () => {
 
     expect(auth.kind).toBe("user");
     expect(fetchSpy).not.toHaveBeenCalled();
+
     fetchSpy.mockRestore();
   });
 
@@ -909,6 +929,7 @@ describe("env", () => {
     };
 
     const secret = "lite-secret-0123456789abcdef0123456789";
+
     expect(
       parseEnv({ ...base, SUPABASE_JWT_SECRET: secret }).env,
     ).toMatchObject({ jwtSecret: secret });
@@ -1000,11 +1021,14 @@ describe("problem details", () => {
     });
 
     const response = problemResponse(error, { instance: "/customers" });
+
     expect(response.status).toBe(409);
     expect(response.headers.get("content-type")).toBe(
       "application/problem+json",
     );
+
     const body = await response.json();
+
     expect(body).toEqual({
       type: "about:blank",
       title: "Conflict",
@@ -1015,6 +1039,7 @@ describe("problem details", () => {
     });
 
     const exposed = toProblem(error, { instance: "/customers", expose: true });
+
     expect(exposed).toMatchObject({
       detail: "duplicate key",
       sqlstate: "23505",
@@ -1029,7 +1054,9 @@ describe("problem details", () => {
       toProblem(dbError("unexpected", 'relation "secret" does not exist'))
         .detail,
     ).toBe("The server failed to answer the request.");
+
     const response = problemResponse(dbError("unauthorized", "bad token"));
+
     expect(response.headers.get("www-authenticate")).toBe(
       'Bearer realm="supabase", error="invalid_token"',
     );

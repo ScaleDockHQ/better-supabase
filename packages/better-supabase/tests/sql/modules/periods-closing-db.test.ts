@@ -75,6 +75,7 @@ describe("the closing period state on Postgres", { timeout: 60_000 }, () => {
 
   it("stops normal posts, lets the post-closing holder through and locks them out", async () => {
     await exec(can(false));
+
     await expect(
       exec(`do $$
 declare
@@ -99,6 +100,7 @@ $$;`),
     ).resolves.toBeUndefined();
 
     await exec(can(true));
+
     await expect(
       exec(`do $$
 declare

@@ -115,6 +115,7 @@ describe.skipIf(!live)("channels", () => {
 
       // The private channel's owner invites; the invitee then sees it.
       await s.asRole(member);
+
       expect(
         await channels
           .invite({ channelId: secret.id, userIds: [member2.id] })
@@ -125,6 +126,7 @@ describe.skipIf(!live)("channels", () => {
       ).toMatchObject({ ok: false });
 
       await s.asRole(member2);
+
       expect((await channels.find("secret").orThrow())?.id).toBe(secret.id);
 
       // The owner of the organization holds channels.manage.
@@ -154,11 +156,13 @@ describe.skipIf(!live)("channels", () => {
 
       // A viewer reads channels but creates none.
       await s.asRole(viewer);
+
       expect(await channels.create({ name: "viewers" })).toMatchObject({
         ok: false,
       });
 
       await s.asRole(outsider);
+
       expect((await channels.getChannel(secret.id)).error?.kind).toBe(
         "not_found",
       );

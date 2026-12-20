@@ -62,6 +62,7 @@ describe("bearer callers through the runtime", () => {
     });
 
     const response = await call(token);
+
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       actor: { id: client, kind: "oauth-client" },
@@ -97,7 +98,9 @@ describe("bearer callers through the runtime", () => {
     expect(narrow.headers.get("www-authenticate")).toContain(
       'error="insufficient_scope", scope="addresses:read"',
     );
+
     const broken = await call(await signer.sign({ sub, act: [] }));
+
     expect(broken.status).toBe(401);
     expect(fetch).not.toHaveBeenCalled();
   });

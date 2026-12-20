@@ -103,6 +103,7 @@ describe("createNotifications().sink", () => {
       event("organization.member_added", { partitionkey: "organization_1" }),
       event("organization.updated"),
     ]);
+
     expect(seen).toEqual(["organization.member_added", "organization.updated"]);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.fn).toBe("send_notifications");
@@ -170,6 +171,7 @@ describe("createNotifications().sink", () => {
     });
 
     await sink.send([event("x", { partitionkey: "organization_1" })]);
+
     expect(calls[0]?.args).toMatchObject({
       events: [{ tenant: "organization_2", key: "own-dev.better-supabase.x" }],
     });
@@ -284,6 +286,7 @@ describe("createNotifications().send", () => {
         ifAbsent: true,
       })
       .orThrow();
+
     expect(calls[0]).toMatchObject({
       fn: "set_notification_subscription",
       args: { member: "u2", if_absent: true, level: "participating" },
@@ -307,6 +310,7 @@ describe("createNotifications().send", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]).toMatchObject({
       args: { notification: { watchers: false, exclude: ["u2"] } },
     });
@@ -417,9 +421,11 @@ describe("createNotifications reads and writes", () => {
         .orThrow(),
     ).toMatchObject({ id: "r1", text: { title: "nl: Assigned" } });
     expect(await notifications.get({ id: "r9" }).orThrow()).toBeNull();
+
     await notifications
       .page({ resolved: true, read: false, dismissed: null })
       .orThrow();
+
     expect(calls[2]!.args).toMatchObject({
       status: "all",
       read: false,
@@ -454,7 +460,9 @@ describe("createNotifications reads and writes", () => {
     });
 
     expect(listed.ok).toBe(true);
+
     const [first, second] = listed.ok ? listed.data : [];
+
     expect(first).toMatchObject({
       id: "r1",
       eventId: "e1",
@@ -477,7 +485,9 @@ describe("createNotifications reads and writes", () => {
       resolved: null,
       dismissed: false,
     });
+
     await notifications.list({ cursor: first! });
+
     expect(calls[1]?.args).toMatchObject({
       before: "2026-01-01T00:00:00Z",
       before_id: "r1",
@@ -535,7 +545,9 @@ describe("createNotifications reads and writes", () => {
         order_by: "type",
       },
     });
+
     const empty = fakeTransport({ notification_page: () => null });
+
     expect(
       await createNotifications({ transport: empty.transport, types })
         .page()
@@ -610,6 +622,7 @@ describe("createNotifications reads and writes", () => {
     });
 
     const notifications = createNotifications({ transport, types });
+
     expect(
       await notifications
         .markUnread({ ids: ["r1", "r2"], tenant: "organization_1" })
@@ -650,6 +663,7 @@ describe("createNotifications reads and writes", () => {
     });
 
     const quiet = createNotifications({ transport: odd.transport, types });
+
     expect(await quiet.subscriptions().orThrow()).toEqual([]);
     expect(await quiet.preferences().orThrow()).toEqual([]);
   });
@@ -844,7 +858,9 @@ describe("createNotifications reads and writes", () => {
       ok: true,
       data: { unread: 3, actionable: 4, actionableSubjects: 1 },
     });
+
     const read = await notifications.markRead().orThrow();
+
     expect(read.count).toBe(2);
     expect(read.items.map((item) => item.id)).toEqual(["r1", "r2"]);
     expect(read.items[0]!.readAt?.toString()).toBe("2026-01-02T00:00:00Z");
@@ -917,6 +933,7 @@ describe("createNotifications reads and writes", () => {
   it("reads missing counts as zero", async () => {
     const { transport } = fakeTransport();
     const notifications = createNotifications({ transport, types });
+
     expect(await notifications.counts()).toMatchObject({
       data: { unread: 0, actionable: 0, actionableSubjects: 0 },
     });
@@ -986,6 +1003,7 @@ describe("createNotifications().deliver", () => {
     });
 
     const result = await notifications.deliver({ batch: 10, budgetMs: 10_000 });
+
     expect(result).toEqual({ sent: 1, skipped: 1, failed: 2 });
     expect(send.mock.calls[0]?.[0]).toMatchObject({
       channel: "email",
@@ -1136,6 +1154,7 @@ describe("typed notification data and hooks", () => {
 
     const notifications = createNotifications({ transport, types: typed });
     const [paid, retired] = await notifications.list().orThrow();
+
     expect(paid).toMatchObject({
       type: "invoice.paid",
       data: { amount: 10, paidAt: expect.any(Date) },
@@ -1149,6 +1168,7 @@ describe("typed notification data and hooks", () => {
     });
 
     const notifications = createNotifications({ transport, types: typed });
+
     expect(await notifications.get({ id: "r1" })).toMatchObject({
       ok: false,
       error: { kind: "validation", hint: "NOTIFICATION_DATA_INVALID" },
@@ -1182,6 +1202,7 @@ describe("typed notification data and hooks", () => {
       }),
     ).toMatchObject({ ok: false, error: { kind: "forbidden" } });
     expect(calls).toEqual([]);
+
     await notifications
       .sink({
         map: () => ({
@@ -1199,6 +1220,7 @@ describe("typed notification data and hooks", () => {
           type: "dev.better-supabase.thing",
         },
       ]);
+
     expect(before).toHaveBeenCalledTimes(2);
     expect(calls.map((call) => call.fn)).toEqual(["send_notification"]);
   });
@@ -1220,6 +1242,7 @@ describe("typed notification data and hooks", () => {
 
     await notifications.bulk(["r1"], "unread", { tenant: "t1" }).orThrow();
     await notifications.bulk(["r1"], "dismiss").orThrow();
+
     expect(await notifications.bulk([], "read").orThrow()).toEqual({
       succeeded: [],
       failed: [],

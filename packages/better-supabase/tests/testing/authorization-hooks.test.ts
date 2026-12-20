@@ -45,6 +45,7 @@ async function failures(hooks: AuthorizationHooks): Promise<string[]> {
 describe("testAuthorizationHooks", () => {
   it("passes hooks that fail closed for strangers", async () => {
     const report = await testAuthorizationHooks(closed);
+
     expect(report.subject).toBe('AuthorizationHooks "closed"');
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(report.checks).toHaveLength(12);

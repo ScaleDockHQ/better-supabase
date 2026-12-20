@@ -62,7 +62,9 @@ describe("$rpc overloads", () => {
     expectTypeOf(await db.$rpc("pick", { value: 1 }).orThrow()).toEqualTypeOf<
       string | number | null
     >();
+
     const dynamic = { side: 2 } as { side: number } | { label: string };
+
     expectTypeOf(await db.$rpc("area", dynamic).orThrow()).toEqualTypeOf<
       number[] | string | null
     >();
@@ -75,9 +77,11 @@ describe("$rpc overloads", () => {
     expectTypeOf(
       await db.$rpc("area", {}, { raw: true }).orThrow(),
     ).toEqualTypeOf<unknown>();
+
     // @ts-expect-error options come after the arguments
     void db.$rpc("area", { raw: true });
     const returns = {} as StandardSchemaV1<unknown, Date>;
+
     expectTypeOf(
       await db.$rpc("area", { side: 2 }, { returns }).orThrow(),
     ).toEqualTypeOf<Date>();
@@ -102,6 +106,7 @@ describe("$rpc overloads", () => {
     expectTypeOf(
       await db.$rpc("customers_by_status", { p_status: "lead" }).orThrow(),
     ).toEqualTypeOf<FixtureFunctions["customers_by_status"]["Returns"]>();
+
     // @ts-expect-error an unknown argument
     void db.$rpc("customers_by_status", { p_status: "lead", typo: 1 });
   });

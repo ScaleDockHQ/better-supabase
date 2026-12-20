@@ -123,6 +123,7 @@ describe("createTanStackStart", () => {
 
     expect(users).toEqual([USER, USER]);
     expect(resolutions.count()).toBe(1);
+
     resolutions.stop();
   });
 
@@ -144,6 +145,7 @@ describe("createTanStackStart", () => {
       });
 
     await load(true);
+
     expect(refresh).toHaveBeenCalledOnce();
   });
 });

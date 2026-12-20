@@ -601,13 +601,18 @@ describe("defineResource actions", () => {
     });
 
     const boom = await customers.action(db, "boom");
+
     expect(!boom.ok && boom.error).toMatchObject({
       kind: "unexpected",
       message: "The boom action failed",
     });
+
     const refused = await customers.action(db, "refuse");
+
     expect(!refused.ok && refused.error.kind).toBe("conflict");
+
     const missing = await customers.action(db, "nope");
+
     expect(!missing.ok && missing.error.kind).toBe("not_found");
   });
 });
@@ -674,6 +679,7 @@ describe("defineResource hooks", () => {
     });
 
     const response = await denied.handle(request("/customers"), db, undefined);
+
     expect(response.status).toBe(403);
     expect(queries).toHaveLength(0);
 
@@ -700,6 +706,7 @@ describe("defineResource hooks", () => {
     });
 
     const value = await plain.execute(db, "get", { id: "c1" });
+
     expect(!value.ok && value.error.message).toBe(
       "The afterGet hook must return a Result",
     );
@@ -1002,6 +1009,7 @@ describe("defineResource permissions", () => {
     );
 
     const listed = await customers.execute(db, "list", {});
+
     expect(listed.ok && listed.data).toMatchObject({ items: [{ id: "c2" }] });
     expect(batches).toHaveLength(1);
     expect(batches[0]!.map((request) => request.resource.id)).toEqual([
@@ -1014,6 +1022,7 @@ describe("defineResource permissions", () => {
     });
 
     const refused = await unset.execute(db, "list", {});
+
     expect(!refused.ok && refused.error.kind).toBe("forbidden");
   });
 
@@ -1037,6 +1046,7 @@ describe("defineResource permissions", () => {
       list: "read",
       delete: "write",
     });
+
     defineResource(
       betterSupabase,
       "customers",
@@ -1044,6 +1054,7 @@ describe("defineResource permissions", () => {
       { permissions: { list: "admin" } },
       typed,
     );
+
     expect(() =>
       defineResource(
         betterSupabase,
@@ -1275,12 +1286,14 @@ describe("defineResource errors", () => {
     });
 
     const deleted = await customers.execute(db, "delete", { id: "c1" });
+
     expect(!deleted.ok && deleted.error).toMatchObject({
       kind: "forbidden",
       message: "delete is not enabled for customers",
     });
 
     const paged = await customers.verb(db, "page", { data: {} });
+
     expect(!paged.ok && paged.error).toMatchObject({
       kind: "forbidden",
       message: "page is not enabled for customers",
@@ -1317,6 +1330,7 @@ describe("defineResource errors", () => {
     }
 
     const listed = await customers.execute(db, "list", {});
+
     expect(listed.ok && listed.data).toEqual({
       items: [{ id: "c1" }, { id: "c2" }],
     });
@@ -1518,6 +1532,7 @@ describe("defineResource errors", () => {
     });
 
     const created = await customers.execute(db, "create", { data: "x" });
+
     expect(!created.ok && created.error.kind).toBe("invalid_input");
 
     const listBody = await customers.execute(db, "update", {
@@ -1729,6 +1744,7 @@ describe("defineResource errors", () => {
     });
 
     const result = await listed.execute(fake.db, "list");
+
     expect(result.ok && result.data).toMatchObject({ items: [{ id: "c1" }] });
   });
 
@@ -1746,6 +1762,7 @@ describe("defineResource errors", () => {
     });
 
     const result = await customers.action(db, "send", {});
+
     expect(!result.ok && result.error).toMatchObject({
       kind: "invalid_input",
       message: "undefined is not a valid customers key",
@@ -1820,6 +1837,7 @@ describe("defineResource HTTP edge cases", () => {
     const customers = defineResource(betterSupabase, "customers");
 
     const read = await customers.handle(request("/customers/c1"), db, "c1");
+
     expect(read.status).toBe(404);
     expect(read.headers.get("etag")).toBeNull();
 

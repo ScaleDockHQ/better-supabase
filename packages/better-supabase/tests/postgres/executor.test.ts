@@ -71,6 +71,7 @@ const rowsOf = (...rows: Record<string, unknown>[]) =>
 describe("postgresExecutor", () => {
   it("names itself and honors function sources", () => {
     const executor = postgresExecutor(fakeSql().sql);
+
     expect(executor.name).toBe("postgres");
     expect(executor.functionSources).toBe(true);
   });
@@ -78,6 +79,7 @@ describe("postgresExecutor", () => {
   it("unwraps the row column of a select and leaves count null", async () => {
     const fake = fakeSql([[/^select /, rowsOf({ id: "c1", name: "Acme" })]]);
     const result = await postgresExecutor(fake.sql).execute(select(), context);
+
     expect(result.ok && result.data).toEqual({
       rows: [{ id: "c1", name: "Acme" }],
       count: null,
@@ -240,6 +242,7 @@ describe("postgresExecutor", () => {
       select({ head: true, count: "exact" }),
       context,
     );
+
     expect(fake.transactions).toBe(0);
   });
 
@@ -298,11 +301,13 @@ describe("postgresExecutor", () => {
 
     const executor = postgresExecutor(fake.sql);
     const updated = await executor.execute(update(), context);
+
     expect(updated.ok && updated.data).toEqual({ rows: [], count: 3 });
     expect(fake.calls[0]!.text).toContain('set "status" = $1');
     expect(fake.calls[0]!.values).toEqual(["active", "1001"]);
 
     const deleted = await executor.execute(remove(), context);
+
     expect(deleted.ok && deleted.data).toEqual({
       rows: [{ id: "c9" }],
       count: 1,
@@ -367,6 +372,7 @@ describe("postgresExecutor", () => {
 
     const executor = postgresExecutor(fake.sql);
     const plain = await executor.execute(insert(), context);
+
     expect(plain.error).toMatchObject({
       kind: "conflict",
       constraint: "customers_organization_id_kvk_key",
@@ -396,6 +402,7 @@ describe("postgresExecutor", () => {
     ]);
 
     const result = await postgresExecutor(fake.sql).execute(select(), context);
+
     expect(result.error).toMatchObject({
       kind: "unexpected",
       message: "socket hang up",
@@ -409,6 +416,7 @@ describe("postgresExecutor", () => {
 
       for (const single of ["one", "maybe"] as const) {
         const result = await executor.execute(select({ single }), context);
+
         expect(result.error).toMatchObject({
           kind: "multiple_rows",
           message: "Expected one customers row",
@@ -419,6 +427,7 @@ describe("postgresExecutor", () => {
     it("fails with not_found for one, and allows none for maybe", async () => {
       const executor = postgresExecutor(fakeSql().sql);
       const one = await executor.execute(select({ single: "one" }), context);
+
       expect(one.error).toMatchObject({
         kind: "not_found",
         message: "No customers row matched",
@@ -618,6 +627,7 @@ describe("postgresExecutor maxAffected", () => {
     ]);
 
     const result = await postgresExecutor(fake.sql).execute(update(), context);
+
     expect(result).toMatchObject({
       ok: false,
       error: { kind: "invalid_input" },
@@ -751,6 +761,7 @@ describe("postgresExecutor rpc", () => {
         errorMappers: [],
       });
       const call = fake.calls.find((c) => c.text.includes("to_json(bsb_call)"));
+
       expect(call!.values).toEqual([expected]);
     },
   );
@@ -817,8 +828,10 @@ describe("postgresExecutor rpc", () => {
       ok: false,
       error: { kind: "invalid_request", code: "PGRST202" },
     });
+
     const aborted = new AbortController();
     aborted.abort();
+
     expect(
       await executor.rpc!(
         "noop",
@@ -852,17 +865,24 @@ describe("postgresExecutor rpc", () => {
 
     await call();
     await call();
+
     expect(lookups()).toBe(1);
+
     fail = true;
+
     expect((await call()).ok).toBe(false);
+
     fail = false;
     await call();
+
     expect(lookups()).toBe(2);
+
     await postgresExecutor(fake.sql).rpc!(
       "probe",
       {},
       { schema: "public", errorMappers: [] },
     );
+
     expect(lookups()).toBe(3);
   });
 
@@ -875,6 +895,7 @@ describe("postgresExecutor rpc", () => {
 
     await call();
     await call();
+
     expect(
       fake.texts().filter((text) => text.includes("pg_proc")),
     ).toHaveLength(2);
@@ -902,6 +923,7 @@ describe("postgresExecutor rpc", () => {
       { p_status: "active", total: 5, id: "x", typo: 1 },
       { schema: "public", errorMappers: [] },
     );
+
     expect(fake.calls[1]).toEqual({
       text: 'select to_json(bsb_call) as value from "public"."totals"("p_status" => $1, "typo" => $2) as bsb_call',
       values: ["active", 1],

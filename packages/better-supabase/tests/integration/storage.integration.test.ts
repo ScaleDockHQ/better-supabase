@@ -94,6 +94,7 @@ describe.skipIf(!live)("Storage module", async () => {
     );
 
     const row = rows[0]!;
+
     expect(
       logos.drift({
         public: row.public,
@@ -151,6 +152,7 @@ describe.skipIf(!live)("Storage module", async () => {
     };
 
     const signed = await user.signedUrl(target, { ttl: "minute" }).orThrow();
+
     expect(await (await fetch(signed)).text()).toBe("one");
     expect(await user.exists(target).orThrow()).toBe(true);
     expect(await user.exists({ ...target, version: "nope" }).orThrow()).toBe(
@@ -181,12 +183,16 @@ describe.skipIf(!live)("Storage module", async () => {
 
     const copy = { ...target, version: "copy" };
     const moved = { ...target, version: "moved" };
+
     expect(await user.copy(target, copy).orThrow()).toEqual({
       path: `${ACME}/${CUSTOMER}/logo/copy.webp`,
     });
+
     await user.move(copy, moved).orThrow();
+
     expect(await user.exists(copy).orThrow()).toBe(false);
     expect(await (await user.download(moved).orThrow()).text()).toBe("one");
+
     await user.remove([moved]).orThrow();
   });
 
@@ -194,6 +200,7 @@ describe.skipIf(!live)("Storage module", async () => {
     const target = { organizationId: ACME, file: `${CUSTOMER}.webp` };
     await publicAdmin.upload(target, image("face"), { upsert: true }).orThrow();
     const object = publicAdmin.publicUrl(target).data!;
+
     expect(await (await fetch(object)).text()).toBe("face");
 
     const rendered = await publicAdmin
@@ -261,13 +268,16 @@ describe.skipIf(!live)("Storage module", async () => {
       .orThrow();
 
     expect(reservation.path).toBe(`${ACME}/${CUSTOMER}/logo/r1.webp`);
+
     await user.uploadReserved(reservation, image("reserved")).orThrow();
+
     expect(await user.exists(reservation.path).orThrow()).toBe(true);
   });
 
   it("lists and sweeps orphans", async () => {
     const within = { organizationId: ACME, customerId: CUSTOMER };
     const listed = await user.list(within).orThrow();
+
     expect(listed.map((object) => object.path).toSorted()).toEqual([
       `${ACME}/${CUSTOMER}/logo/r1.webp`,
       `${ACME}/${CUSTOMER}/logo/v2.webp`,

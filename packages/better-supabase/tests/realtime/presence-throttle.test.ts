@@ -52,9 +52,11 @@ describe("presenceThrottle", () => {
     const late = [6, 7, 8].map(track);
 
     time.advance(29_999);
+
     expect(sent).toEqual([1, 2, 3, 4, 5]);
 
     time.advance(1);
+
     expect(await Promise.all(late)).toEqual(["ok 8", "ok 8", "ok 8"]);
     expect(sent).toEqual([1, 2, 3, 4, 5, 8]);
   });
@@ -96,6 +98,7 @@ describe("presenceThrottle", () => {
     ];
 
     time.advance(30_000);
+
     await expect(Promise.all(folded)).rejects.toThrow("closed");
   });
 });

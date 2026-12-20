@@ -14,6 +14,7 @@ const sqlOf = (
 describe("comments module", () => {
   it("puts comments on the record's conversation and leaves out what isn't installed", () => {
     const sql = sqlOf(["comments"]);
+
     expect(sql).toContain(`create table "better_supabase"."comment_tasks" (`);
     expect(sql).not.toMatch(/create table \S+"comments"/);
     expect(sql).toContain(
@@ -27,6 +28,7 @@ describe("comments module", () => {
 
   it("reads a comment's work item only where the caller reads the message in its tenant", () => {
     const sql = sqlOf(["comments"]);
+
     expect(sql).toContain(
       `create policy bsb_comment_tasks_read on "better_supabase"."comment_tasks"
   for select to authenticated
@@ -45,6 +47,7 @@ describe("comments module", () => {
 
   it("copies a record's comments as the service role only", () => {
     const sql = sqlOf(["comments"]);
+
     expect(sql).toContain(
       `raise exception 'Only the service role copies comments'`,
     );
@@ -96,6 +99,7 @@ describe("comments module", () => {
 
   it("tells the record's followers and makes the author and the mentioned follow it", () => {
     const sql = sqlOf(["organizations", "notifications", "comments"]);
+
     expect(sql).toMatch(
       /"comment_sent"\(message uuid\)[\s\S]*?security definer/,
     );
@@ -120,6 +124,7 @@ describe("comments module", () => {
 
   it("turns a comment into a work item with tasks", () => {
     const sql = sqlOf(["organizations", "tasks", "comments"]);
+
     expect(sql).toContain(
       `create or replace function "better_supabase"."assign_comment"(message uuid, assignee uuid default null, attrs jsonb default '{}')`,
     );
@@ -131,6 +136,7 @@ describe("comments module", () => {
 
   it("labels comment.posted and sends it only when someone may hear of it", () => {
     const sql = sqlOf(["organizations", "notifications", "comments"]);
+
     expect(sql).toContain(
       `'subject_label', "better_supabase"."subject_title"(v_conv."subject_type", v_conv."subject_id"),`,
     );

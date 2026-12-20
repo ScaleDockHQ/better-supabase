@@ -159,6 +159,7 @@ describe.skipIf(!live)("moderation", () => {
       ).toEqual({});
 
       await s.as(second);
+
       expect(
         await s.value<{ autoHidden: boolean }>(
           "better_supabase.report_content($1, 'message', $2, 'rude', 'Ads')",
@@ -204,6 +205,7 @@ describe.skipIf(!live)("moderation", () => {
       expect(await reads(s, second, spam)).toBe(true);
 
       await s.as(owner);
+
       expect(await asOwner.queue().orThrow()).toEqual([]);
       expect(await asOwner.queue({ status: "visible" }).orThrow()).toHaveLength(
         1,
@@ -227,7 +229,9 @@ describe.skipIf(!live)("moderation", () => {
       const [ban] = await asOwner.bans().orThrow();
 
       expect(ban).toMatchObject({ userId: writer.id, reason: "Spam ring" });
+
       await s.as(writer);
+
       expect(
         await s.hint(
           "better_supabase.create_comment($1, 'project', $2, 'Again')",
@@ -236,6 +240,7 @@ describe.skipIf(!live)("moderation", () => {
       ).toBe("MODERATION_BANNED");
 
       await s.as(owner);
+
       expect(await asOwner.unban(ban!.id).orThrow()).toBe(true);
       expect(await asOwner.unban(ban!.id).orThrow()).toBe(false);
       expect(await asOwner.bans().orThrow()).toEqual([]);
@@ -257,6 +262,7 @@ describe.skipIf(!live)("moderation", () => {
       // A member without the read key can't see the queue's items, so the
       // item answers as missing.
       await s.as(first);
+
       expect(
         await s.hint("better_supabase.moderate($1, 'hide')", [queued!.id]),
       ).toBe("MODERATION_ITEM_NOT_FOUND");
@@ -265,6 +271,7 @@ describe.skipIf(!live)("moderation", () => {
       ).toBe("MODERATION_FORBIDDEN");
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           "select type from better_supabase.outbox_events where type like 'moderation%' order by created_at, type",
@@ -334,6 +341,7 @@ describe.skipIf(!live)("moderation", () => {
         .orThrow();
 
       await s.as(member);
+
       expect(
         await s.value<Review>("better_supabase.my_review($1, 'ticket', $2)", [
           tenant,
@@ -342,6 +350,7 @@ describe.skipIf(!live)("moderation", () => {
       ).toMatchObject({ status: "rejected", rejectionReason: "Off topic" });
 
       await s.as(owner);
+
       expect(
         await s.value<Review>("better_supabase.publish_review($1)", [
           review.id,
@@ -360,6 +369,7 @@ describe.skipIf(!live)("moderation", () => {
       ]);
 
       await s.as(owner);
+
       expect(
         await moderation
           .statuses({ subjectType: "review", ids: [review.id] })
@@ -367,6 +377,7 @@ describe.skipIf(!live)("moderation", () => {
       ).toEqual({ [review.id]: "pending" });
 
       await s.as(member);
+
       expect(
         await s.value<boolean>("better_supabase.delete_review($1)", [
           review.id,
@@ -374,6 +385,7 @@ describe.skipIf(!live)("moderation", () => {
       ).toBe(true);
 
       await s.as(owner);
+
       expect(
         await moderation.item({ type: "review", id: review.id }).orThrow(),
       ).toBeNull();

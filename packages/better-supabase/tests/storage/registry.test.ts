@@ -35,6 +35,7 @@ describe("defineBuckets", () => {
     expect(buckets.buckets.files).toBe(files);
     expect(buckets.has("attachments")).toBe(true);
     expect(buckets.has("toString")).toBe(false);
+
     expectTypeOf(buckets.ids).toEqualTypeOf<
       readonly ("files" | "attachments" | "avatars")[]
     >();
@@ -122,9 +123,11 @@ describe("defineBuckets", () => {
     expect(ref.data.bucket).toBe(files);
     expect(ref.data.path).toBe("o1/files/f1.pdf");
     expect(ref.data.storage.bucket).toBe(files);
+
     expectTypeOf(ref.data.path).toEqualTypeOf<
       StoragePath<"files" | "attachments" | "avatars">
     >();
+
     expect(calls).toEqual([]);
     expect(await ref.data.storage.exists(ref.data.path)).toMatchObject({
       ok: true,

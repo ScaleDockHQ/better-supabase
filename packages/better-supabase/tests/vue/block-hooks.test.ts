@@ -32,7 +32,9 @@ describe("block hooks (Vue)", () => {
     )!;
 
     await flush();
+
     expect(bound.state.value.data).toEqual(["open"]);
+
     scope.stop();
   });
 
@@ -44,6 +46,7 @@ describe("block hooks (Vue)", () => {
 
     expect(renamed.ok && renamed.data).toBe("t1:Ship");
     expect(bound.state.value.data).toBe("t1:Ship");
+
     scope.stop();
   });
 
@@ -70,6 +73,7 @@ describe("block hooks (Vue)", () => {
     emitBlockEvent<OrganizationsEvents>(events, "invitation.revoked", {
       invitationId: "i1",
     });
+
     expect(seen).toEqual(["invitation.accepted"]);
   });
 });

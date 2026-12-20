@@ -40,6 +40,7 @@ describe("promotions module", () => {
 
   it("references the orders carts and the catalog targets", () => {
     const sql = sqlOf(BASE);
+
     expect(sql).toContain(`references "better_supabase"."carts"`);
     expect(sql).toContain(`references "better_supabase"."orders"`);
     expect(sql).toContain("scope is order, products, categories, collections");

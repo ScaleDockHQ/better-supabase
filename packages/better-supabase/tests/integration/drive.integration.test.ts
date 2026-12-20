@@ -138,6 +138,7 @@ describe.skipIf(!live)("drive", () => {
       expect(renamed.name).toBe("Launch (2)");
 
       await s.asRole(owner, { act: { kind: "support" } });
+
       expect(
         await s.hint(
           "select better_supabase.drive_create_folder($1, null, 'Support')",
@@ -151,6 +152,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe("ACTOR_READ_ONLY");
 
       await s.asRole(member);
+
       expect(
         await s.value<unknown[]>("better_supabase.drive_list($1)", [tenant]),
       ).toEqual([]);
@@ -169,6 +171,7 @@ describe.skipIf(!live)("drive", () => {
         member.id,
       ]);
       await s.asRole(member);
+
       expect(
         await node("better_supabase.drive_get($1)", [launch.id]),
       ).toMatchObject({ role: "viewer" });
@@ -233,6 +236,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe("DRIVE_FORBIDDEN");
 
       await s.asRole(owner);
+
       expect(
         await s.hint("select better_supabase.drive_move($1, $2)", [
           projects.id,
@@ -252,7 +256,9 @@ describe.skipIf(!live)("drive", () => {
       ]);
 
       expect(path.map((entry) => entry.name)).toEqual(["Projects", "Notes"]);
+
       await s.asRole(member);
+
       expect(
         await node("better_supabase.drive_get($1)", [notes.id]),
       ).toMatchObject({ role: "viewer" });
@@ -263,6 +269,7 @@ describe.skipIf(!live)("drive", () => {
         member.id,
       ]);
       await s.asRole(member);
+
       expect(
         await s.hint("select better_supabase.drive_get($1)", [notes.id]),
       ).toBe("DRIVE_NOT_FOUND");
@@ -313,6 +320,7 @@ describe.skipIf(!live)("drive", () => {
       );
 
       expect(created.node).toMatchObject({ kind: "file", name: "brief.pdf" });
+
       await s.service();
       await s.client.query(
         "insert into storage.objects (bucket_id, name, owner_id) select bucket, object_path, $2 from better_supabase.attachments where id = $1",
@@ -360,6 +368,7 @@ describe.skipIf(!live)("drive", () => {
       expect(restored.attachmentId).toBe(created.attachment.id);
 
       await s.asRole(member);
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.attachments where subject_type = 'drive_node')",
@@ -370,12 +379,14 @@ describe.skipIf(!live)("drive", () => {
           "(select count(*)::int from storage.objects where bucket_id = 'attachments')",
         ),
       ).toBe(0);
+
       await s.asRole(owner);
       await s.value(
         "better_supabase.drive_share($1, 'role', 'member', 'viewer')",
         [folder.id],
       );
       await s.asRole(member);
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.attachments where subject_type = 'drive_node')",
@@ -400,9 +411,11 @@ describe.skipIf(!live)("drive", () => {
       );
 
       expect(bin.map((item) => item.node.name)).toEqual(["Specs"]);
+
       await s.value("better_supabase.drive_create_folder($1, null, 'Specs')", [
         tenant,
       ]);
+
       expect(
         await s.hint("select better_supabase.drive_restore($1)", [bin[0]!.id]),
       ).toBe("DRIVE_NAME_CONFLICT");
@@ -429,6 +442,7 @@ describe.skipIf(!live)("drive", () => {
 
       await s.value("better_supabase.drive_purge($1)", [again[0]!.id]);
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.drive_nodes where id in ($1, $2))",
@@ -547,6 +561,7 @@ describe.skipIf(!live)("drive", () => {
       expect((await drive.get(file).orThrow()).approval).toBeUndefined();
 
       await s.asRole(member);
+
       expect(
         await s.hint("select better_supabase.drive_label($1, $2)", [
           file,
@@ -573,6 +588,7 @@ describe.skipIf(!live)("drive", () => {
         member.id,
       ]);
       await s.asRole(member);
+
       expect(
         (
           await s.value<Node & { labels: { name: string }[] }>(
@@ -591,6 +607,7 @@ describe.skipIf(!live)("drive", () => {
       await approvals.approve({ id: request.id }).orThrow();
 
       const [decided] = await drive.approvals(file).orThrow();
+
       expect(decided).toMatchObject({ status: "approved", current: false });
 
       const revisions = await drive.revisions(file).orThrow();
@@ -605,6 +622,7 @@ describe.skipIf(!live)("drive", () => {
       expect(restored.approval?.status).toBe("approved");
 
       await s.value("better_supabase.drive_delete($1)", [file]);
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.taggings where subject_id = $1)",
@@ -650,6 +668,7 @@ describe.skipIf(!live)("drive", () => {
       );
 
       await s.as(member);
+
       expect(await drive.get(folder.id).then((result) => result.ok)).toBe(
         false,
       );
@@ -664,19 +683,23 @@ describe.skipIf(!live)("drive", () => {
       expect(request).toMatchObject({ action: "read", status: "pending" });
 
       await s.as(owner);
+
       expect(
         (await drive.accessRequests({ nodeId: folder.id }).orThrow()).map(
           (entry) => entry.userId,
         ),
       ).toEqual([member.id]);
+
       await approvals.approve({ id: request.approvalId! }).orThrow();
 
       await s.as(member);
+
       expect(await drive.get(folder.id).orThrow()).toMatchObject({
         role: "viewer",
       });
 
       await s.as(owner);
+
       expect(
         await drive
           .transferOwnership({
@@ -688,6 +711,7 @@ describe.skipIf(!live)("drive", () => {
       ).toEqual({ nodes: 1, drives: 0, keptDriveIds: [] });
 
       await s.as(member);
+
       expect(await drive.get(folder.id).orThrow()).toMatchObject({
         role: "owner",
       });
@@ -725,9 +749,11 @@ describe.skipIf(!live)("drive", () => {
       expect((await search("launch")).map((hit) => hit.subjectId)).toEqual([
         specs.id,
       ]);
+
       await s.value("better_supabase.drive_rename($1, 'Release specs')", [
         specs.id,
       ]);
+
       expect(await search("launch")).toEqual([]);
       expect((await search("release")).map((hit) => hit.subjectId)).toEqual([
         specs.id,
@@ -746,6 +772,7 @@ describe.skipIf(!live)("drive", () => {
       expect(edges.map((edge) => edge.subjectId)).toEqual([notes.id]);
 
       await s.value("better_supabase.drive_trash($1)", [specs.id]);
+
       expect(await search("release")).toEqual([]);
     } finally {
       await s.close();
@@ -785,11 +812,13 @@ describe.skipIf(!live)("drive", () => {
         "better_supabase.set_field_value($1, 'drive_node', $2, $3, 'signed')",
         [tenant, folder.id, definition],
       );
+
       expect((await read(folder.id)).map((value) => value.text)).toEqual([
         "signed",
       ]);
 
       await s.asRole(member);
+
       expect(await read(folder.id)).toEqual([]);
 
       await s.asRole(owner);
@@ -798,6 +827,7 @@ describe.skipIf(!live)("drive", () => {
         member.id,
       ]);
       await s.asRole(member);
+
       expect((await read(folder.id)).map((value) => value.text)).toEqual([
         "signed",
       ]);
@@ -914,7 +944,9 @@ describe.skipIf(!live)("drive", () => {
       );
 
       expect(restored.archivedAt).toBeNull();
+
       await s.value("drive_it.drive_archive_drive($1)", [temporary.id]);
+
       expect(
         await s.value<boolean>("drive_it.drive_purge_drive($1)", [
           temporary.id,
@@ -922,6 +954,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe(true);
 
       await s.asRole(member);
+
       expect(
         await s.value<DriveRow[]>("drive_it.drive_list_drives($1)", [tenant]),
       ).toEqual([]);
@@ -985,6 +1018,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe("DRIVE_FORBIDDEN");
 
       await s.asRole(owner);
+
       expect(
         await s.hint(
           "select drive_it.drive_share_drive($1, 'user', $2, 'viewer')",
@@ -1022,6 +1056,7 @@ describe.skipIf(!live)("drive", () => {
       ]);
 
       await s.asRole(owner);
+
       expect(
         await s.value<boolean>("drive_it.drive_unshare_drive($1, 'user', $2)", [
           team.id,
@@ -1030,6 +1065,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe(true);
 
       await s.asRole(member);
+
       expect(
         await s.value<DriveRow[]>("drive_it.drive_list_drives($1)", [tenant]),
       ).toEqual([]);
@@ -1038,6 +1074,7 @@ describe.skipIf(!live)("drive", () => {
       );
 
       await s.asRole(owner);
+
       expect(
         await s.hint(
           "select drive_it.drive_hold($1, now() - interval '1 hour')",
@@ -1083,6 +1120,7 @@ describe.skipIf(!live)("drive", () => {
       await s.value("drive_it.drive_hold($1, now() + interval '1 day')", [
         docs.id,
       ]);
+
       expect(
         (await s.value<DriveNodeRow>("drive_it.drive_get($1)", [specs.id]))
           .held,
@@ -1093,7 +1131,9 @@ describe.skipIf(!live)("drive", () => {
       expect(await s.hint("select drive_it.drive_delete($1)", [specs.id])).toBe(
         "DRIVE_HELD",
       );
+
       await s.value("drive_it.drive_release_hold($1)", [docs.id]);
+
       expect(
         await s.value<DriveRow>("drive_it.drive_rename_drive($1, 'Team A')", [
           team.id,
@@ -1146,6 +1186,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe("DRIVE_READ_ONLY");
 
       await s.service();
+
       expect(
         await s.hint(
           "select drive_it.drive_sync_batch($1, '[]'::jsonb, 'root')",
@@ -1278,6 +1319,7 @@ describe.skipIf(!live)("drive", () => {
       expect(removed).toBe(1);
 
       await s.asRole(owner);
+
       expect(
         await s.value<DriveNodeRow[]>(
           "drive_it.drive_list($1, null, 100, null, $2)",
@@ -1290,6 +1332,7 @@ describe.skipIf(!live)("drive", () => {
         "update drive_it.drive_nodes set legal_hold_expires_at = now() + interval '1 day' where external_id = 'root'",
       );
       await s.asRole(owner);
+
       expect(
         await s.hint("select drive_it.drive_disconnect($1)", [connection.id]),
       ).toBe("DRIVE_HELD");
@@ -1299,6 +1342,7 @@ describe.skipIf(!live)("drive", () => {
         "update drive_it.drive_nodes set legal_hold_expires_at = null where external_id = 'root'",
       );
       await s.asRole(owner);
+
       expect(
         await s.value<boolean>("drive_it.drive_disconnect($1)", [
           connection.id,
@@ -1309,6 +1353,7 @@ describe.skipIf(!live)("drive", () => {
       ).toBe("DRIVE_NOT_FOUND");
 
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from drive_it.drive_nodes where drive_id = $1)",
@@ -1385,11 +1430,13 @@ describe.skipIf(!live)("drive", () => {
       );
 
       await s.asRole(owner);
+
       expect(await s.hint("select drive_it.drive_purge($1)", [batch.id])).toBe(
         "TRASH_HELD",
       );
 
       await s.service();
+
       expect(
         await s.value<number>("better_supabase.purge_expired_trash()"),
       ).toBe(0);

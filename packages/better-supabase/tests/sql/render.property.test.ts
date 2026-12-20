@@ -7,7 +7,7 @@ import type { BlockSqlFile } from "../../src/sql/module-types.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
 import { blockSet, renderSet } from "../fixtures/block-configs.ts";
 import { ownTablesOf } from "../fixtures/own-tables.ts";
-import { assertAsyncProperty, assertProperty } from "../fixtures/property.ts";
+import { assertProperty } from "../fixtures/property.ts";
 import { sqlInvariantViolations } from "../fixtures/sql-invariants.ts";
 
 /** The schema and data files in the order a migration applies them. */
@@ -34,8 +34,8 @@ async function violations(
 // these runs stay few; the shrunk counterexamples below pin what they found.
 describe("renderBlocks properties", { timeout: 60_000 }, () => {
   it("keeps every table locked and indexed and every definer pinned, for any options", async () => {
-    await assertAsyncProperty(
-      fc.asyncProperty(blockSet, async (set) => {
+    await assertProperty(
+      fc.property(blockSet, async (set) => {
         const files = renderSet(set);
         fc.pre(files !== undefined);
 
@@ -45,8 +45,8 @@ describe("renderBlocks properties", { timeout: 60_000 }, () => {
     );
   });
 
-  it("renders the same files for the same options, in any module order", () => {
-    assertProperty(
+  it("renders the same files for the same options, in any module order", async () => {
+    await assertProperty(
       fc.property(blockSet, (set) => {
         const files = renderSet(set);
         fc.pre(files !== undefined);

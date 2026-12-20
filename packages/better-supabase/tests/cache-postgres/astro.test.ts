@@ -252,6 +252,7 @@ describe("astroPostgresCacheProvider", () => {
     expect(() => provider.invalidate({ path: "/" })).toThrow(
       "The Postgres Astro cache needs the project URL (SUPABASE_URL) and the secret key (SUPABASE_SECRET_KEY) in the env",
     );
+
     vi.unstubAllEnvs();
   });
 
@@ -278,6 +279,7 @@ describe("astroPostgresCacheProvider", () => {
     expect(provider.name).toBe("better-supabase-postgres");
     expect(await first.text()).toBe("posted");
     expect(next).toHaveBeenCalledTimes(2);
+
     vi.unstubAllEnvs();
   });
 });

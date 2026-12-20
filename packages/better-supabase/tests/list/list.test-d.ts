@@ -57,6 +57,7 @@ describe("list types", () => {
     });
 
     const query = list.parse(undefined).value!;
+
     expectTypeOf(query).toEqualTypeOf<ListQuery<"name" | "newest", "status">>();
 
     const page = await list
@@ -117,6 +118,7 @@ describe("list types", () => {
       readonly status: Readonly<Record<string, number>>;
     }>();
     expectTypeOf(page.items[0]!.notes).toBeArray();
+
     // @ts-expect-error include takes relation names
     void list.run(db, list.defaults, { include: { select: ["id"] } });
   });

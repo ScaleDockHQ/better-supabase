@@ -278,6 +278,7 @@ describe("expectTenantIsolation", () => {
 
     // Seeding and cleanup go through the secret key, the probes through user tokens.
     const seeded = api.log.filter((entry) => entry.method === "POST");
+
     expect(seeded.map((entry) => entry.admin)).toEqual([
       true,
       true,
@@ -292,6 +293,7 @@ describe("expectTenantIsolation", () => {
   it("names each command that leaks and still cleans up", async () => {
     api = fakePostgrest({ leaks: ["select", "update", "delete", "insert"] });
     vi.stubGlobal("fetch", api.fetch);
+
     expect(
       await failures(
         expectTenantIsolation(betterSupabase, {
@@ -412,6 +414,7 @@ describe("expectTenantIsolation", () => {
         return inner(input, init);
       }),
     );
+
     await expect(
       expectTenantIsolation(betterSupabase, {
         stack,
@@ -478,6 +481,7 @@ describe("expectTenantIsolation", () => {
       tenants,
       tables: { tags },
     });
+
     expect(new Request(api.fetch.mock.calls[0]![0]).url).toMatch(
       /^http:\/\/127\.0\.0\.1:54321\/rest\/v1\/tags/,
     );
@@ -487,6 +491,7 @@ describe("expectTenantIsolation", () => {
     vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_unit");
     vi.stubEnv("SUPABASE_SECRET_KEY", "");
+
     await expect(
       expectTenantIsolation(betterSupabase, {
         stack: { alg: "HS256" },
@@ -496,6 +501,7 @@ describe("expectTenantIsolation", () => {
     ).rejects.toThrow(
       "expectTenantIsolation needs stack.secretKey or $SUPABASE_SECRET_KEY to seed rows.",
     );
+
     vi.stubEnv("SUPABASE_SECRET_KEY", SECRET);
 
     const report = await expectTenantIsolation(betterSupabase, {

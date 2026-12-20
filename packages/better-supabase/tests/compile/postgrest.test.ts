@@ -414,6 +414,7 @@ describe("compilePostgrest relation filters", () => {
     ],
   ])("%s", (_name, where, selected, filters) => {
     const result = plan(select({ where }));
+
     expect(result.select).toBe(selected);
     expect(result.filters).toEqual(filters);
   });
@@ -431,6 +432,7 @@ describe("compilePostgrest relation filters", () => {
     });
 
     const result = plan(select({ where }));
+
     expect(result.select).toBe(
       `id,_bs1:${EMBED}!inner(_bs2:organizations!notes_organization_id_fkey!inner())`,
     );
@@ -666,6 +668,7 @@ describe("compilePostgrest selections and includes", () => {
 
   it("rejects an impossible include filter on a table without a primary key", () => {
     const keyless: TableMeta = { ...notes, primaryKey: [] };
+
     expect(
       invalid(() =>
         plan(
@@ -878,7 +881,9 @@ describe("compilePostgrest mutations", () => {
     expect(
       compilePostgrest(remove, { postgrestVersion: "13.0.4" }).maxAffected,
     ).toBe(0);
+
     const { maxAffected: _, ...unbounded } = remove;
+
     expect(plan(unbounded)).not.toHaveProperty("maxAffected");
   });
 
@@ -954,6 +959,7 @@ describe("compilePostgrest through supabase-js", () => {
         offset: 20,
       })
       .orThrow();
+
     expect(query(last())).toEqual([
       `select=id,_bs1:${EMBED}()`,
       'or=(name.like."A%",kvk.is.null)',
@@ -971,6 +977,7 @@ describe("compilePostgrest through supabase-js", () => {
     await db.customers
       .list({ select: ["id"], where: { name: { ieq: "Acme*_co" } } })
       .orThrow();
+
     expect(query(last())).toEqual([
       "select=id",
       "name=imatch.^Acme\\*_co$",
@@ -991,6 +998,7 @@ describe("compilePostgrest through supabase-js", () => {
         },
       })
       .orThrow();
+
     expect(query(last())).toEqual([
       "select=id",
       "name=imatch.^.*50\\*off.*$",

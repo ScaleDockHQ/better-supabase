@@ -34,6 +34,7 @@ describe("db.$buckets", () => {
     const db = betterSupabase.connect(executor, {}, { storage });
 
     expect(db.$buckets).toBe(db.$buckets);
+
     const scoped = db.$with({});
 
     expect(scoped.$buckets).toBe(scoped.$buckets);
@@ -46,6 +47,7 @@ describe("db.$buckets", () => {
     expectTypeOf(db.$buckets.logos).toEqualTypeOf<
       BucketClient<"{organizationId}/{customerId}/logo.webp", "logos">
     >();
+
     const photos = avatarBucket();
 
     expectTypeOf(
@@ -55,6 +57,7 @@ describe("db.$buckets", () => {
     ).toEqualTypeOf<
       BucketClient<"{userId}/avatar-{version}.{ext}", "avatars", ImageVariant>
     >();
+
     // @ts-expect-error not registered
     Object.is(db.$buckets.other, undefined);
     // @ts-expect-error a definition without buckets has no $buckets

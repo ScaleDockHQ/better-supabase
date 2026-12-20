@@ -81,6 +81,7 @@ describe("createReminders: audience", () => {
     });
 
     await reminders.deliver(DELIVERY).orThrow();
+
     expect(notified).toHaveLength(1);
     expect(calls).toContainEqual({
       fn: "can_subject_for",
@@ -105,6 +106,7 @@ describe("createReminders: audience", () => {
     });
 
     const result = await reminders.deliver(DELIVERY);
+
     expect(!result.ok && result.error.hint).toBe("REMINDER_AUDIENCE_FAILED");
     expect(calls).toEqual([]);
   });
@@ -196,8 +198,10 @@ describe("createReminders: list and remove", () => {
     }
 
     expect(calls).toEqual([]);
+
     session.tenant = "org-2";
     await reminders.upsert({ subject, when: 15 }).orThrow();
+
     expect(calls).toEqual([
       {
         fn: "upsert_reminder",
@@ -229,6 +233,7 @@ describe("createReminders: list and remove", () => {
       undefined as never,
       signal,
     );
+
     expect(notified).toEqual([DELIVERY, DELIVERY]);
   });
 

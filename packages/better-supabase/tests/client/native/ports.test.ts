@@ -22,6 +22,7 @@ describe("expoPushToken", () => {
   it("asks for permission, then returns the Expo token", async () => {
     const expo = notifications("undetermined");
     const port = expoPushToken(expo, { projectId: "p1" });
+
     expect(port.provider).toBe("expo");
     expect(await port.token()).toBe("ExponentPushToken[x]");
     expect(expo.getExpoPushTokenAsync).toHaveBeenCalledWith({
@@ -36,7 +37,9 @@ describe("expoPushToken", () => {
     expect(
       await expoPushToken(notifications("undetermined", "denied")).token(),
     ).toBeNull();
+
     const quiet = notifications("undetermined");
+
     expect(await expoPushToken(quiet).token({ request: false })).toBeNull();
     expect(quiet.requestPermissionsAsync).not.toHaveBeenCalled();
   });
@@ -57,11 +60,15 @@ describe("nativeDeepLinks", () => {
     });
 
     expect(await links.initial()).toBe("app://start");
+
     const seen = vi.fn();
     const stop = links.subscribe(seen);
     listener?.({ url: "app://next" });
+
     expect(seen).toHaveBeenCalledWith("app://next");
+
     stop();
+
     expect(remove).toHaveBeenCalledWith();
   });
 });
@@ -97,7 +104,9 @@ describe("nativeFilePicker", () => {
       type: "application/pdf",
       uri: "file:///a.pdf",
     });
+
     const bytes = await file!.read();
+
     expect(bytes).toBeInstanceOf(ArrayBuffer);
     expect(read).toHaveBeenCalledWith("file:///a.pdf");
   });
@@ -108,6 +117,7 @@ describe("nativeFilePicker", () => {
     });
 
     expect(await cancel()).toEqual([]);
+
     const fetcher = vi.fn(async () => new Response("x"));
     vi.stubGlobal("fetch", fetcher);
 
@@ -120,6 +130,7 @@ describe("nativeFilePicker", () => {
       })();
 
       await file!.read();
+
       expect(fetcher).toHaveBeenCalledWith("file:///b");
     } finally {
       vi.unstubAllGlobals();
@@ -159,7 +170,9 @@ describe("nativePorts", () => {
       "storage",
       "upload",
     ]);
+
     await ports.storage?.set("a", "1");
+
     expect(values.get("a")).toBe("1");
     expect(nativePorts({})).toEqual({});
     expect(

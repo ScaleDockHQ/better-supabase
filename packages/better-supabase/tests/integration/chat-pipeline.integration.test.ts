@@ -153,7 +153,9 @@ describe.skipIf(!live)("chat webhook pipeline replay", () => {
       await expect(pipeline.process({ ...event, attempt: 1 })).rejects.toThrow(
         /handler crashed/,
       );
+
       await pipeline.process({ ...event, attempt: 2 });
+
       expect(handled).toHaveBeenCalledTimes(2);
     },
   );
@@ -179,6 +181,7 @@ describe.skipIf(!live)("chat webhook pipeline replay", () => {
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 200);
       });
+
       expect(handled).toHaveBeenCalledOnce();
     },
   );

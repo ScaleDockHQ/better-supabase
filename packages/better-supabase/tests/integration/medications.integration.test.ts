@@ -166,6 +166,7 @@ describe.skipIf(!live)("medications", () => {
       await medications
         .recordAsNeeded({ orderId: asNeeded.id, input: { reason: "headache" } })
         .orThrow();
+
       expect(
         await medications
           .recordAsNeeded({
@@ -176,6 +177,7 @@ describe.skipIf(!live)("medications", () => {
       ).toBe("MEDICATION_MAX_DOSE_EXCEEDED");
 
       await s.as(aide);
+
       expect(
         await medications
           .prescribe({
@@ -240,6 +242,7 @@ describe.skipIf(!live)("medications", () => {
            where order_id = $1 and status = 'planned' order by scheduled_at limit 1)`,
         [order.id],
       );
+
       expect(await medications.markMissed().orThrow()).toBe(1);
 
       await s.as(nurse);
@@ -271,6 +274,7 @@ describe.skipIf(!live)("medications", () => {
       expect(await medications.ordersOf({ subject }).orThrow()).toHaveLength(2);
 
       await s.asRole(outsider);
+
       expect(await medications.ordersOf({ subject }).orThrow()).toEqual([]);
 
       await s.service();

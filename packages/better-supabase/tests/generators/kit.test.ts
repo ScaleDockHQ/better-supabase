@@ -139,7 +139,9 @@ describe("better-supabase/generators", () => {
 
     for (const name of built) {
       expect(files).toContain(`${name}.ts`);
+
       const text = readFileSync(join(generators, `${name}.ts`), "utf-8");
+
       expect(text).not.toMatch(/from "\.\/(shared|extras)\.ts"/);
     }
   });

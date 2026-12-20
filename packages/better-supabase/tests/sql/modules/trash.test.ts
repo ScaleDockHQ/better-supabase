@@ -32,6 +32,7 @@ describe("trash module", () => {
 
   it("refuses every type when no subject has deletedAt", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("TRASH_UNSUPPORTED");
     expect(sql).not.toContain("for v_child in");
   });

@@ -33,6 +33,7 @@ function toolNamed(tools: readonly WebMcpTool[], name: string): WebMcpTool {
 describe("docsWebMcpTools", () => {
   it("declares valid, read-only tools with serializable schemas", () => {
     const tools = docsWebMcpTools();
+
     expect(tools.map((tool) => tool.name)).toEqual([
       "search_docs",
       "read_page",
@@ -56,6 +57,7 @@ describe("docsWebMcpTools", () => {
 
     const search = toolNamed(docsWebMcpTools(fetcher), "search_docs");
     const result = await search.execute({ query: "verify token", limit: 1 });
+
     expect(result).toEqual({
       results: [{ url: "/docs/auth", title: "Auth", type: "page" }],
     });
@@ -66,6 +68,7 @@ describe("docsWebMcpTools", () => {
   it("rejects bad search input without fetching", async () => {
     const { calls, fetcher } = fakeFetch({});
     const search = toolNamed(docsWebMcpTools(fetcher), "search_docs");
+
     expect(await search.execute({ query: " " })).toHaveProperty("error");
     expect(await search.execute({ query: "x", limit: 99 })).toHaveProperty(
       "error",
@@ -80,6 +83,7 @@ describe("docsWebMcpTools", () => {
 
     const read = toolNamed(docsWebMcpTools(fetcher), "read_page");
     const signal = new AbortController().signal;
+
     expect(
       await read.execute(
         { url: "https://bettersupabase.com/docs/cli/gen" },
@@ -96,8 +100,11 @@ describe("docsWebMcpTools", () => {
 describe("registerDocsWebMcp", () => {
   it("does nothing without document.modelContext", async () => {
     const signal = new AbortController().signal;
+
     expect(await registerDocsWebMcp({} as Document, signal)).toBe(false);
+
     const broken = { modelContext: {} } as unknown as Document;
+
     expect(await registerDocsWebMcp(broken, signal)).toBe(false);
   });
 
@@ -114,6 +121,7 @@ describe("registerDocsWebMcp", () => {
 
     const lifetime = new AbortController();
     const doc = { modelContext } as unknown as Document;
+
     expect(await registerDocsWebMcp(doc, lifetime.signal)).toBe(true);
     expect(registered).toEqual([
       { name: "search_docs", signal: lifetime.signal },

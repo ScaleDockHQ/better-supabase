@@ -182,6 +182,7 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
       ).toBe(true);
 
       await s.asRole(bob);
+
       expect(
         await s.value<boolean>(
           "calendar_rows.calendar_access($1, $2, 'read')",
@@ -247,6 +248,7 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
       );
 
       await s.asRole("anon");
+
       expect(await calendar.feed(link.token).orThrow()).toContain(
         "SUMMARY:Standup",
       );
@@ -256,6 +258,7 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
         alice.id,
       ]);
       await s.asRole("anon");
+
       expect(await calendar.feed(link.token).orThrow()).toBeNull();
 
       await s.service();
@@ -264,6 +267,7 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
         `delete from ${schema}.row_grants where permission = 'agendaCalendar.read'`,
       );
       await s.asRole("anon");
+
       expect(await calendar.feed(link.token).orThrow()).toBeNull();
     } finally {
       await s.close();
@@ -336,9 +340,11 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
 
         tokens.push(link.token);
         await s.asRole("anon");
+
         expect(await calendar.feed(link.token).orThrow()).toContain(
           "SUMMARY:Retro",
         );
+
         await s.service();
       }
 
@@ -421,6 +427,7 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
         `insert into ${schema}.row_grants values ($1, $2, 'fileNode.read')`,
         [alice.id, id],
       );
+
       expect(await roles()).toEqual({
         role: "viewer",
         expected: "viewer",
@@ -431,6 +438,7 @@ describe.skipIf(!live)("block access over the provider's row grants", () => {
         `insert into ${schema}.row_grants values ($1, $2, 'fileNode.update')`,
         [alice.id, id],
       );
+
       expect(await roles()).toEqual({
         role: "editor",
         expected: "editor",

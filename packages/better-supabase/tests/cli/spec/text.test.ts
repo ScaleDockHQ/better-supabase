@@ -17,10 +17,13 @@ describe("spec text", () => {
   it("writes JSON and YAML in the same key order, without anchors", () => {
     const shared = { type: "string" };
     const document = { openapi: "3.1.2", a: shared, b: shared, on: "yes" };
+
     expect(documentText(document, "json")).toBe(
       `${JSON.stringify(document, null, 2)}\n`,
     );
+
     const yaml = documentText(document, "yaml");
+
     expect(yaml).not.toContain("&");
     expect(yaml.split("\n")[0]).toBe("openapi: 3.1.2");
     expect(parseAs("yaml", yaml)).toEqual(document);

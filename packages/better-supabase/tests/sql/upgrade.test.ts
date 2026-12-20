@@ -215,6 +215,7 @@ describe("deprecations", () => {
   it("writes wrappers only for symbols not removed yet", () => {
     const ctx = createModuleContext("widget", () => undefined);
     const wrappers = deprecationWrappers(widget, ctx);
+
     expect(wrappers).toContain(
       "-- Deprecated since 0.5.0: use better_supabase.widget_total().",
     );
@@ -223,7 +224,9 @@ describe("deprecations", () => {
     );
     expect(wrappers).not.toContain("widget_ids");
     expect(wrappers).not.toContain("old_widget");
+
     const { deprecated: _, ...plain } = widget;
+
     expect(deprecationWrappers(plain, ctx)).toBe("");
   });
 

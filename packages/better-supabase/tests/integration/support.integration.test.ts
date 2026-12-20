@@ -166,18 +166,22 @@ describe.skipIf(!live)("support sessions against the local database", () => {
       `update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}') || '{"platform_permissions": ["support.view"]}' where id = $1`,
       [OTHER],
     );
+
     await expect(start(OTHER)).rejects.toMatchObject({
       hint: "IMPERSONATION_TARGET_PLATFORM",
     });
+
     await postgres.admin.queryRaw(
       "update auth.users set raw_app_meta_data = raw_app_meta_data - 'platform_permissions' where id = $1",
       [OTHER],
     );
+
     await expect(start(MEMBER, false)).rejects.toMatchObject({
       hint: "IMPERSONATION_WRITES_DISABLED",
     });
 
     const session = await start(MEMBER);
+
     expect(
       await store.get(session.id, ADMIN, { sub: ADMIN, role: "authenticated" }),
     ).toBeUndefined();
@@ -231,6 +235,7 @@ describe.skipIf(!live)("support sessions against the local database", () => {
     expect(
       (await store.expire!()).every((ended) => ended.id !== session.id),
     ).toBe(true);
+
     await postgres.admin.queryRaw(
       `update better_supabase.support_sessions
        set started_at = now() - interval '2 minutes', expires_at = now() - interval '1 minute'
@@ -238,6 +243,7 @@ describe.skipIf(!live)("support sessions against the local database", () => {
       [session.id],
     );
     const expired = await store.expire!();
+
     expect(expired.find((ended) => ended.id === session.id)).toMatchObject({
       endedBy: "expired",
     });

@@ -184,6 +184,7 @@ describe("resumeUIStreamResponse", () => {
 
     expect((await reader.read()).value).toBe(": stream-open\n\n");
     expect((await reader.read()).value).toBe(": keep-alive\n\n");
+
     await reader.cancel();
   });
 

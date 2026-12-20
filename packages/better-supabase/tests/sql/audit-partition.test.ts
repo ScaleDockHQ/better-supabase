@@ -12,6 +12,7 @@ describe("convert_audit_log_to_partitioned", () => {
     expect(audit({})).not.toContain("convert_audit_log_to_partitioned");
 
     const sql = audit({ partitioned: true });
+
     expect(sql).toContain(
       'create or replace procedure "better_supabase"."convert_audit_log_to_partitioned"',
     );
@@ -19,6 +20,7 @@ describe("convert_audit_log_to_partitioned", () => {
 
   it("copies in committed batches, then swaps under a lock that leaves reads open", () => {
     const sql = audit({ partitioned: true });
+
     expect(sql).toContain("commit;");
     expect(sql).toContain("in exclusive mode");
     expect(sql).not.toContain("access exclusive");

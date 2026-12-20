@@ -57,6 +57,7 @@ const page = () =>
 describe(`W3C Server Timing (${SPEC_PINS.serverTiming})`, () => {
   it("formats metrics as name;dur=milliseconds", () => {
     const value = serverTimingValue({ "bsb-proxy": 1.234, "bsb-verify": 0.04 });
+
     expect(value).toBe("bsb-proxy;dur=1.2, bsb-verify;dur=0.0");
     expect(value).toMatch(HEADER);
   });
@@ -64,8 +65,11 @@ describe(`W3C Server Timing (${SPEC_PINS.serverTiming})`, () => {
   it("next.proxy({ serverTiming: true }) emits the total, auth and phase entries with non-negative durations", async () => {
     const response = await bsb.proxy(page(), { serverTiming: true });
     const header = response.headers.get("server-timing")!;
+
     expect(header).toMatch(HEADER);
+
     const values = metrics(header);
+
     expect([...values.keys()]).toEqual(["bsb-proxy", "bsb-auth", "bsb-parse"]);
 
     for (const dur of values.values()) {
@@ -86,6 +90,7 @@ describe(`W3C Server Timing (${SPEC_PINS.serverTiming})`, () => {
     });
 
     const header = response.headers.get("server-timing")!;
+
     expect(header).toMatch(HEADER);
     expect([...metrics(header).keys()]).toEqual([
       "app",

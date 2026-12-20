@@ -54,6 +54,7 @@ describe("isDocumentLoad", () => {
 describe("refreshFor", () => {
   it("resolves each policy for a request", () => {
     const page = at({ headers: { "sec-fetch-dest": "document" } });
+
     expect(refreshFor(undefined, page)).toBeUndefined();
     expect(refreshFor(false, page)).toBe(false);
     expect(refreshFor(true, page)).toBe(true);

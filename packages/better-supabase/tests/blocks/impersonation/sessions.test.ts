@@ -172,6 +172,7 @@ describe("support requests and sessions", () => {
       .orThrow();
 
     await impersonation.start({ target: "u1" }).orThrow();
+
     expect(await impersonation.end("s1").orThrow()).toBe(true);
 
     const listed = await impersonation

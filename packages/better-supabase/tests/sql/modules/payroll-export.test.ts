@@ -138,10 +138,14 @@ describe("payroll-export module", () => {
     };
 
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(PAYROLL_EXPORT.build(context, {})).toBe("");
+
     const [contract] = customContracts(["payroll-export"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "create_payroll_run",

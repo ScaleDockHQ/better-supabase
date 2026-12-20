@@ -136,6 +136,7 @@ describe.skipIf(!live)("cases", () => {
         "update better_supabase.tasks set state = 'completed' where id = $1",
         [action.taskId],
       );
+
       expect(await cases.notifyDueEffectiveness().orThrow()).toBe(0);
 
       const scheduled = await cases.get(spill.id).orThrow();
@@ -151,6 +152,7 @@ describe.skipIf(!live)("cases", () => {
         "update better_supabase.cases set effectiveness_due_on = current_date - 1 where id = $1",
         [spill.id],
       );
+
       expect(await cases.notifyDueEffectiveness().orThrow()).toBe(1);
       expect(await cases.notifyDueEffectiveness().orThrow()).toBe(0);
 

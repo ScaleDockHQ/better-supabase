@@ -99,6 +99,7 @@ describe.skipIf(!live)("MCP tools against the local stack", () => {
     });
 
     expect(createdRow.isError).toBeUndefined();
+
     const id = createdRow.structuredContent!["id"] as string;
     created.push(id);
 
@@ -119,7 +120,9 @@ describe.skipIf(!live)("MCP tools against the local stack", () => {
     expect(
       await call(ACME, "customers_update", { id, patch: { name: `${name}!` } }),
     ).toMatchObject({ structuredContent: { name: `${name}!` } });
+
     const page = await call(ACME, "customers_list", { size: 200 });
+
     expect(
       (page.structuredContent!["items"] as { id: string }[]).some(
         (row) => row.id === id,

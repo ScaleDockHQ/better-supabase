@@ -322,6 +322,7 @@ describe("templates.variables and templates.preview", () => {
     ).toEqual(["customer.name", "total"]);
 
     const unknown = await templates.variables({ type: "nope" });
+
     expect(!unknown.ok && unknown.error.kind).toBe("not_found");
 
     const preview = await templates

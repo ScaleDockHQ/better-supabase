@@ -61,6 +61,7 @@ describe.skipIf(!live)("calendar working hours by employee", () => {
       });
 
       await s.as(owner);
+
       expect(
         await calendar
           .setDefaultWorkingHours({
@@ -119,6 +120,7 @@ describe.skipIf(!live)("calendar working hours by employee", () => {
       ]);
 
       await s.as(ada);
+
       expect(
         await calendar
           .setWorkingHours({

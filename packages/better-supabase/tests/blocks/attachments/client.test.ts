@@ -75,11 +75,13 @@ describe("createAttachmentUploadController", () => {
     const { view, unmount } = mount(controller);
 
     view().add([]);
+
     expect(view().uploads).toEqual([]);
 
     view().add([
       { file: file(), name: "photo.png", width: 800, height: 600, pages: 1 },
     ]);
+
     expect(view().busy).toBe(true);
     expect(view().uploads[0]).toMatchObject({
       name: "photo.png",
@@ -110,7 +112,9 @@ describe("createAttachmentUploadController", () => {
     expect(onUploaded).toHaveBeenCalledWith("a1");
 
     view().clear();
+
     expect(view().uploads).toEqual([]);
+
     unmount();
   });
 
@@ -127,13 +131,16 @@ describe("createAttachmentUploadController", () => {
       { file: file("x", ""), name: "notes", mimeType: "text/plain" },
     ]);
     await flush();
+
     expect(view().uploads[0]?.status).toBe("scanning");
 
     await vi.waitFor(() => {
       expect(view().uploads[0]?.status).toBe("done");
     });
+
     expect(refresh).toHaveBeenCalledTimes(2);
     expect(onUploaded).toHaveBeenCalledWith("a1");
+
     unmount();
   });
 
@@ -152,6 +159,7 @@ describe("createAttachmentUploadController", () => {
 
     expect(view().uploads.map((item) => item.status)).toEqual(["done", "done"]);
     expect(view().uploads[0]?.mimeType).toBe("application/octet-stream");
+
     unmount();
   });
 
@@ -176,7 +184,9 @@ describe("createAttachmentUploadController", () => {
     });
 
     view().dismiss(view().uploads[1]?.key ?? "");
+
     expect(view().uploads).toHaveLength(1);
+
     unmount();
   });
 
@@ -197,11 +207,14 @@ describe("createAttachmentUploadController", () => {
     view().retry("missing");
     view().retry(item?.key ?? "");
     await flush();
+
     expect(view().uploads[0]?.status).toBe("done");
 
     view().retry(item?.key ?? "");
     await flush();
+
     expect(start).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 
@@ -215,7 +228,9 @@ describe("createAttachmentUploadController", () => {
 
     sent.view().add([{ file: file(), name: "a.png" }]);
     await flush();
+
     expect(sent.view().uploads[0]?.error?.hint).toBe("X");
+
     sent.unmount();
 
     const unconfirmed = setup();
@@ -225,7 +240,9 @@ describe("createAttachmentUploadController", () => {
 
     confirmed.view().add([{ file: file(), name: "a.png" }]);
     await flush();
+
     expect(confirmed.view().uploads[0]?.status).toBe("error");
+
     confirmed.unmount();
 
     const lost = setup([{ status: "pending" }]);
@@ -250,7 +267,9 @@ describe("createAttachmentUploadController", () => {
     await vi.waitFor(() => {
       expect(view().uploads[0]?.error).toBeDefined();
     });
+
     expect(view().uploads[0]?.status).toBe("done");
+
     unmount();
   });
 
@@ -278,6 +297,7 @@ describe("createAttachmentUploadController", () => {
 
     expect(view().uploads).toEqual([]);
     expect(confirm).not.toHaveBeenCalled();
+
     unmount();
   });
 
@@ -295,6 +315,7 @@ describe("createAttachmentUploadController", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 30);
     });
+
     expect(refresh).not.toHaveBeenCalled();
 
     const second = mount(controller);
@@ -353,6 +374,7 @@ describe("createAttachmentUploadController after a dismiss", () => {
     view().dismiss(key());
     started.resolve(ok(ticket));
     await flush();
+
     expect(view().uploads).toEqual([]);
 
     view().add([{ file: file(), name: "late-confirm.png" }]);
@@ -362,6 +384,7 @@ describe("createAttachmentUploadController after a dismiss", () => {
     progress?.(0.5);
     confirmed.resolve(ok({ status: "clean" }));
     await flush();
+
     expect(view().uploads).toEqual([]);
 
     view().add([{ file: file(), name: "late-refresh.png" }]);
@@ -376,7 +399,9 @@ describe("createAttachmentUploadController after a dismiss", () => {
     view().dismiss(key());
     refreshed.resolve(err(dbError("network", "down")));
     await flush();
+
     expect(view().uploads).toEqual([]);
+
     unmount();
   });
 
@@ -519,6 +544,7 @@ describe("xhrSend", () => {
 
   it("maps a refused, failed or stopped upload", async () => {
     fakeXhr("load", 403);
+
     expect(
       await xhrSend(
         ticket,
@@ -532,6 +558,7 @@ describe("xhrSend", () => {
     });
 
     fakeXhr("error");
+
     expect(
       await xhrSend(ticket, file(), () => {}, new AbortController().signal),
     ).toMatchObject({ ok: false, error: { kind: "network" } });
@@ -541,6 +568,7 @@ describe("xhrSend", () => {
     const pending = xhrSend(ticket, file(), () => {}, abort.signal);
 
     abort.abort();
+
     expect(await pending).toMatchObject({
       ok: false,
       error: { kind: "aborted" },

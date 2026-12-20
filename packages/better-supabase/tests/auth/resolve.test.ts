@@ -87,14 +87,17 @@ describe("verified-token memo", () => {
 
     const options: ResolveAuthOptions = { env, jwks, memo };
     const token = await signer.sign({ sub: USER });
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
 
     // With the keys gone only a memo hit still verifies.
     jwks.keys.length = 0;
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
     expect(memo.stats()).toMatchObject({ hits: 1, misses: 1, size: 1 });
 
     now = (exp(token) + 1) * 1000;
+
     expect(
       (await resolveAuth(bearer(token), { ...options, now: () => now })).auth,
     ).toMatchObject({ kind: "invalid", reason: "token" });
@@ -106,6 +109,7 @@ describe("verified-token memo", () => {
     const token = await signer.sign({ sub: USER });
     await resolveAuth(bearer(token), options);
     jwks.keys.length = 0;
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe(
       "invalid",
     );
@@ -115,6 +119,7 @@ describe("verified-token memo", () => {
     const memo = sessionMemo<VerifiedUser>((user) => user.expiresAt);
     const options: ResolveAuthOptions = { env, jwks: keys(), memo };
     const token = await signer.sign({ sub: USER });
+
     expect((await resolveAuth(bearer(token), options)).auth).toMatchObject({
       source: "bearer",
     });
@@ -141,6 +146,7 @@ describe("verified-token memo", () => {
     const jwks = keys();
     const options: ResolveAuthOptions = { env, jwks, memo };
     const noExp = await signer.sign({ sub: USER, exp: undefined });
+
     expect((await resolveAuth(bearer(noExp), options)).auth).toMatchObject({
       kind: "user",
       expiresAt: null,
@@ -171,9 +177,12 @@ describe("verified-token memo", () => {
     const token = await signer.sign({ sub: USER });
     await resolveAuth(bearer(token), options);
     await resolveAuth(bearer(token), options);
+
     expect(fetch).toHaveBeenCalledOnce();
+
     clearKeyCaches();
     await resolveAuth(bearer(token), options);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -199,10 +208,12 @@ describe("verified-token memo", () => {
     };
 
     await prefetchJwks(options);
+
     expect(jwksStore.set).toHaveBeenCalledOnce();
 
     clearKeyCaches();
     const token = await signer.sign({ sub: USER });
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
     expect(fetch).toHaveBeenCalledOnce();
     expect(jwksStore.get).toHaveBeenCalledWith(
@@ -231,7 +242,9 @@ describe("verified-token memo", () => {
       user: { id: USER },
     });
     expect(String(fetch.mock.calls[0]![0])).toBe(String(jwksUrl));
+
     const wrongIssuer = await signer.sign({ sub: USER, iss: "https://x.test" });
+
     expect((await resolveAuth(bearer(wrongIssuer), options)).auth.kind).toBe(
       "invalid",
     );
@@ -278,6 +291,7 @@ describe("verified-token memo", () => {
 
     const token = await signer.sign({ sub: USER });
     const { auth } = await resolveAuth(bearer(token), options);
+
     expect(auth).toMatchObject({
       kind: "invalid",
       reason: "token",
@@ -410,6 +424,7 @@ describe("cookie sessions", () => {
   it("clears a stale cookie it can't read only where it can write", async () => {
     const stale = cookieRequest(`${NAME}=garbage; other=1`);
     const read = await resolveAuth(stale, options);
+
     expect(read.auth).toEqual({ kind: "none", reason: "signed_out" });
     expect(read.cookies).toEqual([]);
 
@@ -532,6 +547,7 @@ describe("cookie sessions", () => {
 
     const redirect = Response.redirect("https://app.test/login", 302);
     const applied = response.apply(redirect);
+
     expect(applied).not.toBe(redirect);
     expect(applied.status).toBe(302);
     expect(applied.headers.get("location")).toBe("https://app.test/login");
@@ -539,6 +555,7 @@ describe("cookie sessions", () => {
     expect(applied.headers.get("cache-control")).toContain("no-store");
 
     const untouched = new Response("ok");
+
     expect((await resolveAuth(bearer("x"), options)).apply(untouched)).toBe(
       untouched,
     );
@@ -587,6 +604,7 @@ describe("claims and user_metadata schemas", () => {
   it("rejects a malformed act claim", async () => {
     const token = await signer.sign({ sub: USER, act: { reason: "no sub" } });
     const { auth } = await resolveAuth(bearer(token), options);
+
     expect(auth).toMatchObject({
       kind: "invalid",
       reason: "actor",
@@ -883,6 +901,7 @@ describe("bearer session check", () => {
     // The ended session is remembered: another token of it is refused without
     // a second Auth call.
     const again = await signer.sign({ sub: USER, session_id: SESSION, n: 2 });
+
     expect((await resolveAuth(bearer(again), checked(fetch))).auth.kind).toBe(
       "invalid",
     );
@@ -921,6 +940,7 @@ describe("bearer session check", () => {
 
     // Past the 30-second lifetime the session is checked again.
     now += 30_001;
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -954,12 +974,14 @@ describe("bearer session check", () => {
     await resolveAuth(bearer(token), options);
     now += 1001;
     await resolveAuth(bearer(token), options);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("refuses at once when this process ended the session", async () => {
     const fetch = authAnswering(200);
     const token = await signer.sign({ sub: USER, session_id: SESSION });
+
     expect((await resolveAuth(bearer(token), checked(fetch))).auth.kind).toBe(
       "user",
     );
@@ -968,6 +990,7 @@ describe("bearer session check", () => {
     endSession(SESSION, "ended", exp(token));
 
     const other = await signer.sign({ sub: USER, session_id: SESSION, n: 2 });
+
     expect((await resolveAuth(bearer(other), checked(fetch))).auth.kind).toBe(
       "invalid",
     );
@@ -981,6 +1004,7 @@ describe("bearer session check", () => {
     markSessionEnded(token, "banned");
 
     const resolved = await resolveAuth(bearer(token), checked(fetch));
+
     expect(resolved.reason).toBe("user_banned");
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -993,6 +1017,7 @@ describe("bearer session check", () => {
     // Signing out every other session drops the cached answers of the user.
     forgetActiveSessions(USER);
     await resolveAuth(bearer(token), checked(fetch));
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -1114,6 +1139,7 @@ describe("key rotation and revocation through a JWKS URL", () => {
     };
 
     const first = await signer.sign({ sub: USER });
+
     expect((await resolveAuth(bearer(first), options)).auth.kind).toBe("user");
     expect(issuer.fetch).toHaveBeenCalledOnce();
 
@@ -1150,14 +1176,18 @@ describe("key rotation and revocation through a JWKS URL", () => {
     };
 
     const token = await signer.sign({ sub: USER });
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
+
     issuer.set(next.jwks.keys);
 
     clock += 299_000;
+
     expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
     expect(issuer.fetch).toHaveBeenCalledOnce();
 
     clock += 302_000;
+
     expect((await resolveAuth(bearer(token), options)).auth).toMatchObject({
       kind: "invalid",
       error: { code: "INVALID_JWT" },

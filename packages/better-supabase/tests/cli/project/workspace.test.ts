@@ -71,6 +71,7 @@ describe("detectWorkspace", () => {
       "packages/runtime/node_modules/dep/package.json": pkg("dep"),
     });
     const workspace = await detectWorkspace(root);
+
     expect(workspace?.file).toBe("pnpm-workspace.yaml");
     expect(
       workspace?.packages.map((entry) => [entry.dir, entry.project.name]),
@@ -88,6 +89,7 @@ describe("detectWorkspace", () => {
       "apps/docs/package.json": pkg("docs"),
     });
     const listed = await detectWorkspace(root);
+
     expect(listed?.file).toBe("package.json");
     expect(suggestedPackage(listed!)).toBe("apps/web");
 
@@ -97,25 +99,35 @@ describe("detectWorkspace", () => {
       }),
     });
     const object = await detectWorkspace(root);
+
     expect(object?.packages.map((entry) => entry.dir)).toEqual(["apps/docs"]);
     expect(suggestedPackage(object!)).toBe("apps/docs");
   });
 
   it("returns undefined outside a workspace root", async () => {
     expect(await detectWorkspace(root)).toBeUndefined();
+
     await write({ "package.json": "{" });
+
     expect(await detectWorkspace(root)).toBeUndefined();
+
     await write({ "package.json": pkg("app") });
+
     expect(await detectWorkspace(root)).toBeUndefined();
+
     await write({ "package.json": JSON.stringify({ workspaces: "apps/*" }) });
+
     expect(await detectWorkspace(root)).toBeUndefined();
+
     await write({ "package.json": "null" });
+
     expect(await detectWorkspace(root)).toBeUndefined();
   });
 
   it("suggests nothing for a workspace without packages", async () => {
     await write({ "pnpm-workspace.yaml": "packages:\n  - apps/*\n" });
     const workspace = await detectWorkspace(root);
+
     expect(workspace?.packages).toEqual([]);
     expect(suggestedPackage(workspace!)).toBeUndefined();
   });

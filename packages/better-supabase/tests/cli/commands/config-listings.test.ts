@@ -92,9 +92,11 @@ describe("config functions --shareable", () => {
 
   it("reads a bare glob as public and says when nothing matches", async () => {
     const bare = await shareableReport(config, snapshot, "*_payload");
+
     expect(bare.output).toContain("1 of 2 can be shared.");
 
     const none = await shareableReport(config, snapshot, "api.*");
+
     expect(none.output).toBe("No function matches api.*.");
   });
 

@@ -99,6 +99,7 @@ describe("executorOptions", () => {
 describe("use", () => {
   it("rejects a plugin for another API version", () => {
     const plugin = { apiVersion: 2, name: "future" } as unknown as AnyPlugin;
+
     expect(() => betterSupabase.use(plugin)).toThrow(
       'better-supabase: plugin "future" targets plugin API v2; this version supports v1',
     );
@@ -106,6 +107,7 @@ describe("use", () => {
 
   it("rejects a plugin installed twice", () => {
     const plugin: AnyPlugin = { apiVersion: 1, name: "twice" };
+
     expect(() => betterSupabase.use(plugin).use(plugin)).toThrow(
       'better-supabase: plugin "twice" is already installed',
     );
@@ -132,6 +134,7 @@ describe("use", () => {
     };
 
     const db = betterSupabase.use(plugin).connect(fake());
+
     expect(() => db.customers).toThrow(
       'better-supabase: plugin "clash" redefines "customers.list"',
     );
@@ -160,6 +163,7 @@ describe("connect", () => {
       .use(plugin)
       .connect(executor)
       .tags.count();
+
     expect(seen).toEqual([now]);
     expect(executor.contexts[0]?.errorMappers).toEqual([mapError]);
   });
@@ -183,11 +187,13 @@ describe("connect", () => {
     };
 
     await betterSupabase.use(plugin).connect(fake()).tags.count();
+
     expect(seen).toEqual([now]);
   });
 
   it("rejects an unknown table in $table", () => {
     const db = betterSupabase.connect(fake());
+
     expect(db.$table("tags")).toBe(db.tags);
     expect(() => db.$table("nope" as never)).toThrow(
       /^better-supabase: unknown table "nope"\. Known: changeRequests, clientNotes, contacts, customerTags, customers/,
@@ -205,6 +211,7 @@ describe("connect", () => {
 
     const db = app.connect(fake());
     ownKeys.mockClear();
+
     expect(db.$table("customers")).toBe(db.customers);
     expect(db.$table("tags")).toBe(db.tags);
     expect(ownKeys).not.toHaveBeenCalled();
@@ -247,6 +254,7 @@ describe("$storage", () => {
   it("is the connect option, kept by $with and $withoutPlugins", () => {
     const storage = storageApi();
     const db = betterSupabase.connect(fake(), {}, { storage });
+
     expect(db.$storage).toBe(storage);
     expect(db.$with({ tenant: "t1" }).$storage).toBe(storage);
     expect(db.$withoutPlugins().$storage).toBe(storage);
@@ -257,8 +265,11 @@ describe("$storage", () => {
     const client = { from: () => ({}), storage };
 
     const db = betterSupabase.connect(client);
+
     expect(db.$storage).toBe(storage);
+
     const option = storageApi();
+
     expect(
       betterSupabase.connect(client, {}, { storage: option }).$storage,
     ).toBe(option);
@@ -266,6 +277,7 @@ describe("$storage", () => {
 
   it("throws without a client storage or the option", () => {
     const db = betterSupabase.connect(fake());
+
     expect(() => db.$storage).toThrow(
       "better-supabase: db.$storage needs a client with storage, or connect(executor, context, { storage })",
     );
@@ -292,6 +304,7 @@ describe("$run", () => {
 
   it("rejects a spec for an unknown table", async () => {
     const spec = { v: 1, table: "nope", method: "list", args: [] };
+
     expect(await betterSupabase.connect(fake()).$run(spec as never)).toEqual(
       err(dbError("invalid_request", 'Unknown table "nope" in QuerySpec')),
     );
@@ -308,6 +321,7 @@ describe("$run", () => {
     );
 
     const result = await betterSupabase.connect(fake()).$run(set.specs.tags);
+
     expect(result.error?.message).toBe(
       "This spec comes from a read set and still holds placeholders; run it with db.$many(readSet, params)",
     );
@@ -327,6 +341,7 @@ describe("$run", () => {
       await betterSupabase
         .connect(executor)
         .$run(spec, { signal: controller.signal });
+
       expect(executor.contexts[0]?.signal).toBe(controller.signal);
     },
   );
@@ -424,6 +439,7 @@ describe("$many with a read set", () => {
     });
 
     const controller = new AbortController();
+
     expect(
       await betterSupabase
         .connect(executor)
@@ -445,6 +461,7 @@ describe("$many with a read set", () => {
 
   it("passes a failed call through", async () => {
     const executor = fake({ rpc: () => err(timeout) });
+
     expect(await betterSupabase.connect(executor).$many(set, params)).toEqual(
       err(timeout),
     );
@@ -463,6 +480,7 @@ describe("$many with a read set", () => {
     ],
   ])("reports %s as unexpected", async (_name, payload, message) => {
     const executor = fake({ rpc: () => ok(payload) });
+
     expect(await betterSupabase.connect(executor).$many(set, params)).toEqual(
       err(dbError("unexpected", message)),
     );
@@ -474,12 +492,14 @@ describe("$many with a read set", () => {
     });
 
     const result = await betterSupabase.connect(executor).$many(set, params);
+
     expect(result.error).toMatchObject({ kind: "not_found", table: "tags" });
   });
 
   it("runs the bound specs when the executor has no rpc", async () => {
     const executor = fake({ answer: () => err(timeout) });
     const result = await betterSupabase.connect(executor).$many(set, params);
+
     expect(result.error).toEqual({ ...timeout, table: "tags" });
     expect(executor.ops.map((op) => op.table.key)).toEqual(["tags", "tags"]);
   });
@@ -518,6 +538,7 @@ describe("$search", () => {
       .connect(executor)
       .$search("notes", { vector: null, text: "invoice" });
     await betterSupabase.connect(executor).$search("notes", { text: "q" });
+
     expect(
       executor.ops.map((op) => (op.kind === "select" ? op.source?.args : null)),
     ).toEqual([
@@ -615,6 +636,7 @@ describe("$search", () => {
         text: "renewal",
         efSearch: 200,
       });
+
     expect(executor.ops[0]).toMatchObject({
       source: {
         args: {
@@ -683,6 +705,7 @@ describe("$search", () => {
 
   it("answers an empty list, hints and passes errors through", async () => {
     const empty = fake({ functionSources: true });
+
     expect(
       await betterSupabase
         .connect(empty)
@@ -804,6 +827,7 @@ describe("$rpc", () => {
         "search_notes" as never,
         { q: undefined, limit: null, n: 0 } as never,
       );
+
     expect(executor.calls[0]?.args).toEqual({ limit: null, n: 0 });
     expect(Object.keys(executor.calls[0]?.args ?? {})).toEqual(["limit", "n"]);
   });
@@ -813,6 +837,7 @@ describe("$rpc", () => {
     await betterSupabase
       .connect(executor)
       .$rpc("search_notes" as never, undefined as never);
+
     expect(executor.calls[0]).toMatchObject({
       args: {},
       context: { schema: "public" },
@@ -834,6 +859,7 @@ describe("$rpc", () => {
     ],
   ])("validates %s with returns", async (_name, value, expected) => {
     const executor = fake({ rpc: () => ok(value) });
+
     expect(
       await betterSupabase
         .connect(executor)
@@ -847,6 +873,7 @@ describe("$rpc", () => {
 
   it("skips validation when the call fails", async () => {
     const executor = fake({ rpc: () => err(timeout) });
+
     expect(
       await betterSupabase
         .connect(executor)
@@ -916,6 +943,7 @@ describe("$rpc result decoding", () => {
   it("leaves raw results, other schemas, scalars and json alone", async () => {
     const executor = fake({ rpc: () => ok([row]) });
     const db = betterSupabase.connect(executor);
+
     expect(
       await db
         .$rpc("customers_by_status", { p_status: "lead" }, { raw: true })
@@ -933,13 +961,16 @@ describe("$rpc result decoding", () => {
 
   it("decodes a single row and passes non-objects through", async () => {
     const executor = fake({ rpc: () => ok(row) });
+
     expect(
       await betterSupabase
         .connect(executor)
         .$rpc("customers_by_status", { p_status: "lead" })
         .orThrow(),
     ).toMatchObject({ organizationId: "o1" });
+
     const empty = fake({ rpc: () => ok([null, 3]) });
+
     expect(
       await betterSupabase
         .connect(empty)
@@ -999,7 +1030,9 @@ describe("$rpc result decoding", () => {
     expect(await capturing.$rpc("customer_note_counts", {}).orThrow()).toEqual([
       { noteCount: 9_007_199_254_740_993n },
     ]);
+
     await capturing.$rpc("customer_note_counts", {}, { raw: true });
+
     expect(recorded.calls.map((call) => call.context.select)).toEqual([
       [
         { column: "note_count", cast: "text" },

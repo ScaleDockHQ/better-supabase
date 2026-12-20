@@ -208,6 +208,7 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
 
   it("moves a deal between two others in its group", async () => {
     const key = await move("d4", "d1", "d2");
+
     expect(key > "F" && key < "U").toBe(true);
     expect((await deals()).map((deal) => deal.id)).toEqual([
       "d1",
@@ -219,6 +220,7 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
 
   it("changes the group through the state-machine trigger", async () => {
     await move("d3", null, null, "won");
+
     expect(await deals()).toContainEqual({ id: "d3", stage: "won" });
 
     const back = await failure(
@@ -245,14 +247,17 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
       "select better_supabase.move('ticket', 't1', 't2', null, $1) as value",
       [to],
     );
+
     expect(
       await one(
         "select stage_id::text as value from rank_it.tickets where id = 't1'",
       ),
     ).toBe(to);
+
     await one(
       "select better_supabase.move('bug', 'b1', null, null, 'done') as value",
     );
+
     expect(
       await one("select lane::text as value from rank_it.bugs where id = 'b1'"),
     ).toBe("done");
@@ -294,6 +299,7 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
 
     await move("d2", "d4", null);
     const before = (await deals()).map((deal) => deal.id);
+
     expect(
       await one(
         "select better_supabase.rebalance_ranks('deal', $1, 'lead') as value",
@@ -333,6 +339,7 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
     expect(
       await one("select rank_it.rank_tag($1, 'F') as value", [second.id]),
     ).toBe(true);
+
     await client.query(
       `select rank_it.upsert_field_definition($1, 'deal', 'tier', 'Tier', 'text', false)`,
       [ACME],
@@ -341,6 +348,7 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
       `select rank_it.upsert_field_definition($1, 'deal', 'size', 'Size', 'number', false)`,
       [ACME],
     );
+
     expect(
       await one(
         `select array_agg(key order by rank collate "C") as value from rank_it.field_definitions where tenant_id = $1`,

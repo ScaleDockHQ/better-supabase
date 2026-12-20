@@ -318,6 +318,7 @@ describe("createFunding", () => {
     });
 
     const result = await funding.usage("w9");
+
     expect(result.ok ? undefined : result.error.hint).toBe(
       "FUNDING_AWARD_NOT_FOUND",
     );

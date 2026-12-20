@@ -129,6 +129,7 @@ async function callAction(
   const url = pageFor(entry, preferred);
 
   expect(url, `no openable page bundles ${key}`).toBeDefined();
+
   await page.goto(url ?? "/");
 
   const reply = await page.request.post(url ?? "/", {
@@ -190,6 +191,7 @@ test("the manifest lists the actions the build has", () => {
       2,
     ),
   );
+
   expect(covered).toBe(ACTIONS.length);
 });
 
@@ -198,6 +200,7 @@ for (const action of [...ACTIONS].toSorted(
 )) {
   test(`${action.name} database cost`, async ({ page }) => {
     const entry = byKey.get(`${action.file}#${action.name}`);
+
     expect(entry).toBeDefined();
 
     await callAction(

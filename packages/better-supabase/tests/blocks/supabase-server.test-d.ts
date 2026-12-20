@@ -20,6 +20,7 @@ declare const postgresAdmin: PostgresApi;
 describe("blocks on @supabase/server's Postgres clients", () => {
   it("take ctx.postgres and ctx.postgresAdmin wherever they take a SqlClient", () => {
     expectTypeOf(postgres).toExtend<SqlClient>();
+
     sqlTransport(postgres);
     createQueue({ sql: postgresAdmin, queues: {} });
     createIdempotency({ sql: postgresAdmin });

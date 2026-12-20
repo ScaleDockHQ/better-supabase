@@ -244,11 +244,15 @@ describe("durableChat respond", () => {
     api.getRun.mockReturnValue({ getReadable: () => readable() });
     const s = setup();
     const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
     expect(response.status).toBe(200);
     expect(response.headers.get(WORKFLOW_RUN_ID_HEADER)).toBe("wrun");
+
     const body = await response.text();
+
     expect(body).toContain('{"type":"start","messageId":"id2"}');
     expect(body).toContain('"delta":"Hi"');
+
     await Promise.all(s.pending);
 
     expect(s.calls.find((call) => call.name === "claim")?.args[0]).toEqual({
@@ -284,19 +288,23 @@ describe("durableChat respond", () => {
       externalRunId: "wrun",
     });
     expect(api.getRun).toHaveBeenCalledWith("wrun");
+
     const status = await s.streams.status("id1").orThrow();
+
     expect(status).toBeDefined();
   });
 
   it("returns the assistant's own response", async () => {
     const s = setup({ turn: new Response(null, { status: 402 }) });
     const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
     expect(response.status).toBe(402);
   });
 
   it("answers busy when another answer runs", async () => {
     const s = setup({ claimed: false });
     const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "AI_CHAT_BUSY" });
   });
@@ -305,6 +313,7 @@ describe("durableChat respond", () => {
     api.start.mockRejectedValue(new Error("no world"));
     const s = setup();
     const response = await s.durable.respond(post("not json"), s.context);
+
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ code: "AI_CHAT_RUN_FAILED" });
     expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
@@ -325,6 +334,7 @@ describe("durableChat respond", () => {
     api.getRun.mockReturnValue({ cancel });
     const s = setup({ attach: dbError("network", "offline") });
     const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
     expect(response.status).toBe(503);
     expect(cancel).toHaveBeenCalledOnce();
     expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
@@ -397,6 +407,7 @@ describe("durableChat respond", () => {
   ])("rejects a malformed decision body %#", async (body) => {
     const s = setup();
     const response = await s.durable.respond(post(body), s.context);
+
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       code: "AI_CHAT_BAD_REQUEST",
@@ -601,6 +612,7 @@ describe("durableChat resume", () => {
     const response = await s.durable.respond(post({ id: "c1" }), s.context);
 
     expect(response.headers.get(STREAM_TAIL_INDEX_HEADER)).toBe("0");
+
     await response.text();
   });
 
@@ -634,6 +646,7 @@ describe("durableChat resume", () => {
       throw new Error("no run");
     });
     const again = await s.durable.resume("c1", s.context);
+
     expect(await again.text()).toBe(live);
   });
 
@@ -681,18 +694,25 @@ describe("durableChat resume", () => {
         )
       ).status,
     ).toBe(204);
+
     const none = setup({ runs: [] });
+
     expect((await none.durable.resume("c1", none.context)).status).toBe(204);
+
     const noStream = setup({ runs: [run({ streamId: undefined })] });
+
     expect((await noStream.durable.resume("c1", noStream.context)).status).toBe(
       204,
     );
+
     const plain = setup({ runs: [run({ engine: "ai-sdk" })] });
+
     expect((await plain.durable.resume("c1", plain.context)).status).toBe(204);
   });
 
   it("passes database errors on", async () => {
     const s = setup({ chat: dbError("forbidden", "not yours") });
+
     expect((await s.durable.resume("c1", s.context)).status).toBe(403);
 
     const active = setup({
@@ -710,6 +730,7 @@ describe("durableChat stop", () => {
   it("stops the turn through its stop hook", async () => {
     api.resumeHook.mockResolvedValue(undefined);
     const s = setup({ stopped: { streamId: "s1", runId: "run1" } });
+
     expect((await s.durable.stop("c1", s.context)).status).toBe(204);
     expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-stop:wrun", {});
     expect(names(s.calls)).not.toContain("release");
@@ -720,6 +741,7 @@ describe("durableChat stop", () => {
     const cancel = vi.fn(async () => undefined);
     api.getRun.mockReturnValue({ cancel });
     const s = setup({ stopped: { streamId: "s1", runId: "run1" } });
+
     expect((await s.durable.stop("c1", s.context)).status).toBe(204);
     expect(cancel).toHaveBeenCalledOnce();
     expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
@@ -738,6 +760,7 @@ describe("durableChat stop", () => {
     });
     const s = setup({ stopped: { streamId: "s1", runId: "run1" } });
     const response = await s.durable.stop("c1", s.context);
+
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       code: "AI_CHAT_STOP_FAILED",
@@ -751,6 +774,7 @@ describe("durableChat stop", () => {
 
   it("does nothing when no durable answer runs", async () => {
     const idle = setup();
+
     expect((await idle.durable.stop("c1", idle.context)).status).toBe(204);
 
     const plain = setup({
@@ -802,6 +826,7 @@ describe("durableChat decide", () => {
 
   it("rejects an empty decision list and passes errors on", async () => {
     const s = setup({ decided: dbError("forbidden", "not yours") });
+
     expect((await s.durable.decide("c1", [], s.context)).status).toBe(400);
     expect(
       (

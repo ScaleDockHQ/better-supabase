@@ -142,6 +142,7 @@ describe.skipIf(!live)("assets module in Postgres", () => {
         assetId: van.id,
       })
       .orThrow();
+
     expect((await assets.asset(van.id).orThrow()).links).toMatchObject({
       bookingResources: [{ id: resource.id, name: "Van bay" }],
     });
@@ -193,6 +194,7 @@ describe.skipIf(!live)("assets module in Postgres", () => {
 
   it("hides one organization's assets from another", async () => {
     await session.asRole(outsider);
+
     expect(
       await session.value<number>(
         "(select count(*)::integer from better_supabase.assets) + (select count(*)::integer from better_supabase.asset_locations)",

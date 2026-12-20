@@ -144,6 +144,7 @@ describe("createDomains", () => {
     expect(added.createdAt.toString()).toBe("2026-10-19T12:00:00Z");
 
     const list = await domains.list("org-1").orThrow();
+
     expect(list.map((row) => [row.hostname, row.kind, row.primary])).toEqual([
       ["app.acme.test", "custom", true],
       ["acme.acme.app", "subdomain", false],

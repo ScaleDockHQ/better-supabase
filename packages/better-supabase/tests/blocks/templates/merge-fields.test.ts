@@ -26,6 +26,7 @@ describe("renderMergeFields", () => {
 
   it("escapes for HTML by default with {{ }} and leaves {{{ }}} raw", () => {
     const values = { name: `<b>"Ada" & 'co'</b>`, link: "<a href='/x'>x</a>" };
+
     expect(
       renderMergeFields("{{ name }} {{{ link }}}", values, { escape: "html" }),
     ).toBe(

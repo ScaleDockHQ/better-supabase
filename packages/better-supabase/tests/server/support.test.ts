@@ -281,6 +281,7 @@ describe("support sessions on the server", () => {
 
     const cookie = `bsb-support=${started.session.id}`;
     const ctx = await server.context(await request(cookie));
+
     expect(ctx.support?.admin).toEqual({ id: ADMIN, email: "admin@acme.test" });
     expect(ctx.auth).toMatchObject({
       kind: "user",
@@ -290,8 +291,10 @@ describe("support sessions on the server", () => {
     expect(ctx.resolution.auth).toMatchObject({ user: { id: ADMIN } });
     expect(() => ctx.supabase).toThrow(/support session/);
     expect(() => ctx.db.$client).toThrow(/support session/);
+
     await ctx.db.customers.list({ select: ["id"] }).orThrow();
     await ctx.sql!.customers.list({ select: ["id"] }).orThrow();
+
     expect(pg.claims[0]).toEqual({
       role: "authenticated",
       email: "member@acme.test",
@@ -329,7 +332,9 @@ describe("support sessions on the server", () => {
     expect(stopped.ended).toBe(true);
     expect(stopped.cookie).toContain("Max-Age=0");
     expect(events.at(-1)?.type).toBe("support_session.ended");
+
     const after = await server.context(await request(cookie));
+
     expect(after.support).toBeUndefined();
     expect(after.auth).toMatchObject({ user: { id: ADMIN } });
     expect(
@@ -401,6 +406,7 @@ describe("support sessions on the server", () => {
     );
 
     await ctx.sql!.customers.list({ select: ["id"] }).orThrow();
+
     expect(pg.claims[0]).toMatchObject({ custom: true });
     expect(pg.sessions[0]).toEqual({
       settings: {
@@ -432,6 +438,7 @@ describe("support sessions on the server", () => {
     });
 
     const active = await server.support.current(cookie, admin());
+
     expect(active?.session.readOnly).toBe(true);
     expect(active?.claims["act"]).toMatchObject({ read_only: true });
   });
@@ -461,14 +468,18 @@ describe("support sessions on the server", () => {
       .orThrow();
 
     const bare = new Request("https://a.test/");
+
     expect(server.support.sessionIdOf(bare)).toBeUndefined();
+
     await store.run({ supportSessionId: session.id }, async () => {
       expect(server.support.sessionIdOf(bare)).toBe(session.id);
       expect((await server.support.current(bare, admin()))?.session.id).toBe(
         session.id,
       );
     });
+
     expect(await server.support.resolve("", admin())).toBeUndefined();
+
     const active = await server.support.resolve(session.id, admin());
 
     if (!active) {
@@ -476,11 +487,17 @@ describe("support sessions on the server", () => {
     }
 
     expect(active.session.targetUserId).toBe(TARGET);
+
     const auth = server.contextFor(admin(), { support: active }).auth;
+
     expect(auth.kind === "user" ? auth.user.id : undefined).toBe(TARGET);
+
     const db = server.dbFor(admin(), {}, { support: active });
+
     expect(() => db.$client).toThrow(/support session/);
+
     await db.organizations.list().orThrow();
+
     expect(pg.claims.at(-1)).toMatchObject({ sub: TARGET });
   });
 
@@ -557,10 +574,12 @@ describe("support sessions on the server", () => {
         server.support.current(cookie, admin()),
       ]);
       await server.support.current(cookie, admin());
+
       expect(get).toHaveBeenCalledOnce();
 
       vi.advanceTimersByTime(1001);
       await server.support.current(cookie, admin());
+
       expect(get).toHaveBeenCalledTimes(2);
       expect(claims).toHaveBeenCalledOnce();
     } finally {
@@ -568,6 +587,7 @@ describe("support sessions on the server", () => {
     }
 
     await server.support.revoke(admin(), session.id).orThrow();
+
     expect(await server.support.current(cookie, admin())).toBeUndefined();
   });
 
@@ -613,6 +633,7 @@ describe("support sessions on the server", () => {
 
     await server.support.current(cookie, admin(), stats);
     await server.support.current(cookie, admin(), stats);
+
     expect(stats.snapshot()).toMatchObject({
       calls: 1,
       tables: ["support_sessions"],
@@ -634,6 +655,7 @@ describe("support sessions on the server", () => {
 
     await server.support.current(cookie, admin());
     await server.support.current(cookie, { ...admin(), token: "other" });
+
     expect(get).toHaveBeenCalledTimes(2);
   });
 
@@ -652,8 +674,11 @@ describe("support sessions on the server", () => {
 
     try {
       vi.setSystemTime(session.expiresAt.epochMilliseconds - 500);
+
       expect(await server.support.current(cookie, admin())).toBeDefined();
+
       vi.setSystemTime(session.expiresAt.epochMilliseconds + 1);
+
       expect(await server.support.current(cookie, admin())).toBeUndefined();
       expect(store.sessions.get(session.id)).toBeDefined();
     } finally {
@@ -687,9 +712,12 @@ describe("support sessions on the server", () => {
     });
 
     const revoking = server.support.revoke(admin(), session.id).orThrow();
+
     expect(await server.support.current(cookie, admin())).toBeDefined();
+
     release();
     await revoking;
+
     expect(await server.support.current(cookie, admin())).toBeUndefined();
   });
 
@@ -710,6 +738,7 @@ describe("support sessions on the server", () => {
       .start(admin(), { targetUserId: TARGET, reason: "again" })
       .orThrow();
     await server.support.current(cookie, admin());
+
     expect(get).toHaveBeenCalledTimes(2);
   });
 
@@ -776,6 +805,7 @@ describe("support sessions on the server", () => {
     expect(await server.support.resolve("x", admin())).toBeUndefined();
 
     const stopped = await server.support.stop(admin(), "not-a-uuid").orThrow();
+
     expect(stopped.ended).toBe(false);
     expect(stopped.cookie).toContain("Max-Age=0");
     expect(await server.support.revoke(admin(), "not-a-uuid").orThrow()).toBe(
@@ -865,6 +895,7 @@ describe("support sessions on the server", () => {
     const stats = new StatsRecorder();
 
     await server.support.resolve(session.id, admin(), stats);
+
     expect(stats.snapshot()).toMatchObject({
       calls: 1,
       tables: ["support_sessions"],
@@ -883,7 +914,9 @@ describe("support sessions on the server", () => {
     });
 
     expect(await server.support.current(cookie, admin())).toBeDefined();
+
     await server.support.stop(admin(), session.id).orThrow();
+
     expect(await server.support.current(cookie, admin())).toBeUndefined();
   });
 
@@ -916,7 +949,9 @@ describe("support sessions on the server", () => {
     expect(await server.support.current(cookie, admin())).toBeUndefined();
     expect(server.support.sessionIdOf(cookie)).toBe(session.id);
     expect(server.support.clearCookie()).toContain("Max-Age=0");
+
     const anon = { kind: "none", reason: "none" } as const;
+
     expect((await server.support.revoke(anon, session.id)).error?.kind).toBe(
       "unauthorized",
     );
@@ -1016,6 +1051,7 @@ describe("support sessions on the server", () => {
     });
 
     const ctx = await server.context(await request(`bsb-support=${SESSION}`));
+
     expect(ctx.support).toBeUndefined();
     expect(ctx.auth).toMatchObject({ user: { id: ADMIN } });
   });
@@ -1028,11 +1064,13 @@ describe("support sessions on the server", () => {
       .orThrow();
 
     expect(await server.support.expire().orThrow()).toEqual([]);
+
     store.sessions.set(started.session.id, {
       ...started.session,
       expiresAt: Temporal.Now.instant().subtract({ seconds: 1 }),
     });
     const expired = await server.support.expire().orThrow();
+
     expect(expired.map((session) => session.endedBy)).toEqual(["expired"]);
     expect(events.at(-1)).toMatchObject({
       type: "support_session.ended",
@@ -1059,11 +1097,14 @@ describe("support sessions on the server", () => {
       ...started.session,
       expiresAt: Temporal.Now.instant().subtract({ seconds: 1 }),
     });
+
     expect(() => server.support.expireRoute({ secret: undefined })).toThrow(
       /expireRoute needs a secret/,
     );
+
     const route = server.support.expireRoute({ secret: "s3cret" });
     const url = "https://app.test/api/cron/support";
+
     expect((await route(new Request(url))).status).toBe(401);
 
     const response = await route(
@@ -1085,6 +1126,7 @@ describe("support sessions on the server", () => {
       kind: "unsupported",
       code: "SUPPORT_EXPIRE_UNSUPPORTED",
     });
+
     const route = server.support.expireRoute({ secret: "s" });
 
     const response = await route(
@@ -1110,6 +1152,7 @@ describe("support sessions on the server", () => {
 
   it("fails expire without support options", async () => {
     const server = createServer(createSupabase(schema), { env });
+
     expect((await server.support.expire()).ok).toBe(false);
 
     const response = await server.support.expireRoute({ secret: "s" })(
@@ -1127,6 +1170,7 @@ describe("support sessions on the server", () => {
       postgres: fakePostgres().postgres,
       support: supportSessions({ store: { ...store, withTemporal } }),
     });
+
     expect(withTemporal).toHaveBeenCalledWith(Temporal);
   });
 
@@ -1137,6 +1181,7 @@ describe("support sessions on the server", () => {
     );
 
     const normal = await server.context(await request());
+
     expect(normal.storage).toBeUndefined();
 
     const started = await server.support
@@ -1148,6 +1193,7 @@ describe("support sessions on the server", () => {
     );
 
     const docs = ctx.storage!.from("docs");
+
     expect(ctx.storage).toBe(ctx.storage);
     expect(ctx.db.$storage).toBe(ctx.storage);
     expect(ctx.sql?.$storage).toBe(ctx.storage);
@@ -1193,6 +1239,7 @@ describe("support sessions on the server", () => {
     );
 
     const docs = ctx.storage!.from("docs");
+
     expect((await docs.upload("o1/a.pdf", "x")).error).toMatchObject({
       status: 403,
       code: "AccessDenied",

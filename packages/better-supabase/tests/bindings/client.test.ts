@@ -52,6 +52,7 @@ describe("plainCaller", () => {
   it("is signed out for a client without the auth module", () => {
     const caller = plainCaller({} as never);
     const stop = caller.subscribe(vi.fn());
+
     expect(caller.current()).toEqual({ status: "signed-out", userId: null });
     expect(() => {
       stop();
@@ -61,15 +62,22 @@ describe("plainCaller", () => {
   it("follows the client's auth state and stops listening", () => {
     const realtime = fakeRealtime();
     const caller = plainCaller(realtime.client as never);
+
     expect(caller.current()).toEqual({ status: "loading", userId: null });
+
     const listener = vi.fn();
     const stop = caller.subscribe(listener);
     realtime.emitAuth(null);
+
     expect(caller.current()).toEqual({ status: "signed-out", userId: null });
+
     realtime.emitAuth({ user: { id: USER }, access_token: "x" });
+
     expect(caller.current()).toEqual({ status: "signed-in", userId: USER });
     expect(listener).toHaveBeenCalledTimes(2);
+
     stop();
+
     expect(realtime.authListeners.size).toBe(0);
     expect(callerOf(signedIn(USER))).toEqual({
       status: "signed-in",
@@ -86,12 +94,17 @@ describe("keyed", () => {
     run.update("a", start("a"));
     run.update("a", start("a2"));
     run.update("b", start("b"));
+
     expect(stops).toEqual(["a"]);
+
     run.update(null, () => undefined);
+
     expect(stops).toEqual(["a", "b"]);
+
     run.update("c", () => undefined);
     run.stop();
     run.stop();
+
     expect(stops).toEqual(["a", "b"]);
   });
 });
@@ -107,7 +120,9 @@ describe("countSource and shownCount", () => {
       seeded: false,
     });
     expect(countSource(spec, { initial: 2 }).initial).toBe(2);
+
     const seeded = countSource({ spec, count: 5, at: 100 }, {});
+
     expect(seeded).toMatchObject({
       spec,
       initial: 5,
@@ -131,6 +146,7 @@ describe("countSource and shownCount", () => {
 describe("joinPresence", () => {
   it("returns nothing for a name the topic does not match", () => {
     const { topic } = fakePresenceTopic();
+
     expect(
       joinPresence({} as never, topic, "elsewhere", {
         onStatus: () => undefined,
@@ -158,13 +174,18 @@ describe("createActionRunner", () => {
     const stop = runner.subscribe(listener);
     const first = runner.run(1);
     const second = runner.run(1);
+
     expect(runner.current().pendingInputs).toEqual([1, 1]);
+
     resolvers[0]!();
     await first;
+
     expect(runner.current().pendingInputs).toEqual([1]);
+
     stop();
     resolvers[1]!();
     await second;
+
     expect(runner.current().pending).toBe(false);
     expect(listener).toHaveBeenCalledTimes(3);
   });
@@ -188,7 +209,9 @@ describe("createActionRunner idempotent", () => {
 
     const input = { name: "Acme" };
     void runner.run(input);
+
     expect(runner.current().pendingInputs).toEqual([input]);
+
     await runner.run(input);
 
     const keys = sent.map(
@@ -208,6 +231,7 @@ describe("createActionRunner idempotent", () => {
     const input = { name: "Acme" };
 
     await runner.run(input);
+
     expect(action).toHaveBeenCalledWith(input);
     expect(action.mock.calls[0]?.[0]).toBe(input);
   });
@@ -249,13 +273,16 @@ describe("startBroadcast rejoin", () => {
 
     send("joining");
     send("subscribed");
+
     expect(onRejoin).not.toHaveBeenCalled();
 
     send("error");
     send("subscribed");
+
     expect(onRejoin).toHaveBeenCalledOnce();
 
     send("subscribed");
+
     expect(onRejoin).toHaveBeenCalledOnce();
   });
 
@@ -264,6 +291,7 @@ describe("startBroadcast rejoin", () => {
     const send = join({ onRejoin, rejoinOnLoad: true });
 
     send("subscribed");
+
     expect(onRejoin).toHaveBeenCalledOnce();
   });
 });

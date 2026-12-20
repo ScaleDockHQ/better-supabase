@@ -44,10 +44,12 @@ describe.skipIf(!live)("documents", () => {
       };
 
       await s.asRole(viewer);
+
       expect(await documents.open(ref).then(hint)).toBe("DOCUMENT_FORBIDDEN");
 
       await s.asRole(member);
       const opened = await documents.open(ref).orThrow();
+
       expect(opened).toMatchObject({
         canWrite: true,
         name: "body",
@@ -55,6 +57,7 @@ describe.skipIf(!live)("documents", () => {
         updates: [],
         topic: `documents:${opened.id}`,
       });
+
       const doc = new Y.Doc();
       const pushed: Promise<number>[] = [];
       doc.on("update", (update: Uint8Array) => {
@@ -64,6 +67,7 @@ describe.skipIf(!live)("documents", () => {
       });
       doc.getText("t").insert(0, "hello");
       doc.getText("t").insert(5, " world");
+
       expect(await Promise.all(pushed)).toHaveLength(2);
       expect(
         await documents
@@ -98,6 +102,7 @@ describe.skipIf(!live)("documents", () => {
       ).toBe("DOCUMENT_FORBIDDEN");
 
       await s.asRole(viewer);
+
       expect(
         await documents.pull({ documentId: opened.id, afterSeq: 0 }).then(hint),
       ).toBe("DOCUMENT_NOT_FOUND");
@@ -107,10 +112,13 @@ describe.skipIf(!live)("documents", () => {
           [opened.topic],
         ),
       ).toBe(false);
+
       await s.asRole(outsider);
+
       expect(await documents.open(ref).then(hint)).toBe("DOCUMENT_NOT_FOUND");
 
       await s.service();
+
       expect(await documents.toCompact({ minUpdates: 2 }).orThrow()).toEqual([
         opened.id,
       ]);
@@ -127,10 +135,13 @@ describe.skipIf(!live)("documents", () => {
 
       await s.asRole(owner);
       const reopened = await documents.open(ref).orThrow();
+
       expect(reopened.id).toBe(opened.id);
       expect(reopened.updates).toEqual([]);
+
       const copy = new Y.Doc();
       Y.applyUpdate(copy, reopened.snapshot!);
+
       expect(copy.getText("t").toString()).toBe("hello world");
 
       const stale = await documents
@@ -154,6 +165,7 @@ describe.skipIf(!live)("documents", () => {
         .orThrow();
 
       expect(versions).toMatchObject([{ number: 1, label: "first draft" }]);
+
       const restored = new Y.Doc();
       Y.applyUpdate(
         restored,
@@ -161,9 +173,11 @@ describe.skipIf(!live)("documents", () => {
           .version({ documentId: opened.id, versionId: saved.id })
           .orThrow(),
       );
+
       expect(restored.getText("t").toString()).toBe("hello world");
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           "select type from better_supabase.outbox_events where subject = $1",
@@ -205,7 +219,9 @@ describe.skipIf(!live)("documents", () => {
 
       await s.asRole(member);
       const opened = await documents.open(ref).orThrow();
+
       expect(opened).toMatchObject({ canWrite: true, canSuggest: true });
+
       const base = new Y.Doc();
       const first: Uint8Array[] = [];
       base.on("update", (update: Uint8Array) => first.push(update));
@@ -216,7 +232,9 @@ describe.skipIf(!live)("documents", () => {
 
       await s.asRole(viewer);
       const read = await documents.open(ref).orThrow();
+
       expect(read).toMatchObject({ canWrite: false, canSuggest: true });
+
       const draft = new Y.Doc();
 
       for (const item of read.updates) {
@@ -227,6 +245,7 @@ describe.skipIf(!live)("documents", () => {
       draft.on("update", (update: Uint8Array) => drafted.push(update));
       draft.getText("t").insert(5, " world");
       const change = Y.mergeUpdates(drafted);
+
       expect(
         await documents
           .push({ documentId: opened.id, update: change })
@@ -262,6 +281,7 @@ describe.skipIf(!live)("documents", () => {
       ).toBe("DOCUMENT_FORBIDDEN");
 
       await s.asRole(outsider);
+
       expect(
         await documents
           .suggest({ documentId: opened.id, update: change })
@@ -277,6 +297,7 @@ describe.skipIf(!live)("documents", () => {
       ).toBe("DOCUMENT_SUGGESTION_NOT_FOUND");
 
       await s.asRole(member);
+
       expect(
         await documents.suggestions({ documentId: opened.id }).orThrow(),
       ).toHaveLength(1);
@@ -350,6 +371,7 @@ describe.skipIf(!live)("documents", () => {
       expect(withdrawn.seq).toBeUndefined();
 
       await s.asRole(member);
+
       expect(
         (
           await documents
@@ -412,6 +434,7 @@ describe.skipIf(!live)("documents", () => {
           })
           .then(hint),
       ).toBe("DOCUMENT_VERSION_NOT_FOUND");
+
       await documents
         .nameVersion({
           documentId: opened.id,
@@ -419,6 +442,7 @@ describe.skipIf(!live)("documents", () => {
           label: null,
         })
         .orThrow();
+
       expect(
         await documents
           .versions({ documentId: opened.id, named: true })
@@ -426,6 +450,7 @@ describe.skipIf(!live)("documents", () => {
       ).toEqual([]);
 
       await s.asRole(viewer);
+
       expect(
         await documents
           .nameVersion({
@@ -444,6 +469,7 @@ describe.skipIf(!live)("documents", () => {
       );
 
       await s.asRole(member);
+
       expect(
         await documents
           .nameVersion({
@@ -455,6 +481,7 @@ describe.skipIf(!live)("documents", () => {
       ).toBe("DOCUMENT_VERSION_FROZEN");
 
       await s.service();
+
       expect(
         await s.rows<{ actor: string }>(
           "select actor from better_supabase.document_updates where document_id = $1 order by seq",

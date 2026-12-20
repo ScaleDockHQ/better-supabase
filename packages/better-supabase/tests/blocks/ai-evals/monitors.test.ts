@@ -330,6 +330,7 @@ describe("access", () => {
       status: "pending",
       passRateBps: undefined,
     });
+
     await monitors.record({ monitorId: "m1", runId: "r1" }).orThrow();
     await monitors
       .acknowledge({ monitorId: "m1", status: "failing" })

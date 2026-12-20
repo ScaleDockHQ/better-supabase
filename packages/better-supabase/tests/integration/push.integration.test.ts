@@ -34,6 +34,7 @@ describe.skipIf(!live)("push module", () => {
       expect(again).toBe(first);
 
       await s.asRole(alice);
+
       expect(
         await s.rows(
           "select device_name, app_version from better_supabase.push_devices where token = $1",
@@ -44,6 +45,7 @@ describe.skipIf(!live)("push module", () => {
       await s.as(bob);
       await devices.register({ token, platform: "ios" }).orThrow();
       await s.asRole(alice);
+
       expect(
         await s.rows(
           "select id from better_supabase.push_devices where token = $1",
@@ -52,14 +54,18 @@ describe.skipIf(!live)("push module", () => {
       ).toEqual([]);
 
       await s.as(alice);
+
       expect(await devices.unregister(token).orThrow()).toBe(false);
+
       const refused = await devices.tokensFor([bob.id]);
+
       expect(refused).toMatchObject({
         ok: false,
         error: { kind: "forbidden" },
       });
 
       await s.service();
+
       expect(await devices.tokensFor([alice.id, bob.id]).orThrow()).toEqual([
         {
           userId: bob.id,
@@ -83,10 +89,13 @@ describe.skipIf(!live)("push module", () => {
       await s.install(["push"]);
       const user = await s.user("reader");
       await s.as("anon");
+
       expect(
         await s.hint("better_supabase.register_push_device('t', 'ios')"),
       ).toBe("PUSH_FORBIDDEN");
+
       await s.as(user);
+
       expect(
         await s.hint("better_supabase.register_push_device('t', 'symbian')"),
       ).toBe("PUSH_PLATFORM");

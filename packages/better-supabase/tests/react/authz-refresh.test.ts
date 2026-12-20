@@ -21,6 +21,7 @@ function fakeClient(live?: number, event = "changed") {
   const channel: AuthzRefreshChannel = {
     on(_type, filter, callback) {
       expect(filter.event).toBe(event);
+
       handlers.push(callback);
 
       return channel;
@@ -36,6 +37,7 @@ function fakeClient(live?: number, event = "changed") {
   const client: AuthzRefreshClient = {
     channel(topic, options) {
       expect(options.config.private).toBe(true);
+
       topics.push(topic);
 
       return channel;
@@ -76,6 +78,7 @@ describe("startAuthzRefresh", () => {
     await settle();
 
     expect(fake.topics).toEqual(["authz:u1"]);
+
     fake.send({ user_id: "u1", version: "2" });
     fake.send({ user_id: "u1", version: 2 });
     fake.send({ user_id: "u1", version: 1 });
@@ -89,6 +92,7 @@ describe("startAuthzRefresh", () => {
 
     stop();
     other.close();
+
     expect(fake.unsubscribe).toHaveBeenCalledOnce();
   });
 
@@ -146,11 +150,13 @@ describe("startAuthzRefresh", () => {
 
     fake.send({ version: 7 });
     await settle();
+
     expect(fake.refreshSession).not.toHaveBeenCalled();
 
     doc.visibilityState = "visible";
     doc.dispatchEvent(new Event("visibilitychange"));
     await settle();
+
     expect(fake.refreshSession).toHaveBeenCalledOnce();
     expect(onChange).toHaveBeenCalledOnce();
 
@@ -197,6 +203,7 @@ describe("startAuthzRefresh", () => {
     await settle();
 
     await settle();
+
     expect(fake.rpc).toHaveBeenCalledWith("caller_authz_version");
     expect(fake.refreshSession).toHaveBeenCalledOnce();
     expect(onChange).toHaveBeenCalledOnce();
@@ -248,7 +255,9 @@ describe("startAuthzRefresh", () => {
       });
 
       await settle();
+
       expect(fake.refreshSession).not.toHaveBeenCalled();
+
       stop();
     }
   });
@@ -269,6 +278,7 @@ describe("startAuthzRefresh", () => {
 
     fake.send({ version: 2 });
     await settle();
+
     expect(fake.topics).toEqual(["acl:u1"]);
     expect(fake.refreshSession).toHaveBeenCalledOnce();
 
@@ -303,6 +313,7 @@ describe("startAuthzRefresh", () => {
     }
 
     await settle();
+
     expect(fake.topics).toEqual([]);
     expect(fake.refreshSession).toHaveBeenCalledOnce();
 
@@ -335,8 +346,11 @@ describe("the shared channel", () => {
     expect(fake.refreshSession).not.toHaveBeenCalled();
 
     first();
+
     expect(fake.unsubscribe).not.toHaveBeenCalled();
+
     second();
+
     expect(fake.unsubscribe).toHaveBeenCalledOnce();
   });
 

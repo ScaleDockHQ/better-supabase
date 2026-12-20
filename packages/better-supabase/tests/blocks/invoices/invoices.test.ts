@@ -104,6 +104,7 @@ describe("invoices block", () => {
       .reversePayment({ paymentId: "p1", reason: "bounced" })
       .orThrow();
     await invoices.removeCharge({ chargeId: "c1" }).orThrow();
+
     expect(t.calls.map((call) => call.slice(0, 2))).toEqual([
       [
         "issue_invoice",
@@ -273,6 +274,7 @@ describe("invoices block", () => {
         },
       })
       .orThrow();
+
     expect(t.calls[0]?.[1]).toEqual({
       invoice: "i1",
       amount: "-50",
@@ -299,7 +301,9 @@ describe("invoices block", () => {
       outstanding: eur(15n),
       overdueCount: 4,
     });
+
     await invoices.fromQuote({ quoteId: "q1", depositBps: 2000 }).orThrow();
+
     expect(
       (await invoices.setLines({ invoiceId: "i1", lines: [] }).orThrow()).total,
     ).toEqual(eur(1n));
@@ -354,6 +358,7 @@ describe("invoices block, defaults", () => {
 
     const invoices = createInvoices({ transport: t });
     const invoice = await invoices.issue({ invoiceId: "i1" }).orThrow();
+
     expect(invoice).toMatchObject({
       status: "paid",
       contact: { type: "person", id: "p1" },
@@ -361,6 +366,7 @@ describe("invoices block, defaults", () => {
     });
     expect(invoice.depositBps).toBeUndefined();
     expect(invoice.paidAt).toBeDefined();
+
     await invoices
       .credit({
         invoiceId: "i1",
@@ -373,6 +379,7 @@ describe("invoices block, defaults", () => {
         payment: { amount: eur(1n), method: "card" },
       })
       .orThrow();
+
     expect(
       (
         await invoices
@@ -533,6 +540,7 @@ describe("invoice call arguments", () => {
         input: { title: "x", paymentTermsId: "t1", discountAmount: eur(50n) },
       })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({
       attrs: { paymentTermsId: "t1", discountAmount: "50" },
     });
@@ -545,6 +553,7 @@ describe("invoice call arguments", () => {
         actor: ACTOR,
       })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({
       due_on: "2026-11-30",
       actor: ACTOR,
@@ -556,6 +565,7 @@ describe("invoice call arguments", () => {
         payment: { amount: eur(10n), actor: ACTOR, reason: "late" },
       })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ actor: ACTOR, reason: "late" });
 
     await invoices
@@ -564,6 +574,7 @@ describe("invoice call arguments", () => {
         charge: { amount: eur(5n), description: "Fee", actor: ACTOR },
       })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({
       description: "Fee",
       actor: ACTOR,
@@ -572,9 +583,11 @@ describe("invoice call arguments", () => {
     await invoices
       .reversePayment({ paymentId: "p1", reason: "oops", actor: ACTOR })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ reason: "oops", actor: ACTOR });
 
     await invoices.removeCharge({ chargeId: "c1", actor: ACTOR }).orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ actor: ACTOR });
   });
 
@@ -601,15 +614,18 @@ describe("invoice call arguments", () => {
     expect(t.calls.at(-1)?.[1]).toMatchObject({ description: null });
 
     await invoices.reversePayment({ paymentId: "p1" }).orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ reason: null });
 
     await invoices.recomputeStatus("i1").orThrow();
+
     expect(t.calls.at(-1)).toEqual([
       "recompute_invoice_status",
       { invoice: "i1" },
     ]);
 
     await invoices.fromQuote({ quoteId: "q1" }).orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ deposit_bps: null });
   });
 });

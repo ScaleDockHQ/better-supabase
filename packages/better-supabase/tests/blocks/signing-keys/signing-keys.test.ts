@@ -25,10 +25,13 @@ describe("signing-keys block", () => {
     const t = store();
     const keys = createSigningKeys({ transport: t });
     const created = await keys.create({ owner: OWNER }).orThrow();
+
     expect(created.alg).toBe("Ed25519");
     expect(created.publicKey).not.toHaveProperty("d");
     expect(JSON.parse(t.rows[0]!.privateJwk)).toHaveProperty("d");
+
     const jwks = await keys.jwks({ owner: OWNER }).orThrow();
+
     expect(jwks.keys.map((key) => key.kid)).toEqual([created.kid]);
   });
 
@@ -41,9 +44,12 @@ describe("signing-keys block", () => {
     await signer.signJwt({ sub: "u2", exp: exp + 60 }).orThrow();
     const jwks = jwksOf(await keys.jwks({ owner: OWNER }).orThrow());
     const verified = await verifyCompact(token, jwks);
+
     expect(verified.header).toMatchObject({ alg: "Ed25519", typ: "JWT" });
     expect(verified.payload).toMatchObject({ sub: "u1" });
+
     const notes = t.calls.filter(([fn]) => fn === "note_signing_key_exp");
+
     expect(notes).toHaveLength(1);
     expect(notes[0]![1]["exp"]).toBe(
       Temporal.Instant.fromEpochMilliseconds(
@@ -57,9 +63,12 @@ describe("signing-keys block", () => {
     const keys = createSigningKeys({ transport: t });
     const signer = keys.signer({ owner: OWNER, create: "Ed25519" });
     const typ = jwtType("invite");
+
     expect(typ).toBe("vnd.invite+jwt");
+
     const token = await signer.signJwt({ sub: "u1" }, { typ }).orThrow();
     const jwks = jwksOf(await keys.jwks({ owner: OWNER }).orThrow());
+
     expect((await verifyCompact(token, jwks, { typ })).header).toMatchObject({
       typ,
     });
@@ -72,6 +81,7 @@ describe("signing-keys block", () => {
     const keys = createSigningKeys({ transport: store() });
     const signer = keys.signer({ owner: OWNER, create: "Ed25519" });
     const result = await signer.signJwt({ sub: "u1" }, { typ: "invite" });
+
     expect(result.ok).toBe(false);
     expect(() => jwtType("Bad Name")).toThrow(TypeError);
     expect(PLATFORM_OWNER).toEqual({ type: "platform", id: "default" });
@@ -82,6 +92,7 @@ describe("signing-keys block", () => {
     const keys = createSigningKeys({ transport: t, ed25519Alg: "Ed25519" });
     const first = await keys.create({ owner: OWNER, alg: "ES256" }).orThrow();
     const second = await keys.rotate({ owner: OWNER }).orThrow();
+
     expect(second).toMatchObject({ alg: "ES256", retired: first.kid });
 
     const signed = await keys
@@ -91,7 +102,9 @@ describe("signing-keys block", () => {
 
     expect(signed).toMatchObject({ kid: second.kid, alg: "ES256" });
     expect(signed.signature).toHaveLength(64);
+
     const jwks = await keys.jwks({ owner: OWNER }).orThrow();
+
     expect(jwks.keys.map((key) => key.kid)).toEqual([first.kid, second.kid]);
   });
 
@@ -109,6 +122,7 @@ describe("signing-keys block", () => {
     const keys = createSigningKeys({ transport: t });
     await keys.create({ owner: OWNER }).orThrow();
     const response = await keys.jwksResponse({ owner: OWNER, maxAge: 60 });
+
     expect(response.headers.get("content-type")).toBe(
       "application/jwk-set+json",
     );
@@ -123,6 +137,7 @@ describe("signing-keys block", () => {
       .purge({ grace: Temporal.Duration.from({ minutes: 10 }) })
       .orThrow();
     await keys.jwks({ owner: OWNER }).orThrow();
+
     expect(t.calls).toEqual([
       ["purge_signing_keys", { grace: "600 seconds" }],
       [
@@ -138,10 +153,13 @@ describe("signing-keys block", () => {
     const signer = keys.signer({ owner: OWNER, create: "Ed25519" });
     const first = await signer.sign(new Uint8Array([1])).orThrow();
     await signer.sign(new Uint8Array([2])).orThrow();
+
     expect(t.calls.filter(([fn]) => fn === "signing_key")).toHaveLength(2);
     expect(await keys.retire(first.kid).orThrow()).toBe(true);
     expect(await keys.retire(first.kid).orThrow()).toBe(false);
+
     const next = await signer.sign(new Uint8Array([3])).orThrow();
+
     expect(next.kid).not.toBe(first.kid);
     expect(await keys.remove(OWNER).orThrow()).toBe(0);
   });
@@ -159,12 +177,14 @@ describe("signing-keys block", () => {
     ).toEqual([]);
 
     const next = await signer.sign(new Uint8Array([2])).orThrow();
+
     expect(next.kid).not.toBe(first.kid);
     expect(t.calls.some(([fn]) => fn === "revoke_signing_key")).toBe(true);
   });
 
   it("rotates an owner without a key to Ed25519, and to the type it is given", async () => {
     const keys = createSigningKeys({ transport: store() });
+
     expect((await keys.rotate({ owner: OWNER }).orThrow()).alg).toBe("Ed25519");
     expect(
       (await keys.rotate({ owner: OWNER, alg: "ES256" }).orThrow()).alg,
@@ -195,6 +215,7 @@ describe("signing-keys block", () => {
     });
 
     const response = await keys.jwksResponse({ owner: OWNER });
+
     expect(response.status).toBe(503);
     expect(response.headers.get("content-type")).toBe(
       "application/problem+json",
@@ -307,6 +328,7 @@ describe("signing-keys with a key provider", () => {
 
     await signer.signJwt({ exp }).orThrow();
     await signer.signJwt({ exp: exp + 60 }).orThrow();
+
     expect(noting.calls.filter(([name]) => name === "noteExp")).toEqual([
       [
         "noteExp",
@@ -361,10 +383,12 @@ describe("signing-keys with a key provider", () => {
       .orThrow();
 
     const verified = await verifyCompact(token, fake.jwks, { typ: "JWT" });
+
     expect(verified.header).toMatchObject({ kid: fake.kid, alg: "EdDSA" });
     expect(t.calls).toEqual([]);
 
     await keys.create({ owner: OWNER }).orThrow();
+
     expect(t.calls.map(([fn]) => fn)).toEqual(["create_signing_key"]);
   });
 
@@ -380,6 +404,7 @@ describe("signing-keys with a key provider", () => {
     const first = await signer.sign(new Uint8Array([1])).orThrow();
     await keys.rotate({ owner: OWNER }).orThrow();
     const next = await signer.sign(new Uint8Array([2])).orThrow();
+
     expect(next.kid).not.toBe(first.kid);
   });
 

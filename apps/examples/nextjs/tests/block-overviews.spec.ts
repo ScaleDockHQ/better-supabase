@@ -58,9 +58,12 @@ for (const route of ROUTES) {
       // Keys, because the popup's options re-measure while it opens and a
       // click on one waits for them to settle.
       await expect(page.getByRole("listbox")).toBeVisible();
+
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
+
       await expect(page.getByRole("listbox")).toBeHidden();
+
       await page.waitForTimeout(1200);
 
       await expect(page.getByText("didn't load")).toHaveCount(0);

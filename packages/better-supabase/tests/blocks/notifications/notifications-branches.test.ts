@@ -129,6 +129,7 @@ describe("notification rows and defaults", () => {
     await notifications
       .resolve({ type: "task.assigned", subject: { type: "task", id: "42" } })
       .orThrow();
+
     expect(resolved.count).toBe(2);
     expect(calls[0]?.args["resolution"]).toEqual({ status: "done" });
     expect(calls[1]?.args).not.toHaveProperty("resolution");
@@ -142,6 +143,7 @@ describe("notification rows and defaults", () => {
         tenant: "t1",
       })
       .orThrow();
+
     expect(calls[2]?.args).toMatchObject({
       member: "u2",
       if_absent: true,
@@ -165,6 +167,7 @@ describe("notification rows and defaults", () => {
     await notifications.unsuppress({ address: "a@b.test" });
     await notifications.purge();
     await notifications.subjectDeliveries({ subject: { type: "t", id: "1" } });
+
     expect(await notifications.preferences().orThrow()).toEqual([]);
     expect(await notifications.subscriptions().orThrow()).toEqual([]);
 
@@ -195,6 +198,7 @@ describe("notification rows and defaults", () => {
         kind: "delivered",
       })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({
       provider_event_id: null,
       occurred_at: null,
@@ -246,6 +250,7 @@ describe("notification fields", () => {
         },
       })
       .orThrow();
+
     expect(calls.at(-1)?.args["notification"]).toMatchObject({
       fields: { tag: "y" },
     });
@@ -463,6 +468,7 @@ describe("notification delivery rendering", () => {
     });
 
     await notifications.deliver();
+
     expect(send.mock.calls[0]?.[0]).not.toHaveProperty("hydrated");
     expect(send.mock.calls[0]?.[0]).toMatchObject({ text: { title: "t" } });
   });
@@ -515,6 +521,7 @@ describe("notification sparse answers", () => {
     await notifications
       .subscribe({ subject: { type: "task", id: "1" }, level: "all" })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({ member: null });
 
     await notifications
@@ -524,6 +531,7 @@ describe("notification sparse answers", () => {
         kind: "delivered",
       })
       .orThrow();
+
     expect(calls[1]?.args["provider_event_id"]).toBeNull();
   });
 

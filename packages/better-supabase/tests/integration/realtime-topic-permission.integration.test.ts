@@ -35,6 +35,7 @@ describe.skipIf(!live)("realtime topic permission", () => {
   let holder: TestUser;
   let peer: TestUser;
   let tenant: string;
+
   beforeEach(async () => {
     s = await BlockSession.open(pool);
     await s.install(["organizations"]);
@@ -46,6 +47,7 @@ describe.skipIf(!live)("realtime topic permission", () => {
       member: peer,
     });
   });
+
   afterEach(() => s.close());
 
   afterAll(() => pool.end());
@@ -85,6 +87,7 @@ describe.skipIf(!live)("realtime topic permission", () => {
     const topic = audits.topic({ organizationId: tenant, auditId: "a1" });
 
     await s.client.query("reset role");
+
     expect(
       Number(
         await s.value<string>(

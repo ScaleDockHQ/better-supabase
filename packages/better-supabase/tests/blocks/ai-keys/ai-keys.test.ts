@@ -108,6 +108,7 @@ function fakeCredentials(tokens: Record<string, string> = {}) {
     }),
     revoke: (ref, options) => {
       expect(options.subject).toEqual({ type: "app" });
+
       revoked.push(ref);
 
       return AsyncResult.ok(true);
@@ -159,12 +160,14 @@ describe("createAiKeys keys", () => {
         key: { provider: "anthropic", credentialRef: REF },
       })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({
       tenant: "o1",
       provider: "anthropic",
       credential_ref: REF,
     });
     expect(revoked).toEqual([OLD_REF]);
+
     replaced = REF;
     await providers.keys
       .upsert({
@@ -179,6 +182,7 @@ describe("createAiKeys keys", () => {
         key: { provider: "anthropic", credentialRef: REF },
       })
       .orThrow();
+
     expect(revoked).toEqual([OLD_REF]);
   });
 
@@ -235,12 +239,15 @@ describe("createAiKeys keys", () => {
       });
 
     const refused = await save("https://169.254.169.254/latest");
+
     expect(refused.ok ? undefined : refused.error.hint).toBe(
       "AI_PROVIDER_KEY_BASE_URL_UNSAFE",
     );
     expect((await save("not a url")).ok).toBe(false);
     expect((await save(42)).ok).toBe(false);
+
     await save("https://llm.example.com/v1").orThrow();
+
     expect(calls).toHaveLength(1);
     expect(seen).toEqual([
       "https://169.254.169.254/latest",
@@ -288,6 +295,7 @@ describe("createAiKeys keys", () => {
     });
 
     const providers = createAiKeys({ transport, credentials });
+
     expect(await providers.keys.remove("k1").orThrow()).toBe(true);
     expect(await providers.keys.remove("gone").orThrow()).toBe(false);
     expect(await providers.keys.removeAll("o1").orThrow()).toBe(2);
@@ -306,6 +314,7 @@ describe("createAiKeys keys", () => {
 
     const providers = createAiKeys({ transport, credentials });
     const resolved = await providers.keys.resolve({ organizationId: "o1" });
+
     expect(!resolved.ok && resolved.error.hint).toBe("CREDENTIAL_REF_FOREIGN");
     expect(await providers.keys.remove("k1").orThrow()).toBe(true);
     expect(revoked).toEqual([]);
@@ -369,7 +378,9 @@ describe("createAiKeys keys", () => {
     }).keys.resolve({ organizationId: "o1" });
 
     expect(!missing.ok && missing.error.kind).toBe("not_found");
+
     const empty = fakeTransport({ ai_provider_keys_for: () => [] });
+
     expect(
       await createAiKeys({ transport: empty.transport })
         .keys.resolve({ organizationId: "o1" })
@@ -438,12 +449,14 @@ describe("createAiKeys batches", () => {
       counts: { total: 2 },
       expires_at: "2026-01-02T00:00:00Z",
     });
+
     await batches
       .record({
         organizationId: "o1",
         batch: { provider: "openai", reference: {} },
       })
       .orThrow();
+
     expect(calls[1]?.args["fields"]).toEqual({});
     expect((await batches.getBatch("b1").orThrow()).status).toBe("failed");
     expect((await batches.getBatch("b2")).error?.kind).toBe("not_found");
@@ -481,6 +494,7 @@ describe("createAiKeys batches", () => {
     expect(
       await batches.due({ batch: 5, leaseSeconds: 30 }).orThrow(),
     ).toHaveLength(1);
+
     await batches
       .update({
         batchId: "b1",
@@ -495,6 +509,7 @@ describe("createAiKeys batches", () => {
         },
       })
       .orThrow();
+
     expect(service.calls[1]?.args).toEqual({
       id: "b1",
       fields: {
@@ -507,7 +522,9 @@ describe("createAiKeys batches", () => {
         next_poll_at: null,
       },
     });
+
     await batches.update({ batchId: "b1", patch: {} }).orThrow();
+
     expect(service.calls[2]?.args).toEqual({ id: "b1", fields: {} });
     expect(
       await batches

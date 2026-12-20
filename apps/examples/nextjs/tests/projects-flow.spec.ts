@@ -54,6 +54,7 @@ test("a project shows its tracked time against the budget", async ({
     .getByRole("link", { name: "Warehouse automation rollout" });
 
   await expect(link).toBeVisible();
+
   await link.hover();
   await page.waitForLoadState("networkidle");
 
@@ -91,6 +92,7 @@ test("an admin approves a member's submitted week and invoices it", async ({
   const button = card.getByRole("button", { name: "Approve and invoice" });
 
   await expect(button).toBeVisible();
+
   await button.click();
 
   await expect(page.getByText("Week approved and invoiced")).toBeVisible();

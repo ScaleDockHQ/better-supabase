@@ -22,6 +22,7 @@ const dataOf = (name: string, modules: AnyBlocksConfig = {}) =>
 describe("workflows module", () => {
   it("pings the run's topics, with terminal outbox events when the outbox is installed", () => {
     const sql = schemaOf(["workflows"]);
+
     expect(sql).toContain("'workflow-run:' || new.\"id\"::text");
     expect(sql).not.toContain("when 'completed' then");
     expect(schemaOf(["workflows", "outbox"])).toContain(
@@ -37,9 +38,13 @@ describe("workflows module", () => {
       "workflow-run:{runId}",
       "workflow-runs:{tenant}",
     ]);
+
     const custom: AnyBlocksConfig = { workflows: { mode: "custom" } };
+
     expect(moduleBody("workflows", { modules: custom })).toBeUndefined();
+
     const [contract] = customContracts(["workflows"], { modules: custom });
+
     expect(contract!.functions.map((fn) => fn.name)).toContain(
       "record_workflow_run",
     );
@@ -58,6 +63,7 @@ describe("workflows module, registry only", () => {
 
   it("leaves out the schedule, semaphore and admission functions", () => {
     const sql = schemaOf(["workflows"], registryOnly);
+
     expect(sql).toContain("record_workflow_run");
     expect(sql).toContain("claim_workflow_run_dispatch");
     expect(sql).not.toContain("create_workflow_schedule");
@@ -72,6 +78,7 @@ describe("workflows module, registry only", () => {
     });
 
     const names = contract!.functions.map((fn) => fn.name);
+
     expect(names).toContain("set_workflow_run_engine");
     expect(names).not.toContain("create_workflow_schedule");
   });
@@ -87,6 +94,7 @@ describe("workflows module, registry only", () => {
 
   it("keeps the idempotency key unique per tenant", () => {
     const sql = schemaOf(["workflows"]);
+
     expect(sql).toContain("workflow_runs_idempotency_key");
     expect(sql).toContain("pending:");
   });
@@ -95,6 +103,7 @@ describe("workflows module, registry only", () => {
 describe("workflow-sdk module", () => {
   it("closes the workflow schema and mirrors runs into workflow_runs", () => {
     const sql = moduleBody("workflow-sdk", {})!;
+
     expect(sql).toContain(
       "revoke all on schema workflow from public, anon, authenticated;",
     );

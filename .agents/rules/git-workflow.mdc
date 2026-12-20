@@ -8,9 +8,13 @@ alwaysApply: true
 - Bundle related work into one PR when you can: every PR and every push
   starts CI, so fewer, fuller PRs keep CI cost down. Several PRs may be open
   at once for independent work; give each its own clear scope. Branch from `main`,
-  commit as you go, and push once `pnpm check` passes. Pull request CI runs the static lanes and the
-  tests selected for the diff, and `main` runs the full `pnpm verify`; watch it
-  with `pnpm ci:wait` and fix what it reports in a follow-up commit.
+  commit as you go, and push once `pnpm check` passes. Pull request CI runs
+  `.github/workflows/verify.yml` with `affected: true` (the static lanes,
+  affected workspace typechecks and tests, and the 18 `better-supabase`
+  coverage shards when the library is affected), plus integration shards when
+  stack inputs change. Pushes to `main` run the full `pnpm verify` across every
+  workspace; watch checks with `pnpm ci:wait` and fix what they report in a
+  follow-up commit.
 - Commit messages follow Conventional Commits (`commitlint.config.ts`) with
   body lines of at most 100; the header has no length limit. Group
   commits by track (`ci:`, `build:`, `docs:`), not by file.

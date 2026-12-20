@@ -41,6 +41,8 @@ import {
 
 import { getPayablesAging } from "../payables-queries";
 
+const ZERO = 0n;
+
 // oxlint-disable-next-line typescript/require-await -- a Server Action must be async, and refresh() returns nothing to await
 async function retry() {
   "use server";
@@ -82,7 +84,7 @@ export async function PayablesAgingSection() {
 
   const aging = state.data;
 
-  if (moneyFromJson(aging.outstanding).amount === 0n) {
+  if (moneyFromJson(aging.outstanding).amount === ZERO) {
     return (
       <Empty className="border">
         <EmptyHeader>

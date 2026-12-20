@@ -121,7 +121,9 @@ describe("generated docs", () => {
     expect(v.safeParse(valibotSchemas.customersInsert, customer).success).toBe(
       false,
     );
+
     const long = { ...customer, name: "x".repeat(201) };
+
     expect(zodSchemas.customersInsert.safeParse(long).success).toBe(false);
   });
 

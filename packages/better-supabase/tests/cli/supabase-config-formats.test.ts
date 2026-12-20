@@ -84,13 +84,16 @@ describe("the project config in each format", () => {
 
   it("prefers config.json over config.jsonc over config.toml, like the CLI", async () => {
     await writeFile(join(dir, "supabase/config.toml"), TOML);
+
     expect(configFileIn(dir)?.name).toBe("config.toml");
 
     await writeFile(join(dir, "supabase/config.jsonc"), JSONC);
+
     expect(configFileIn(dir)?.name).toBe("config.jsonc");
     expect(configFileConflict(dir)).toBe(false);
 
     await writeFile(join(dir, "supabase/config.json"), "{}");
+
     expect(configFileIn(dir)?.name).toBe("config.json");
     expect(configFileConflict(dir)).toBe(true);
   });

@@ -89,6 +89,7 @@ describe("reading the clock during a prerender", () => {
     const pending = bsb.resolve(incoming);
 
     await flush();
+
     expect(state.calls).toBe(1);
     expect(now).not.toHaveBeenCalled();
 
@@ -105,6 +106,7 @@ describe("reading the clock during a prerender", () => {
     });
 
     const snapshot = await bsb.getClaims();
+
     expect(snapshot?.userId).toBe(USER);
 
     state.block = true;
@@ -113,6 +115,7 @@ describe("reading the clock during a prerender", () => {
     const pending = bsb.contextFromSession(snapshot);
 
     await flush();
+
     expect(state.calls).toBe(1);
     expect(now).not.toHaveBeenCalled();
 

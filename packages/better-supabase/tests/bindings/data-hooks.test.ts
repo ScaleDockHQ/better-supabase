@@ -212,20 +212,27 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
   it("reads a followed source again when its table changes elsewhere", async () => {
     const { state, target, emit, following } = setup([]);
     const list = createDataList(target, undefined);
+
     expect(following()).toBe(0);
+
     const stop = list.subscribe(() => undefined);
     await settle();
+
     expect(following()).toBe(1);
 
     state.rows = [{ id: "t9", title: "Synced" }];
     emit("customers");
     await settle();
+
     expect(list.getSnapshot().data).toEqual([]);
 
     emit("tickets");
     await settle();
+
     expect(list.getSnapshot().data).toEqual([{ id: "t9", title: "Synced" }]);
+
     stop();
+
     expect(following()).toBe(0);
   });
 
@@ -234,6 +241,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
     const list = createDataList(target, undefined);
 
     expect(list.getSnapshot().isPending).toBe(true);
+
     const stop = list.subscribe(() => undefined);
     await settle();
 
@@ -242,6 +250,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
       status: "success",
       data: [{ id: "t1", title: "Printer" }],
     });
+
     stop();
   });
 
@@ -252,6 +261,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
     await settle();
 
     expect(one.getSnapshot().data).toEqual({ id: "t1", title: "Printer" });
+
     stop();
   });
 
@@ -271,11 +281,15 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
     expect(list.getSnapshot().data).toEqual([
       { id: undefined, title: "Printer" },
     ]);
+
     release();
 
     await expect(created).resolves.toEqual({ id: "t1", title: "Printer" });
+
     await settle();
+
     expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Printer" }]);
+
     stop();
   });
 
@@ -296,6 +310,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
     expect(list.getSnapshot().data).toEqual([
       { id: "t1", title: "Printer down" },
     ]);
+
     stop();
   });
 
@@ -310,6 +325,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
 
     await expect(deleted).rejects.toBeInstanceOf(DbException);
     expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Printer" }]);
+
     stop();
   });
 
@@ -325,6 +341,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
       isPending: false,
       error: { kind: "check" },
     });
+
     stop();
   });
 
@@ -346,6 +363,7 @@ describe.each(engines)("the data hooks on the %s engine", (_, make) => {
 describe("liveEngine", () => {
   it("returns the engine without changes and maps sources to other tables", async () => {
     const engine = memoryEngine();
+
     expect(liveEngine(engine, undefined)).toBe(engine);
 
     const feed = changeFeed();
@@ -368,13 +386,20 @@ describe("liveEngine", () => {
     table.state.rows = [{ id: "t1", title: "Moved" }];
     feed.emit("tickets");
     await settle();
+
     expect(list.getSnapshot().data).toEqual([]);
+
     feed.emit("tasks");
     await settle();
+
     expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Moved" }]);
+
     stop();
+
     expect(feed.listeners.size).toBe(1);
+
     again();
+
     expect(feed.listeners.size).toBe(0);
   });
 
@@ -397,7 +422,9 @@ describe("liveEngine", () => {
     table.state.rows = [{ id: "t1", title: "Moved" }];
     feed.emit("tasks");
     await settle();
+
     expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Moved" }]);
+
     stop();
   });
 });

@@ -49,7 +49,9 @@ describe("collectionOptions", () => {
     expect(config.id).toBe("customers");
     expect(config.queryKey).toBe(query.queryKey);
     expect(config.meta?.bsTables).toEqual(["customers"]);
+
     const rows = await config.queryFn({ signal: new AbortController().signal });
+
     expect(rows).toEqual([{ id: "c1", name: "Acme" }]);
     expect(config.getKey({ id: "c1", name: "Acme" })).toBe("c1");
   });
@@ -91,6 +93,7 @@ describe("collectionOptions", () => {
         changes: { name: "Gamma" },
       }),
     );
+
     expect(requests.at(-1)?.method).toBe("PATCH");
     expect(requests.at(-1)?.params.get("id")).toBe("eq.c2");
     expect(requests.at(-1)?.body).toEqual({ name: "Gamma" });
@@ -98,6 +101,7 @@ describe("collectionOptions", () => {
     await config.onDelete(
       mutations({ original: { id: "c2" }, modified: { id: "c2" } }),
     );
+
     expect(requests.at(-1)?.method).toBe("DELETE");
     expect(requests.at(-1)?.params.get("id")).toBe("eq.c2");
   });
@@ -117,8 +121,11 @@ describe("collectionOptions", () => {
     });
 
     const row = { customerId: "c1", tagId: "t1" };
+
     expect(config.getKey(row as never)).toBe('["c1","t1"]');
+
     await config.onDelete(mutations({ original: row, modified: row }));
+
     expect(requests.at(-1)?.params.get("customer_id")).toBe("eq.c1");
     expect(requests.at(-1)?.params.get("tag_id")).toBe("eq.t1");
   });
@@ -144,6 +151,7 @@ describe("collectionOptions", () => {
 
   it("needs a query that runs", () => {
     const db = betterSupabase.connect(capturingClient().client);
+
     expect(() =>
       collectionOptions(betterSupabase, db, "customers", {
         query: { queryKey: ["bsb"], queryFn: skipToken },
@@ -174,10 +182,15 @@ describe("tanstackDbEngine", () => {
     });
 
     engine.invalidate(["bsb", "customers", null]);
+
     expect(refetches).toEqual(["customers"]);
+
     engine.invalidate(["bsb"]);
+
     expect(refetches).toEqual(["customers", "customers", "tags"]);
+
     engine.invalidate(["bsb", "unknown"]);
+
     expect(refetches).toHaveLength(3);
   });
 
@@ -210,10 +223,14 @@ describe("tanstackDbEngine", () => {
     await Promise.resolve();
     emit([]);
     await Promise.resolve();
+
     expect(loads).toBe(1);
+
     emit([{ type: "insert" }]);
     await Promise.resolve();
+
     expect(loads).toBe(2);
+
     stop();
   });
 });

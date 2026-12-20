@@ -58,6 +58,7 @@ describe.skipIf(!live)("can_subject_for", () => {
       expect(await canRead(owner.id, "unknown")).toBe(false);
 
       await s.asRole(owner);
+
       expect(
         await s.hint(
           "select better_supabase.can_subject_for($1, 'memo', $2, 'read')",

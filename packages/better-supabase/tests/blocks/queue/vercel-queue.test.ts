@@ -134,6 +134,7 @@ describe("vercelQueueProvider", () => {
     });
 
     await backend.send("q", {}, 2 * 86_400, 1, "k");
+
     expect(sent).toEqual([
       {
         delaySeconds: 2 * 86_400,
@@ -245,6 +246,7 @@ describe("vercelQueueProvider", () => {
     );
 
     await backend.send("billing.invoice", {}, 0, 1, "k".repeat(300));
+
     expect(await backend.read("billing.invoice", 30, 1)).toHaveLength(1);
     expect(sent).toEqual([
       [

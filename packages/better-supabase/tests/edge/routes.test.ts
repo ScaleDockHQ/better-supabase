@@ -52,7 +52,9 @@ describe("bsb.routes", () => {
   it("answers 404 and 405 before auth", async () => {
     expect((await at("/api/missing", {}, false)).status).toBe(404);
     expect((await at("/elsewhere", {}, false)).status).toBe(404);
+
     const wrongMethod = await at("/api/me", { method: "DELETE" }, false);
+
     expect(wrongMethod.status).toBe(405);
     expect(wrongMethod.headers.get("allow")).toBe("GET");
   });
@@ -60,7 +62,9 @@ describe("bsb.routes", () => {
   it("applies the shared guard and each route's own", async () => {
     expect((await at("/api/me", {}, false)).status).toBe(401);
     expect(await (await at("/api/public", {}, false)).json()).toBe("hi");
+
     const invite = await at("/api/invites", { method: "POST" });
+
     expect(invite.status).toBe(403);
   });
 
@@ -84,6 +88,7 @@ describe("bsb.routes", () => {
     });
 
     const response = await handler(request);
+
     expect(await response.json()).toEqual({ id: "hello" });
     expect(urlReads).toBeLessThanOrEqual(2);
   });
@@ -96,6 +101,7 @@ describe("compileRoutes", () => {
 
   it("returns none for an unknown path and skips bad escapes", () => {
     const routes = compileRoutes({ "GET /a/:id": () => 1 });
+
     expect(matchRoute(routes, "GET", "/b")).toBe("none");
     expect(matchRoute(routes, "GET", "/a/%E0%A4%A")).toBe("none");
   });

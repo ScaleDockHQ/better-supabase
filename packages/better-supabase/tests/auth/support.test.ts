@@ -35,6 +35,7 @@ describe("support cookies", () => {
   it("sets an HttpOnly cookie that lasts until the session expires", () => {
     const expiresAt = Temporal.Instant.from("2026-10-03T10:30:00Z");
     const now = Temporal.Instant.from("2026-10-03T10:00:00Z").epochMilliseconds;
+
     expect(supportCookie({ id: "s 1", expiresAt }, {}, now)).toBe(
       "bsb-support=s%201; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax; Secure",
     );
@@ -194,7 +195,9 @@ describe("sqlSupportStore", () => {
     });
     expect(await store.get(ROW.id, "a")).toBeUndefined();
     expect(await store.end(ROW.id, "revoked")).toBe(true);
+
     const listed = await store.list({ targetUserId: "t", active: true });
+
     expect(listed.map((session) => session.id)).toEqual([ROW.id]);
     expect(fake.calls.at(-1)?.values).toEqual([null, "t", true, 50]);
     expect(await store.claims!("t")).toEqual({ role: "authenticated" });
@@ -223,6 +226,7 @@ describe("sqlSupportStore", () => {
     );
 
     const expired = await store.expire!();
+
     expect(expired).toMatchObject([{ id: ROW.id, endedBy: "expired" }]);
     expect(fake.calls).toEqual([
       {
@@ -315,6 +319,7 @@ describe("sqlSupportStore", () => {
     };
 
     const asked = await store.request!(input);
+
     expect(asked).toMatchObject({
       id: "r1",
       tenant: "42",
@@ -327,7 +332,9 @@ describe("sqlSupportStore", () => {
       text: 'select "ops"."request_support_session"($1, $2, $3, $4, $5, $6, $7) as request',
       values: ["t", "ticket 7", true, '{"ticket":7}', null, "a", null],
     });
+
     await store.request!({ ...input, tenant: "o1", approvedBy: "b" });
+
     expect(admin.calls.at(-1)?.values).toEqual([
       "t",
       "ticket 7",
@@ -339,11 +346,14 @@ describe("sqlSupportStore", () => {
     ]);
 
     await store.approve!("r1", { id: "b", claims: { sub: "b" } });
+
     expect(caller.calls.at(-1)).toEqual({
       text: 'select "ops"."approve_support_request"($1, $2) as request',
       values: ["r1", "b"],
     });
+
     await store.approve!("r1", { id: "b" });
+
     expect(admin.calls.at(-1)?.text).toContain("approve_support_request");
     expect(asUser).toEqual([{ sub: "a" }, { sub: "b" }]);
 
@@ -396,6 +406,7 @@ describe("sqlSupportStore", () => {
 
     const store = sqlSupportStore({ admin: fake.sql, asUser: () => fake.sql });
     const found = await store.getRequest!("r2");
+
     expect(found).toEqual({
       id: "r2",
       adminId: "a",
@@ -431,6 +442,7 @@ describe("sqlSupportStore", () => {
   it("rejects when start returns nothing", async () => {
     const fake = fakeSql([["start_support_session", [{ session: null }]]]);
     const store = sqlSupportStore({ admin: fake.sql, asUser: () => fake.sql });
+
     await expect(
       store.start({
         adminId: "a",

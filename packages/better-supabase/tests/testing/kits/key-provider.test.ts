@@ -107,6 +107,7 @@ describe("testKeyProvider", () => {
     ]);
 
     const other = await fakeKms();
+
     expect(await failures(kms, other.jwks)).toEqual([
       "signs a JWT and bytes that verify",
     ]);

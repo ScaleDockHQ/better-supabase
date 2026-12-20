@@ -36,6 +36,7 @@ describe("createAstro", () => {
         expect(bsb.locals(context).session).toMatchObject({
           user: { id: USER },
         });
+
         const refused = await bsb.guard(context, { roles: ["admin"] });
 
         return refused ?? new Response("page");
@@ -67,6 +68,7 @@ describe("createAstro", () => {
   it("require returns the caller or throws the refusal", async () => {
     await render(await requestAs({ role: "member" }), async (context) => {
       const caller = await bsb.require(context);
+
       expect(caller.db).toBeDefined();
       await expect(
         bsb.require(context, { requireTenant: true }),
@@ -101,6 +103,7 @@ describe("createAstro", () => {
     await render(await requestAs(), () => Promise.resolve(new Response(null)), {
       runtime: { env: {} },
     });
+
     expect(() =>
       bsb.locals({ request: new Request("https://app.test/"), locals: {} }),
     ).toThrow(/middleware.ts/);

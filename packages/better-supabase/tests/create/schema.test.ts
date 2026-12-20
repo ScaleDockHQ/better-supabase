@@ -83,6 +83,7 @@ describe("parseSchema", () => {
     expect(byId.has("better_supabase.blocks")).toBe(false);
 
     const memberships = byId.get("better_supabase.memberships");
+
     expect(memberships?.module).toBe("memberships");
     expect(memberships?.tenantColumn).toBe("organization_id");
     expect(memberships?.foreignKeys.map((key) => key.target.table)).toContain(
@@ -90,6 +91,7 @@ describe("parseSchema", () => {
     );
 
     const organizations = byId.get("better_supabase.organizations");
+
     expect(organizations?.primaryKey).toEqual(["id"]);
     expect(organizations?.columns[0]).toMatchObject({
       name: "id",
@@ -98,6 +100,7 @@ describe("parseSchema", () => {
     });
 
     const relations = schemaRelations(tables);
+
     expect(relations.some((each) => each.to === "auth.users")).toBe(true);
     expect(
       new Set(relations.map((each) => `${each.from}>${each.to}`)).size,
@@ -112,6 +115,7 @@ describe("parseSchema", () => {
     expect(tenantColumn).toBe("workspace_id");
 
     const tables = parseSchema(files, { tenantColumn });
+
     expect(
       tables.find((table) => table.name === "memberships")?.tenantColumn,
     ).toBe("workspace_id");

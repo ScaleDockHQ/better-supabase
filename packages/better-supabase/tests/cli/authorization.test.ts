@@ -103,7 +103,9 @@ describe("entitlementsMode", () => {
         ),
       ),
     ).toEqual(invalid(/no authorization/));
+
     const { memberIdsFor: _, ...functions } = stubProvider.functions;
+
     expect(
       entitlementsMode(
         resolveConfig(
@@ -462,6 +464,7 @@ describe("moduleKeyProblems", () => {
 
   it("refuses every key when the provider lists no permissions", () => {
     const provider = withProvider({ permissions: undefined });
+
     expect(moduleKeyProblems(provider, keys)).toEqual([
       {
         target: "authorization.permissions",

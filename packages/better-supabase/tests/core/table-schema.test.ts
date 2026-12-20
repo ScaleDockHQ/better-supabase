@@ -82,7 +82,9 @@ describe("tableSchema() validation", () => {
     expect(messages(one({ kind: "integer", maximum: 5 }, 6))).toEqual([
       "Expected at most 5",
     ]);
+
     const text: FieldSpec = { kind: "string", minLength: 2, maxLength: 3 };
+
     expect(messages(one(text, "a"))).toEqual([
       "Expected at least 2 characters",
     ]);
@@ -93,6 +95,7 @@ describe("tableSchema() validation", () => {
 
   it("reports array elements by index and accepts null when nullable", () => {
     const field: FieldSpec = { kind: "string", array: true, nullable: true };
+
     expect(one(field, null)).toEqual({ value: { v: null } });
     expect(one(field, "a").issues).toEqual([
       { message: "Expected an array", path: ["v"] },
@@ -201,6 +204,7 @@ describe("tableSchema() JSON Schema", () => {
 
   it("writes draft 2020-12 and draft-07 with their $schema", () => {
     const schema = json.input({ target: "draft-2020-12" });
+
     expect(schema).toEqual({
       $schema: "https://json-schema.org/draft/2020-12/schema",
       title: "Customers",
@@ -228,6 +232,7 @@ describe("tableSchema() JSON Schema", () => {
 
   it("rewrites nullability, examples and exclusive bounds for OpenAPI 3.0", () => {
     const schema = json.input({ target: "openapi-3.0" });
+
     expect(schema).not.toHaveProperty("$schema");
     expect(schema["properties"]).toEqual({
       id: { type: "string", format: "uuid", readOnly: true },

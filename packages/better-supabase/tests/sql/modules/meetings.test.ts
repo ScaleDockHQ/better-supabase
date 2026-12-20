@@ -70,11 +70,16 @@ describe("meetings module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { meetings: { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(MEETINGS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["meetings"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "create_meeting",

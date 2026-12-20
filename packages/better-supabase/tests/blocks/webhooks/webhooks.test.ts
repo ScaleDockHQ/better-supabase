@@ -107,7 +107,9 @@ describe("Standard Webhooks", () => {
         { now },
       ),
     ).toMatchObject({ error: { code: "WEBHOOK_INVALID_SIGNATURE" } });
+
     const { "webhook-id": _id, ...mixed } = headers();
+
     expect(
       await verifyWebhook(
         { headers: { ...mixed, "svix-id": ID }, body: BODY },
@@ -119,6 +121,7 @@ describe("Standard Webhooks", () => {
 
   it("accepts Supabase-style secrets, rotation and multiple signatures", async () => {
     const other = `whsec_${btoa("another-secret-value")}`;
+
     expect(
       (
         await verifyWebhook(
@@ -249,6 +252,7 @@ describe("authHook", () => {
 
   it("passes hook errors through and rejects bad signatures", async () => {
     const rejected = await call(() => hookError(403, "Not allowed"), payload);
+
     expect(rejected.status).toBe(403);
     expect(await rejected.json()).toEqual({
       error: { http_code: 403, message: "Not allowed" },
@@ -277,6 +281,7 @@ describe("databaseChange", () => {
     };
 
     const change = databaseChange(betterSupabase, "customers", payload);
+
     expect(change).toEqual({
       type: "UPDATE",
       table: "customers",

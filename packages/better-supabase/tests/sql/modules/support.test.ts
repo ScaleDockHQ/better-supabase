@@ -70,6 +70,7 @@ describe("impersonation module", () => {
 
   it("records the session, admin and reason in the impersonation columns", () => {
     const sql = support();
+
     expect(sql).toContain(
       "    actor_id => admin,\n    support_session => session_id,\n    impersonated_by => admin,\n    impersonation_reason => reason\n  );",
     );
@@ -80,6 +81,7 @@ describe("impersonation module", () => {
 
   it("expires sessions past their expiry for the service role only", () => {
     const sql = support();
+
     expect(sql).toContain(
       'create or replace function "better_supabase"."expire_support_sessions"()\nreturns setof jsonb',
     );
@@ -165,6 +167,7 @@ describe("impersonation module", () => {
 
   it("needs a second admin by default, in a table that refuses self-approval", () => {
     const sql = support();
+
     expect(sql).toContain(
       'constraint bsb_support_requests_distinct_approver check ("approved_by" <> "admin_id")',
     );
@@ -274,6 +277,7 @@ describe("impersonation approvers from the provider", () => {
 
   it("keeps the start permission without isApprover", () => {
     const sql = withApprover();
+
     expect(sql).not.toContain("can_approve");
     expect(sql).toContain(
       `if not service and not "better_supabase"."is_platform"('impersonation.start') then`,

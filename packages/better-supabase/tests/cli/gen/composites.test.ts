@@ -214,12 +214,16 @@ describe("compositeFields", () => {
       { domains: new Map(), introspection: { types: [text] }, unmapped },
       false,
     );
+
     expect(unmapped).toContain("public.places.raw_custom (custom_opaque)");
 
     const notices: string[] = [];
     recordUnmapped([], notices);
+
     expect(notices).toEqual([]);
+
     recordUnmapped(unmapped, notices);
+
     expect(notices[0]).toContain("public.places.loc.inner.state (status)");
 
     const specs = columnFields({

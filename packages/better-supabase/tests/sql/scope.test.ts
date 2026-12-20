@@ -23,6 +23,7 @@ const scope = (kind: "tenant" | "user" | "none") =>
 describe("moduleScope", () => {
   it("renders the access contract per tenant", () => {
     const tenant = scope("tenant");
+
     expect(tenant.can("t.org", "'tags.manage'")).toBe(
       "coalesce(better_supabase.can('tenant', t.org, 'tags.manage'), false)",
     );
@@ -47,6 +48,7 @@ describe("moduleScope", () => {
 
   it("checks the caller's own id per user", () => {
     const user = scope("user");
+
     expect(user.can("t.owner", "'tags.manage'")).toBe(
       "coalesce(t.owner = (select auth.uid()), false)",
     );
@@ -66,6 +68,7 @@ describe("moduleScope", () => {
 
   it("lets every signed-in user in the shared space", () => {
     const none = scope("none");
+
     expect(none.can("t.org", "'tags.manage'")).toBe(
       "((select auth.uid()) is not null and coalesce((select auth.jwt()) ->> 'is_anonymous', 'false') <> 'true')",
     );
@@ -234,10 +237,13 @@ describe("blocks.memberships.names.organization", () => {
 
   it("renames tables, columns, functions and their parameter qualifiers", () => {
     const sql = moduleBody("organizations", layout) ?? "";
+
     expect(sql).toContain('create table "better_supabase"."workspaces"');
     expect(sql).toContain('"better_supabase"."create_workspace"(');
     expect(sql).not.toMatch(/\bcreate_organization\./);
+
     const tenant = moduleBody("memberships", layout) ?? "";
+
     expect(tenant).toContain("better_supabase.member_workspace_ids(");
     expect(tenant).toContain('"workspace_id"');
   });

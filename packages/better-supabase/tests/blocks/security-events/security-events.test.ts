@@ -105,7 +105,9 @@ describe("security-events transmitter", () => {
     );
 
     expect(response.status).toBe(201);
+
     const config = await response.json();
+
     expect(config).toMatchObject({
       iss: ISSUER,
       aud: "https://rx.example",
@@ -118,7 +120,9 @@ describe("security-events transmitter", () => {
       min_verification_interval: 30,
       description: "IdP",
     });
+
     const listed = await handle(request("/ssf/stream"));
+
     expect(await listed.json()).toHaveLength(1);
   });
 
@@ -134,6 +138,7 @@ describe("security-events transmitter", () => {
       .orThrow();
 
     const response = await handle(request(`/ssf/stream?stream_id=${other.id}`));
+
     expect(response.status).toBe(404);
   });
 
@@ -164,7 +169,9 @@ describe("security-events transmitter", () => {
     );
 
     expect(response.status).toBe(201);
+
     const { stream_id: id } = await response.json();
+
     expect(set).toHaveBeenCalledWith(
       {
         provider: "vault",
@@ -174,7 +181,9 @@ describe("security-events transmitter", () => {
       },
       "Bearer push-token",
     );
+
     const created = t.calls.find(([fn]) => fn === "create_ssf_stream")![1];
+
     expect(created["credential_ref"]).toMatchObject({
       secret: `ssf/${String(id)}`,
     });
@@ -255,8 +264,11 @@ describe("security-events transmitter", () => {
         .orThrow(),
     ).toBe("enabled");
     expect(t.dispatched).toHaveLength(1);
+
     await transmitter.verify({ id: stream.id, state: "s1" }).orThrow();
+
     expect(t.queued).toHaveLength(1);
+
     await transmitter.setStatus({ id: stream.id, status: "enabled" }).orThrow();
 
     const types = t.dispatched.map(
@@ -290,7 +302,9 @@ describe("security-events transmitter", () => {
       );
 
     expect((await verify()).status).toBe(204);
+
     const limited = await verify();
+
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("30");
   });
@@ -387,10 +401,13 @@ describe("security-events receiver", () => {
       );
 
     const token = t.dispatched[0]!.set;
+
     expect((await send(token)).status).toBe(202);
     expect((await send(token)).status).toBe(202);
     expect(handler).toHaveBeenCalledOnce();
+
     const bad = await send("a.b.c");
+
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ err: "invalid_request" });
     expect((await send(token, "Bearer wrong")).status).toBe(401);
@@ -448,7 +465,9 @@ describe("security-events receiver", () => {
 
     expect((await send()).status).toBe(500);
     expect(errors).toHaveLength(1);
+
     fail = false;
+
     expect((await send()).status).toBe(202);
     expect(t.received.size).toBe(1);
   });
@@ -464,6 +483,7 @@ describe("security-events receiver", () => {
     });
 
     const result = await receiver.discover();
+
     expect(!result.ok && result.error.hint).toBe(
       "SECURITY_EVENT_ISSUER_MISMATCH",
     );
@@ -498,12 +518,14 @@ describe("security-events receiver", () => {
       .orThrow();
 
     const id = String(config["stream_id"]);
+
     expect(await client.status(id).orThrow()).toEqual({
       stream_id: id,
       status: "enabled",
     });
     expect(await client.verify(id).orThrow()).toBe(true);
     expect(await client.verify(id).orThrow()).toBe(false);
+
     await client.remove(id).orThrow();
 
     const wrong = await blocks

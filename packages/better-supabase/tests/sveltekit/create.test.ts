@@ -79,6 +79,7 @@ describe("createSvelteKit", () => {
   it("fills event.locals in handle, and require returns the caller", async () => {
     const request = await requestAs({ role: "member" });
     const caller = await withEvent(request, (event) => bsb.require(event));
+
     expect(caller.session).toMatchObject({ user: { id: USER } });
     expect(caller.db).toBeDefined();
   });
@@ -114,6 +115,7 @@ describe("createSvelteKit", () => {
     );
 
     const result = await withEvent(request, (event) => save(event));
+
     expect(result).toEqual({
       ok: true,
       data: { input: { title: "Hello" } },
@@ -135,8 +137,10 @@ describe("createSvelteKit", () => {
     expect(bsb.handleError({ error: new Error("secret") }).message).toBeTypeOf(
       "string",
     );
+
     const depends = vi.fn();
     bsb.depends({ depends }, "notes", "projects");
+
     expect(depends.mock.calls).toEqual([["bsb:notes"], ["bsb:projects"]]);
   });
 
@@ -157,6 +161,7 @@ describe("createSvelteKit", () => {
 
     expect(users).toEqual([USER, USER]);
     expect(resolutions.count()).toBe(1);
+
     resolutions.stop();
   });
 
@@ -182,6 +187,7 @@ describe("createSvelteKit", () => {
     };
 
     await load(true);
+
     expect(refresh).toHaveBeenCalledOnce();
   });
 });

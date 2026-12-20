@@ -149,6 +149,7 @@ describe.skipIf(!source)("doctor against the local stack", () => {
     { timeout: 20_000 },
     async () => {
       const findings = await runRules(context(), only("BS205", "BS207"));
+
       expect(findings).toMatchObject([
         {
           // Postgres never inlines a security definer function.
@@ -180,7 +181,9 @@ describe.skipIf(!source)("doctor against the local stack", () => {
       { column: "note", role: "authenticated", privileges: ["UPDATE"] },
       { column: "role", role: "authenticated", privileges: ["UPDATE"] },
     ]);
+
     const findings = await runRules(context(), only("BS213"));
+
     expect(findings).toMatchObject([
       {
         code: "BS213",
@@ -404,6 +407,7 @@ uri = "pg-functions://postgres/${HOOKS}/${fn}"
 
     it("flags default grants and a volatile hook without search_path", async () => {
       const findings = await run("bad", ["BS404", "BS405"]);
+
       expect(findings.map((finding) => finding.code)).toEqual([
         "BS404",
         "BS405",
@@ -420,6 +424,7 @@ uri = "pg-functions://postgres/${HOOKS}/${fn}"
 
     it("calls the hook as supabase_auth_admin for --as and measures the claims", async () => {
       const findings = await run("good", ["BS405"], USER);
+
       expect(findings).toMatchObject([
         {
           code: "BS405",
@@ -443,7 +448,9 @@ uri = "pg-functions://postgres/${HOOKS}/${fn}"
       });
 
       expect(await run("provider_fits", ["BS405"], USER, provider)).toEqual([]);
+
       const findings = await run("provider_over", ["BS405"], USER, provider);
+
       expect(findings).toMatchObject([
         {
           code: "BS405",

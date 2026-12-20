@@ -266,6 +266,7 @@ describe("createOauthServer", () => {
       audience: "https://api.example.com",
       revocation: oauth,
     });
+
     expect(await oauth.isRevoked("jti-1", undefined).orThrow()).toBe(true);
     expect(call.mock.calls[1]?.[2]).toEqual({ jti: "jti-1", grant_id: null });
   });

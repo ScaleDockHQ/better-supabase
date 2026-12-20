@@ -263,9 +263,11 @@ describe("createModeration", () => {
       (await moderation.decide({ itemId: "i1", decision: "restore" }).orThrow())
         .status,
     ).toBe("visible");
+
     await moderation
       .decide({ itemId: "i1", decision: "ban", reason: "Spam ring" })
       .orThrow();
+
     expect(
       await moderation
         .statuses({ subjectType: "comment", ids: ["c1", "c2", "c3"] })
@@ -290,6 +292,7 @@ describe("createModeration", () => {
 
     expect(bans[1]?.liftedAt?.toString()).toBe(AT);
     expect(bans[1]?.expiresAt).toBeUndefined();
+
     await moderation.ban({ userId: "u2" }).orThrow();
 
     expect(fake.calls).toEqual([

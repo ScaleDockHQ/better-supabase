@@ -69,13 +69,16 @@ describe("createOAuthConsentController", () => {
     );
 
     await flush();
+
     expect(view().request).toMatchObject({
       authorizationId: "a1",
       client: { id: "c1", name: "Claude", uri: undefined },
       scopes: ["openid", "email"],
       redirectHost: "client.example",
     });
+
     const approving = view().approve();
+
     expect(view().deciding).toBe("approve");
     expect(await approving).toEqual({
       ok: true,
@@ -87,6 +90,7 @@ describe("createOAuthConsentController", () => {
     });
     expect(redirect).toHaveBeenCalledWith("https://client.example/cb?code=new");
     expect(view().deciding).toBe("approve");
+
     unmount();
   });
 
@@ -102,10 +106,12 @@ describe("createOAuthConsentController", () => {
 
     await flush();
     const denied = await view().deny();
+
     expect(denied.ok).toBe(false);
     expect(view().deciding).toBeUndefined();
     expect(view().error?.kind).toBe("invalid_input");
     expect(view().request).toBeDefined();
+
     unmount();
   });
 
@@ -123,9 +129,11 @@ describe("createOAuthConsentController", () => {
     const first = mount(createOAuthConsentController(options));
     const second = mount(createOAuthConsentController(options));
     await flush();
+
     expect(oauth.getAuthorizationDetails).toHaveBeenCalledOnce();
     expect(redirect).toHaveBeenCalledWith("https://client.example/cb?code=old");
     expect(first.view().redirectUrl).toBe("https://client.example/cb?code=old");
+
     first.unmount();
     second.unmount();
   });
@@ -140,14 +148,18 @@ describe("createOAuthGrantsController", () => {
     );
 
     await flush();
+
     expect(view().grants?.map((each) => each.client.id)).toEqual(["c2", "c1"]);
     expect(view().grants?.[0]?.grantedAt.toString()).toBe(
       "2026-10-02T00:00:00Z",
     );
+
     const revoked = await view().revoke("c2");
+
     expect(revoked.ok).toBe(true);
     expect(view().grants?.map((each) => each.client.id)).toEqual(["c1"]);
     expect(view().revoking).toEqual([]);
+
     unmount();
   });
 });
@@ -172,11 +184,13 @@ describe("OAuth read failures", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ message: "Auth request failed" });
     expect(await view().approve()).toMatchObject({
       ok: false,
       error: { kind: "invalid_input" },
     });
+
     unmount();
   });
 
@@ -202,7 +216,9 @@ describe("OAuth read failures", () => {
     );
 
     await flush();
+
     expect(view().request?.redirectHost).toBe("not a url");
+
     unmount();
   });
 
@@ -218,12 +234,16 @@ describe("OAuth read failures", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ message: "Auth request failed" });
+
     oauth.revokeGrant.mockResolvedValueOnce({
       data: null,
       error: failing,
     } as never);
+
     expect(await view().revoke("c1")).toMatchObject({ ok: false });
+
     unmount();
   });
 });

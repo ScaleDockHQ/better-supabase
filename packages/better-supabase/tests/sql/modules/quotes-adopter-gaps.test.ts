@@ -231,6 +231,7 @@ $$;`,
 
   it("recounts by default and refuses an unknown totals mode", () => {
     const sql = sqlOf({});
+
     expect(sql).toContain("set_quote_lines_recount");
     expect(sql).not.toContain("quotes_app_totals");
     expect(sqlOf(APP_TOTALS)).not.toContain("set_quote_lines_recount(v_row");

@@ -9,6 +9,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -118,11 +119,13 @@ describe("documents client", () => {
     });
 
     const documents = createDocuments({ transport: fake, schema: "app" });
+
     expect(
       await documents
         .saveVersion({ documentId: "d1", state: new Uint8Array([1]) })
         .orThrow(),
     ).toEqual({ id: "v1", number: 1 });
+
     await documents
       .saveVersion({
         documentId: "d1",
@@ -131,6 +134,7 @@ describe("documents client", () => {
       })
       .orThrow();
     const listed = await documents.versions({ documentId: "d1" }).orThrow();
+
     expect(listed[0]).toMatchObject({
       label: "Final",
       source: "manual",
@@ -157,14 +161,17 @@ describe("documents client", () => {
     const fake = transport({ name_document_version: () => true });
 
     const documents = createDocuments({ transport: fake, schema: "app" });
+
     expect(
       await documents
         .nameVersion({ documentId: "d1", versionId: "v1", label: "Draft" })
         .orThrow(),
     ).toBe(true);
+
     await documents
       .nameVersion({ documentId: "d1", versionId: "v1", label: null })
       .orThrow();
+
     expect(fake.calls).toEqual([
       [
         "name_document_version",
@@ -222,6 +229,7 @@ describe("documents client", () => {
     });
     expect(suggested).not.toHaveProperty("summary");
     expect(suggested).not.toHaveProperty("seq");
+
     await documents
       .suggest({
         documentId: "d1",
@@ -229,9 +237,11 @@ describe("documents client", () => {
         summary: "Typo",
       })
       .orThrow();
+
     expect(
       await documents.suggestions({ documentId: "d1" }).orThrow(),
     ).toHaveLength(1);
+
     await documents
       .suggestions({ documentId: "d1", options: { status: "all" } })
       .orThrow();
@@ -285,8 +295,11 @@ describe("documents client", () => {
     const fake = transport({ documents_to_compact: () => ["d1", "d2"] });
 
     const documents = createDocuments({ transport: fake, schema: "app" });
+
     expect(await documents.toCompact().orThrow()).toEqual(["d1", "d2"]);
+
     await documents.toCompact({ minUpdates: 10, limit: 5 }).orThrow();
+
     expect(fake.calls).toEqual([
       ["documents_to_compact", {}],
       ["documents_to_compact", { min_updates: 10, max_documents: 5 }],

@@ -118,6 +118,7 @@ describe("createExpo", () => {
 
     const middleware = bsb.middleware();
     const before = written.headers.getSetCookie().length;
+
     expect(
       await middleware(immutable("https://app.test/", { cookie })),
     ).toBeUndefined();
@@ -212,7 +213,9 @@ describe("createExpo", () => {
     expect(
       await middleware(immutable("https://app.test/sign-in")),
     ).toBeUndefined();
+
     const token = await signer.sign({ sub: USER });
+
     expect(
       await middleware(
         immutable("https://app.test/account", {
@@ -265,6 +268,7 @@ describe("createExpo", () => {
     });
 
     const failed = await throwing(request);
+
     expect(failed.status).toBe(500);
     expect(await failed.text()).not.toContain("boom");
   });
@@ -284,6 +288,7 @@ describe("createExpo", () => {
 
     expect(await Promise.all([loader(), loader()])).toEqual([USER, USER]);
     expect(resolutions.count()).toBe(1);
+
     resolutions.stop();
   });
 
@@ -302,9 +307,11 @@ describe("createExpo", () => {
         "sec-purpose": "prefetch",
       }),
     );
+
     expect(refreshed).toHaveBeenCalledOnce();
 
     await bsb.middleware()(immutable("https://app.test/prefetch", headers));
+
     expect(refreshed).toHaveBeenCalledOnce();
   });
 });
@@ -373,6 +380,7 @@ describe("createExpo bootstrap, getAccess and cached", () => {
       rpc: "home",
       args: { page: 2 },
     });
+
     expect(rpcCalls).toBe(2);
   });
 

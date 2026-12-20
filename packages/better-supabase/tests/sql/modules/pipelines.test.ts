@@ -46,6 +46,7 @@ const render = (
 describe("pipelines module", () => {
   it("renders the tables and functions without bindings", () => {
     const sql = render({});
+
     expect(sql).toContain('create table "better_supabase"."pipelines"');
     expect(sql).toContain(
       'create table "better_supabase"."pipeline_stage_history"',
@@ -90,6 +91,7 @@ describe("pipelines module", () => {
 
   it("follows the owner and notifies watchers with notifications installed", () => {
     const sql = render({ deal: DEAL }, ["notifications"]);
+
     expect(sql).toContain(
       "-- The owner watches the record; a level they already chose stays.",
     );

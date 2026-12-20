@@ -71,6 +71,7 @@ const APP_TABLES_FILE = "supabase/schemas/900_better_supabase_app_tables.sql";
 describe("preset decode", () => {
   it("prints a named preset and a /create URL", async () => {
     const named = await decodePresetInput("minimal");
+
     expect(named.code).toBe(0);
     expect(named.output).toContain("Preset: minimal");
     expect(named.output).toContain("  profiles");
@@ -98,7 +99,9 @@ describe("preset decode", () => {
     expect(conflict.output).toContain(
       'Can\'t install:\n  organizations: it needs tenants, and scope "user" has none',
     );
+
     await usageError(() => decodePresetInput("startup"));
+
     expect(
       (await inputRequired(() => decodePresetInput(undefined))).problem.missing,
     ).toEqual(["<preset>"]);
@@ -117,6 +120,7 @@ describe("preset info", () => {
     );
 
     const info = presetInfo(config);
+
     expect(info.code).toBe(0);
     expect(info.output).toContain("Preset: minimal");
     expect(info.output).toContain("  + tags");
@@ -138,16 +142,21 @@ describe("preset info", () => {
 describe("blocks", () => {
   it("lists every block by category, or one category", async () => {
     const all = listBlocks(undefined);
+
     expect(all.output).toContain("identity:\n");
     expect(all.output).toContain("  comments");
+
     const crm = listBlocks("crm");
+
     expect(crm.output).toMatch(/^crm:\n/);
     expect(crm.output).not.toContain("identity:");
+
     await usageError(() => listBlocks("nope"));
   });
 
   it("shows one block with its install command and glue", async () => {
     const view = viewBlock("outbox");
+
     expect(view.code).toBe(0);
     expect(view.output).toContain("Install: better-supabase add outbox");
     expect(view.output).toContain("@better-supabase/outbox-relay-next");
@@ -155,6 +164,7 @@ describe("blocks", () => {
       "More: https://bettersupabase.com/blocks/outbox",
     );
     expect(viewBlock("memberships").output).toContain("Requires:   updated-at");
+
     const missing = await inputRequired(() => viewBlock(undefined));
 
     expect(missing.problem.missing).toEqual(["<block>"]);
@@ -174,6 +184,7 @@ describe("blocks", () => {
   it("searches names, titles and descriptions", async () => {
     expect(searchBlocks("invoice").output).toContain("  invoices");
     expect(searchBlocks("zzzz").output).toContain('No block matches "zzzz"');
+
     await usageError(() => searchBlocks(undefined));
   });
 });
@@ -182,6 +193,7 @@ describe("apply", () => {
   it("sets preset in the config, shows the diff and writes the modules", async () => {
     await files({ "better-supabase.config.json": json({ blocks: ["tags"] }) });
     const result = await run(["add", "--preset", "minimal", "--cwd", dir]);
+
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('+  "preset": "minimal"');
     expect(
@@ -292,6 +304,7 @@ describe("apply", () => {
 
     const config = resolveConfig({}, dir);
     const deps = { now, configFile: join(dir, "better-supabase.config.json") };
+
     expect(
       await usageError(() =>
         runApply(config, { preset: "minimal", scope: "everyone" }, deps),
@@ -356,6 +369,7 @@ describe("apply", () => {
     const config = resolveConfig({}, dir);
     const deps = { now, configFile: join(dir, "better-supabase.config.ts") };
     await usageError(() => runApply(config, {}, deps));
+
     expect(
       await usageError(() =>
         runApply(config, { preset: "saas", only: "all" }, deps),
@@ -367,6 +381,7 @@ describe("apply", () => {
       code: "config_not_found",
       message: expect.stringContaining("better-supabase init --preset saas"),
     });
+
     await usageError(() => runApply(config, { preset: "startup" }, deps));
 
     const blocked = await presetUrl({
@@ -377,7 +392,9 @@ describe("apply", () => {
     expect(
       await usageError(() => runApply(config, { preset: blocked }, deps)),
     ).toContain("The preset can't install: organizations");
+
     await files({ "better-supabase.config.ts": "export default config;\n" });
+
     expect((await runApply(config, { preset: "saas" }, deps)).error).toContain(
       "wasn't changed: it doesn't pass an object literal to defineConfig()",
     );
@@ -519,6 +536,7 @@ describe("add <block>", () => {
       ].join("\n"),
     });
     const result = await run(["add", "outbox", "comments", "--cwd", dir]);
+
     expect(result.code).toBe(0);
     expect(result.stdout).toContain(
       "Wired permissions, comments, messaging, outbox, subjects in lib/blocks.ts.",
@@ -532,7 +550,9 @@ describe("add <block>", () => {
     expect(await readFile(join(dir, ".env.example"), "utf-8")).toMatch(
       /^CRON_SECRET=$/m,
     );
+
     const wiring = await readFile(join(dir, "lib/blocks.ts"), "utf-8");
+
     expect(wiring).toContain(
       'import { profilesBlock } from "better-supabase/blocks/profiles";\nimport { permissionsBlock } from "better-supabase/blocks/permissions";\nimport { commentsBlock } from "better-supabase/blocks/comments";',
     );
@@ -552,6 +572,7 @@ describe("add <block>", () => {
       "better-supabase.config.json": json({}),
     });
     const result = await run(["add", "tags", "--dry-run", "--cwd", dir]);
+
     expect(result.code).toBe(0);
     expect(result.stdout).toContain(
       "Wire the clients in lib/blocks.ts (it doesn't exist yet):",
@@ -569,6 +590,7 @@ describe("init --preset", () => {
       "package.json": json({ name: "app", dependencies: { next: "16" } }),
     });
     const result = await run(["init", "--preset", "minimal", "--cwd", dir]);
+
     expect(result.code).toBe(0);
 
     const config = await readFile(

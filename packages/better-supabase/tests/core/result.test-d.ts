@@ -53,6 +53,7 @@ describe("toBetterResult", () => {
   it("still accepts a cast to the better-result type", () => {
     const value = toBetterResult(result, Br);
     const typed = value as BrResult<{ id: string }, DbError>;
+
     expectTypeOf(typed.map((row) => row.id)).toEqualTypeOf<
       BrResult<string, DbError>
     >();
@@ -68,7 +69,9 @@ describe("toBetterResult", () => {
     expectTypeOf(typed.map((row) => row.id)).toEqualTypeOf<
       BrResult<string, AppError>
     >();
+
     const plain: BrResult<{ id: string }, DbError> = toBetterResult(result, Br);
+
     expectTypeOf(plain).toEqualTypeOf<BrResult<{ id: string }, DbError>>();
   });
 

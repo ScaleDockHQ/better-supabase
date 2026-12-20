@@ -224,6 +224,7 @@ describe("invoices collections", () => {
     await invoices
       .handOverToCollection({ invoiceIds: ["i1"], agencyPartyId: "a1" })
       .orThrow();
+
     expect(t.calls.at(-1)?.[1]).toMatchObject({ note: null });
 
     const read = await invoices
@@ -246,6 +247,7 @@ describe("invoices collections", () => {
         .runDunning({ asOf: Temporal.PlainDate.from("2026-10-31") })
         .orThrow(),
     ).toBe(3);
+
     await invoices
       .pauseDunning({
         invoiceId: "i1",

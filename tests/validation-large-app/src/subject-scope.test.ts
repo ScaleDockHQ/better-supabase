@@ -53,6 +53,7 @@ describe.skipIf(!live)("provider subject scopes on the app's tables", () => {
 
       await s.as("member");
       await s.client.query("set local role authenticated");
+
       expect(
         await s.rows(
           `select m.body from better_supabase.messages m
@@ -67,6 +68,7 @@ describe.skipIf(!live)("provider subject scopes on the app's tables", () => {
           [subjects],
         ),
       ).toEqual([{ name: "seen.pdf" }]);
+
       await s.client.query("reset role");
     });
   });

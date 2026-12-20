@@ -246,11 +246,30 @@
       "inputs": [
         "scripts/check-agent-docs.ts",
         "scripts/artifact-registry.ts",
+        "scripts/agent-tasks/*.md",
         "AGENTS.md",
         "CONTRIBUTING.md",
         ".agents/rules/*.mdc",
+        ".agents/skills/**/AGENTS.md",
         "docs/agents/*.md",
         "package.json"
+      ]
+    },
+    "//#block-permissions:check": {
+      "inputs": [
+        "scripts/build-block-permissions.ts",
+        "packages/better-supabase/src/sql/block-permissions.ts",
+        "packages/better-supabase/src/sql/modules/*-meta.ts",
+        "packages/better-supabase/src/sql/modules/block-permissions.generated.ts",
+        "packages/better-supabase/src/sql/block-registry.generated.ts"
+      ]
+    },
+    "//#suppressions:check": {
+      "inputs": [
+        "scripts/check-suppression-budget.ts",
+        "scripts/suppression-budget.json",
+        "packages/better-supabase/src/**",
+        "scripts/*.ts"
       ]
     },
     "//#check:adrs": {

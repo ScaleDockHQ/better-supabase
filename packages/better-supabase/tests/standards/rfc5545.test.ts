@@ -91,6 +91,7 @@ describe("RFC 5545", () => {
     );
 
     const lines = text.split("\r\n");
+
     expect(text.endsWith("\r\n")).toBe(true);
 
     for (const line of lines) {

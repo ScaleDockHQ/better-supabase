@@ -40,6 +40,7 @@ describe("commentMeta", () => {
       "@deprecated",
     ]) {
       const { description, deprecated } = parseComment(comment);
+
       expect(commentMeta(comment)).toEqual({
         ...(description === undefined ? {} : { description }),
         ...(deprecated ? { deprecated } : {}),

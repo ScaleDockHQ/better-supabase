@@ -25,6 +25,7 @@ async function values(...words: string[]): Promise<string[]> {
 describe("__complete", () => {
   it("offers the commands, then the subcommands, from the manifest", async () => {
     const top = await values("");
+
     expect(top).toEqual(
       expect.arrayContaining([
         "init",

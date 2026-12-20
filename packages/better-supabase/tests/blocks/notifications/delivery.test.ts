@@ -213,7 +213,9 @@ describe("emailChannel", () => {
     });
 
     expect(channel).toMatchObject({ apiVersion: 1, name: "email" });
+
     const result = await channel.send(message({ deliveryId: "d-42" }));
+
     expect(result).toEqual({ provider: "fake", providerMessageId: "m-d-42" });
     expect(sent).toEqual([
       {
@@ -249,6 +251,7 @@ describe("emailChannel", () => {
       });
 
       await channel.send(message());
+
       expect(unsubscribe).not.toHaveBeenCalled();
       expect(sent[0]?.message).toEqual({
         from: "hi@acme.test",
@@ -264,11 +267,14 @@ describe("emailChannel", () => {
   it("skips a recipient without an address and needs render or compose", async () => {
     const { transport, sent } = recordingTransport();
     const channel = emailChannel({ transport, from: "hi@acme.test" });
+
     expect(await channel.send(message({ email: null }))).toEqual({
       status: "skipped",
       provider: "fake",
     });
+
     const { text: _text, ...bare } = message();
+
     await expect(channel.send(bare)).rejects.toThrow(/render/);
     expect(await channel.send(message({ text: { title: "Hi" } }))).toEqual({
       provider: "fake",
@@ -279,6 +285,7 @@ describe("emailChannel", () => {
 
   it("refuses a transport for another channel or API version", () => {
     const { transport } = recordingTransport();
+
     expect(() =>
       emailChannel({
         // @ts-expect-error -- a transport from a future contract
@@ -523,6 +530,7 @@ describe("createNotifications({ email }).deliver", () => {
 
   it("refuses an email option next to a channel named email", () => {
     const { transport: mail } = recordingTransport();
+
     expect(() =>
       createNotifications({
         transport: fakeTransport().transport,
@@ -732,6 +740,7 @@ describe("createNotifications delivery tracking", () => {
     });
 
     const notifications = createNotifications({ transport, types });
+
     expect(
       await notifications
         .recordDeliveryEvent({
@@ -799,6 +808,7 @@ describe("createNotifications suppressions", () => {
     });
 
     const notifications = createNotifications({ transport, types });
+
     expect(
       await notifications
         .suppress({ address: "U1@acme.test", reason: "bounce" })

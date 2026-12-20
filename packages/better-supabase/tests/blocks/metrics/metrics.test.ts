@@ -63,6 +63,7 @@ describe("metrics block", () => {
     );
 
     const metrics = createMetrics({ transport, metrics: [orders] });
+
     expectTypeOf<
       Parameters<typeof metrics.series>[0]["metric"]
     >().toEqualTypeOf<"orders">();
@@ -136,6 +137,7 @@ describe("metrics block", () => {
     );
 
     const metrics = createMetrics({ transport });
+
     expect(
       await metrics
         .kpi({
@@ -191,6 +193,7 @@ describe("metrics block", () => {
     ]);
 
     const metrics = createMetrics({ transport });
+
     expect(await metrics.definitions().orThrow()).toEqual([
       {
         key: "orders",
@@ -223,6 +226,7 @@ describe("metrics block", () => {
     });
 
     expect(await metrics.rollup().orThrow()).toBe(7);
+
     await metrics.job(
       {
         metric: "orders",
@@ -233,6 +237,7 @@ describe("metrics block", () => {
       new AbortController().signal,
     );
     await metrics.job(null, undefined as never, new AbortController().signal);
+
     expect(member.calls).toEqual([]);
     expect(service.calls.map((call) => call.args)).toEqual([
       { p_metric: null, p_since: null, p_until: null },
@@ -289,6 +294,7 @@ describe("metricsSink", () => {
       event("dev.better-supabase.order.placed", "2026-10-02T08:00:00Z"),
       event("dev.better-supabase.unrelated", "2026-10-03T08:00:00Z"),
     ]);
+
     expect(requests).toEqual([
       {
         metric: "orders",
@@ -314,6 +320,7 @@ describe("metricsSink", () => {
 
     requests.length = 0;
     await sink.send([event("dev.better-supabase.visit.started")]);
+
     expect(requests).toHaveLength(1);
   });
 
@@ -335,6 +342,7 @@ describe("metricsSink", () => {
     );
 
     await sink.send([event("dev.better-supabase.entry.moved")]);
+
     expect(requests).toEqual(["2026-09-01T10:00:00Z", "2026-10-02T10:00:00Z"]);
   });
 

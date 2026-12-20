@@ -151,6 +151,7 @@ describe("bsb.remote()", () => {
 
     // The handoff ends with the call: a key replayed later has no session.
     const late = await bsb.cached({ scope: "remote", key: keys[0]! });
+
     expect(late.auth).toMatchObject({
       kind: "invalid",
       error: { kind: "unauthorized" },
@@ -344,10 +345,12 @@ describe("bsb.currentUser()", () => {
       bsb.currentUser({ rpc: "home" }),
       bsb.currentUser({ rpc: "home", args: { page: 2 } }),
     ]);
+
     expect(calls).toHaveLength(2);
 
     nextRequest();
     await bsb.currentUser({ rpc: "home" });
+
     expect(calls).toHaveLength(3);
   });
 
@@ -355,6 +358,7 @@ describe("bsb.currentUser()", () => {
     await signIn();
     row = { ...row, tenant: TENANT };
     const boot = await bsb.currentUser({ rpc: "home", tenant: TENANT });
+
     expect(calls[0]?.body).toEqual({ args: { tenant: TENANT } });
     expect(boot.tenant).toBe(TENANT);
   });
@@ -387,6 +391,7 @@ describe("bsb.currentUser()", () => {
       end_reason: "session_not_found",
       data: null,
     };
+
     await expect(
       bsb.currentUser({ rpc: "home", redirect: "/sign-in" }),
     ).rejects.toThrow("NEXT_REDIRECT /sign-in?reason=session_not_found");
@@ -400,6 +405,7 @@ describe("bsb.currentUser()", () => {
       end_reason: "user_banned",
       data: null,
     };
+
     await expect(
       bsb.currentUser({
         rpc: "home",
@@ -421,6 +427,7 @@ describe("bsb.currentUser()", () => {
 
   it("skips the call for a signed-out caller", async () => {
     const boot = await bsb.currentUser({ rpc: "home" });
+
     expect(boot).toEqual({
       session: { kind: "none", reason: "none" },
       sessionActive: false,
@@ -468,6 +475,7 @@ describe("bsb.currentUser()", () => {
 
     expectTypeOf(boot.session.user.id).toEqualTypeOf<string>();
     expectTypeOf(boot.sessionActive).toEqualTypeOf<true>();
+
     expect(boot.session.user.id).toBe(USER);
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
@@ -508,6 +516,7 @@ describe("bsb.currentUser()", () => {
         { status: 404 },
       ),
     );
+
     await expect(bsb.currentUser({ rpc: "missing" })).rejects.toMatchObject({
       name: "DbException",
     });
@@ -545,6 +554,7 @@ describe("bsb.getAccess()", () => {
     await signIn();
     const snapshot = await bsb.getClaims();
     const fromSnapshot = await bsb.getAccess(snapshot);
+
     expect(fromSnapshot.session).toMatchObject({ kind: "user" });
 
     const fromBoot = await bsb.getAccess({
@@ -563,6 +573,7 @@ describe("bsb.getAccess()", () => {
 
   it("denies everything to a signed-out caller", async () => {
     const access = await bsb.getAccess();
+
     expect(access.session.kind).toBe("none");
     expect(await access.can("export")).toBe(false);
   });
@@ -586,11 +597,13 @@ describe("root params", () => {
     expect(await bsb.tenant()).toBe(TENANT);
 
     await signIn();
+
     expect((await bsb.context()).db.$context.tenant).toBe(TENANT);
   });
 
   it("reads nothing without them", async () => {
     const bsb = createNext(createSupabase(schema), { env, cacheTags: false });
+
     expect(await bsb.locale()).toBeUndefined();
   });
 });

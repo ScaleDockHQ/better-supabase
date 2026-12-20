@@ -82,7 +82,9 @@ describe.skipIf(!live)("flags", () => {
       );
 
       expect(resolved.errorCode).toBeUndefined();
+
       const announcements = createAnnouncements({ transport });
+
       expect((await announcements.list()).ok).toBe(true);
       expect(calls).toEqual(["flag_definitions", "list_announcements"]);
     } finally {
@@ -108,6 +110,7 @@ describe.skipIf(!live)("flags", () => {
       });
 
       await s.asRole(staff, { platform_permissions: ["flags.manage"] });
+
       expect(
         await admin
           .upsert({
@@ -159,7 +162,9 @@ describe.skipIf(!live)("flags", () => {
           })
           .orThrow(),
       ).toBe(true);
+
       await s.rows("savepoint override_both");
+
       expect(
         await admin.override({
           key: "new_editor",
@@ -167,12 +172,16 @@ describe.skipIf(!live)("flags", () => {
           variant: "on",
         }),
       ).toMatchObject({ error: { hint: "FLAGS_OVERRIDE_TARGET" } });
+
       await s.rows("rollback to savepoint override_both");
       await s.asRole(owner);
+
       expect(await admin.list()).toMatchObject({
         error: { hint: "FLAGS_FORBIDDEN" },
       });
+
       await s.asRole(staff, { platform_permissions: ["flags.manage"] });
+
       expect(await admin.remove("new_editor").orThrow()).toBe(true);
       expect(await admin.remove("new_editor").orThrow()).toBe(false);
     } finally {
@@ -267,7 +276,9 @@ describe.skipIf(!live)("flags", () => {
       expect(
         await s.value("better_supabase.flag_evaluation('missing', null, null)"),
       ).toBeNull();
+
       await s.asRole(owner);
+
       expect(
         await s.value("better_supabase.flag_enabled('new_editor', $1)", [
           organization,
@@ -288,7 +299,9 @@ describe.skipIf(!live)("flags", () => {
           "array(select better_supabase.tenant_ids_with_flag('dark_mode'))",
         ),
       ).toContain(organization);
+
       await s.asRole(member);
+
       expect(
         await s.value("better_supabase.flag_enabled('dark_mode', $1)", [
           organization,
@@ -518,7 +531,9 @@ describe.skipIf(!live)("flags", () => {
       expect(
         (await admin.segments().orThrow()).map((segment) => segment.name),
       ).toEqual(["owners"]);
+
       await admin.saveSegment({ name: "staff", users: [staff.id] }).orThrow();
+
       expect(await admin.removeSegment("staff").orThrow()).toBe(true);
       expect(
         await s.hint(

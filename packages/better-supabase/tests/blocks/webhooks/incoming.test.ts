@@ -23,6 +23,7 @@ const post = (body: string, headers: Record<string, string> = {}) =>
 describe("createIncomingWebhooks", () => {
   it("refuses other methods and bad schema names", async () => {
     const hooks = createIncomingWebhooks({ sql: fakeSql().sql });
+
     expect(
       (
         await hooks.receive({
@@ -96,7 +97,9 @@ describe("createIncomingWebhooks", () => {
       "x-bsb-endpoint-id": "e1",
     });
     expect(stored.values[5]).toBe("t1");
+
     await hooks.receive({ request: post(""), token: "tok" });
+
     expect(
       fake.calls.filter((call) => call.text.includes("receive_webhook"))[1]!
         .values[3],
@@ -134,6 +137,7 @@ describe("createIncomingWebhooks", () => {
       request: post("{}", { "svix-id": "msg_svix" }),
       token: "tok",
     });
+
     expect(
       fake.calls
         .filter((call) => call.text.includes("receive_webhook"))
@@ -283,13 +287,16 @@ describe("createIncomingWebhooks", () => {
     ]);
 
     const hooks = createIncomingWebhooks({ sql: fake.sql });
+
     expect(
       await hooks.create({ tenant: "7", name: "Form" }).orThrow(),
     ).toMatchObject({ tenant: "7", token: "abc" });
     expect(
       await hooks.rotate({ id: "e1", rotateSecret: true }).orThrow(),
     ).toEqual({ token: "def", secret: "s" });
+
     await hooks.rotate({ id: "e1" }).orThrow();
+
     expect(await hooks.setEnabled({ id: "e1", enabled: false }).orThrow()).toBe(
       true,
     );
@@ -311,6 +318,7 @@ describe("createIncomingWebhooks", () => {
     ]);
 
     const broken = createIncomingWebhooks({ sql: failing.sql });
+
     expect(await broken.create({ tenant: "7", name: "x" })).toMatchObject({
       ok: false,
       error: { kind: "forbidden" },
@@ -412,6 +420,7 @@ describe("createIncomingWebhooks", () => {
 
     for (const secret of [oldStd, newStd]) {
       const headers = await signWebhook(secret, { id: "w1", body });
+
       expect(
         (await hooks.receive({ request: post(body, headers), token: "std" }))
           .status,
@@ -447,6 +456,7 @@ describe("createIncomingWebhooks", () => {
       ).join("");
 
     const old = { "x-signature": await hex("old") };
+
     expect(
       (await hooks.receive({ request: post(body, old), token: "mac" })).status,
     ).toBe(202);
@@ -510,6 +520,7 @@ describe("createIncomingWebhooks", () => {
     ]);
 
     const hooks = createIncomingWebhooks({ sql: fake.sql });
+
     expect(
       await hooks
         .update({
@@ -537,9 +548,11 @@ describe("createIncomingWebhooks", () => {
       "hmac-sha256",
       null,
     ]);
+
     await hooks
       .update({ id: "e1", input: { signatureHeader: "x-hub" } })
       .orThrow();
+
     expect(fake.calls[1]!.values).toEqual(["e1", null, null, null, "x-hub"]);
 
     const odd = fakeSql([
@@ -597,6 +610,7 @@ describe("createIncomingWebhooks", () => {
 
     const hooks = createIncomingWebhooks({ sql: fake.sql });
     const headers = await signWebhook(secret, { id: "w1", body });
+
     expect(
       (await hooks.receive({ request: post(body, headers), token: "std" }))
         .status,
@@ -635,6 +649,7 @@ describe("createIncomingWebhooks", () => {
     expect(
       (await hooks.receive({ request: post(body), token: "mac" })).status,
     ).toBe(401);
+
     await hooks.receive({
       request: post(body, {
         "x-hub": `sha256=${hex}`,
@@ -642,6 +657,7 @@ describe("createIncomingWebhooks", () => {
       }),
       token: "mac",
     });
+
     expect(
       fake.calls
         .filter((call) => call.text.includes("receive_webhook"))

@@ -172,6 +172,7 @@ describe("guardrailsMiddleware", () => {
     });
 
     const sent = JSON.stringify(model.doGenerateCalls[0]?.prompt);
+
     expect(sent).toContain("[REDACTED:phone]");
     expect(sent).toContain("image/png");
     expect(checks.map((check) => check.stage)).toEqual(["input"]);

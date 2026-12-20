@@ -124,6 +124,7 @@ describe(`pgvector iterative index scans (${SPEC_PINS.pgvector}+)`, () => {
 
   it("SPEC_PINS.pgvector is the minimum version with iterative scans", () => {
     const [major, minor] = SPEC_PINS.pgvector.split(".").map(Number);
+
     expect(major! > 0 || minor! >= 8).toBe(true);
   });
 });
@@ -146,7 +147,9 @@ const ACTIVE_ENTITLEMENT_COLUMNS = new Set([
 describe(`Stripe Sync Engine schema (${SPEC_PINS.stripeSyncEngine})`, () => {
   it("reads only columns that stripe.active_entitlements has at the pinned release", () => {
     const sql = contents("entitlements", ENTITLEMENTS).contents;
+
     expect(sql).toContain("from stripe.active_entitlements e");
+
     const from = sql.indexOf("from stripe.active_entitlements e");
 
     const statement = sql.slice(

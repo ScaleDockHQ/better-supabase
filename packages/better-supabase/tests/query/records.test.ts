@@ -85,6 +85,7 @@ describe("recordQueries", () => {
     const queryClient = new QueryClient();
 
     const options = queries.bindings.notes("c1");
+
     expect(options.queryKey).toEqual(["bsb-record", "customer", "c1", "notes"]);
     await expect(queryClient.query(options)).resolves.toEqual([
       { id: "n1", body: "First" },
@@ -97,6 +98,7 @@ describe("recordQueries", () => {
       "notes",
     ]);
     expect(queries.bindings.notes(skipToken).queryFn).toBe(skipToken);
+
     expectTypeOf(options.queryKey).not.toBeAny();
   });
 
@@ -116,11 +118,13 @@ describe("recordQueries", () => {
 
     const mutation = queries.writes.notes.add("c1");
     const row = await mutation.mutationFn({ body: "Second" });
+
     expect(row).toEqual({ id: "n2", body: "Second" });
 
     await mutation.onSuccess(row, { body: "Second" }, undefined, {
       client: queryClient,
     });
+
     expect(
       queryClient.getQueryState(["bsb-record", "customer", "c1", "notes"])
         ?.isInvalidated,
@@ -146,6 +150,7 @@ describe("recordQueries", () => {
     });
 
     const open = recordQueries(feature, { notes: notesClient() });
+
     await expect(new QueryClient().query(open.can())).resolves.toEqual({
       notes: { read: true, add: true },
     });
@@ -161,6 +166,7 @@ describe("recordQueries options", () => {
     );
 
     const options = queries.bindings.notes("c1", { pageSize: 5 } as never);
+
     expect(options.queryKey).toEqual([
       "bsb-record",
       "customer",

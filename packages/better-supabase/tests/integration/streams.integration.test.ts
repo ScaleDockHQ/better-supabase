@@ -41,6 +41,7 @@ describe.skipIf(!live)("streams module", () => {
       });
 
       const report = await testStreamStore(store);
+
       expect(report.checks.every((check) => check.ok)).toBe(true);
     } finally {
       await s.close();
@@ -85,6 +86,7 @@ describe.skipIf(!live)("streams module", () => {
       });
 
       await s.asRole(other);
+
       expect(await reader.status("chat-1").orThrow()).toBeUndefined();
       expect(await text(reader.read("chat-1"))).toBe("");
       expect(await reader.cancel("chat-1").orThrow()).toBe(false);
@@ -110,8 +112,11 @@ describe.skipIf(!live)("streams module", () => {
       await s.service();
       await writer.open("live-1", { owner: owner.id }).orThrow();
       await s.asRole(owner);
+
       expect(await reader.cancel("live-1").orThrow()).toBe(true);
+
       await s.service();
+
       expect(
         (await writer.append("live-1", 0, ["late"]).orThrow()).cancelled,
       ).toBe(true);
@@ -120,6 +125,7 @@ describe.skipIf(!live)("streams module", () => {
       await s.rows(
         "update better_supabase.streams set expires_at = now() - interval '1 minute' where id = 'old-1'",
       );
+
       expect(await writer.purge().orThrow()).toBe(1);
       expect(await writer.status("old-1").orThrow()).toBeUndefined();
       expect(await writer.status("chat-1").orThrow()).toMatchObject({

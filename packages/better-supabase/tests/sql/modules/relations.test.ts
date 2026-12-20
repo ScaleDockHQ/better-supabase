@@ -19,6 +19,7 @@ const withOptions = (options: Record<string, unknown>) => ({
 describe("relations module", () => {
   it("creates the table with a unique edge and no self links", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `unique ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id")`,
     );
@@ -30,6 +31,7 @@ describe("relations module", () => {
 
   it("lists every kind and inverse name with its flags", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `('blocks', 'blocks', false, true, false, false, 'blocked_by')`,
     );

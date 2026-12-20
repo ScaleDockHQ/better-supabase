@@ -20,6 +20,7 @@ test("a content draft is saved and published", async ({ page }) => {
   await page.getByRole("button", { name: "Save draft" }).click();
 
   const row = page.getByRole("row", { name: new RegExp(slug) });
+
   await expect(row).toBeVisible();
   await expect(row.getByText("Draft")).toBeVisible();
 

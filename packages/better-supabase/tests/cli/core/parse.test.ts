@@ -124,6 +124,7 @@ describe("strict parsing", () => {
 
   it("shows a group's commands on stderr when no subcommand is named", async () => {
     const result = await grouped().run(["grp"]);
+
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(
       /^Name a grp subcommand: a\.\n\nUsage: better-supabase grp <command>/,
@@ -133,6 +134,7 @@ describe("strict parsing", () => {
 
   it("suggests the closest subcommand", async () => {
     const result = await grouped().run(["grp", "b"]);
+
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(
       /^Unknown command "grp b"\. Did you mean "grp a"\?/,
@@ -141,6 +143,7 @@ describe("strict parsing", () => {
 
   it("rejects unknown options with a suggestion", async () => {
     const result = await run(["gen", "--chek", "--json", "--cwd", dir]);
+
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
       reason: "unknown_flag",
@@ -163,12 +166,14 @@ describe("strict parsing", () => {
 
   it("rejects arguments a command doesn't declare", async () => {
     const init = await run(["init", "foo", "--cwd", dir]);
+
     expect(init.code).toBe(2);
     expect(init.stderr).toMatch(
       /^better-supabase init takes no arguments, and got "foo"\./,
     );
 
     const gen = await run(["gen", "help", "--cwd", dir, "--json"]);
+
     expect(errorDoc(gen)).toMatchObject({
       reason: "usage",
       data: { suggestion: "better-supabase gen --help" },
@@ -180,18 +185,21 @@ describe("strict parsing", () => {
     expect((await run(["version"])).code).toBe(0);
 
     const nested = await run(["gen", "--version", "--cwd", dir]);
+
     expect(nested.code).toBe(2);
     expect(nested.stderr).toMatch(/^Unknown option --version/);
   });
 
   it("prints a command's help through help <command>, and rejects unknown topics", async () => {
     const gen = await run(["help", "gen"]);
+
     expect(gen.code).toBe(0);
     expect(gen.stdout).toMatch(
       /^Usage: better-supabase gen \[command\] \[options\]/,
     );
 
     const unknown = await run(["help", "gne"]);
+
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toMatch(
       /^Unknown command "gne"\. Did you mean "gen"\?/,
@@ -200,6 +208,7 @@ describe("strict parsing", () => {
 
   it("uses the name the CLI was called with in help", async () => {
     const result = await run(["gen", "--help"], { bin: "bsb" });
+
     expect(result.stdout).toMatch(/^Usage: bsb gen \[command\] \[options\]/);
     expect(result.stdout).toContain("$ bsb gen --check");
   });

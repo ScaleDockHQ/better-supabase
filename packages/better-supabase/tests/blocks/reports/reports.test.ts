@@ -235,6 +235,7 @@ describe("reports block", () => {
     ]);
 
     await reports.run({ definition: DEFINITION });
+
     expect(fake.calls[2]?.[1]["extra_filter"]).toBeNull();
 
     const saved = await reports
@@ -257,12 +258,15 @@ describe("reports block", () => {
       id: "r1",
       description: "d",
     });
+
     expect(fake.calls.at(-1)?.[1]["report_id"]).toBe("r1");
 
     expect((await reports.get("r1").orThrow())?.id).toBe("r1");
     expect(await reports.get("none").orThrow()).toBeNull();
     expect(await reports.list({ entity: "invoice" }).orThrow()).toHaveLength(1);
+
     await reports.list();
+
     expect(fake.calls.at(-1)?.[1]["entity"]).toBeNull();
     expect(await reports.delete("r1").orThrow()).toBe(true);
     expect(
@@ -272,7 +276,9 @@ describe("reports block", () => {
           .orThrow()
       ).rowCount,
     ).toBe(3);
+
     await reports.runSaved({ id: "r1" });
+
     expect(fake.calls.at(-1)?.[1]["extra_filter"]).toBeNull();
   });
 
@@ -368,6 +374,7 @@ describe("reports block", () => {
       description: "x",
       visibility: "tenant",
     });
+
     expect(fake.calls.at(-1)?.[1]["dashboard_id"]).toBe("d1");
 
     expect((await reports.getDashboard("d1").orThrow())?.id).toBe("d1");
@@ -392,6 +399,7 @@ describe("reports block", () => {
     expect(run.panels[1]?.result).toBeUndefined();
 
     await reports.runDashboard({ id: "d1" });
+
     expect(fake.calls.at(-1)?.[1]["extra_filters"]).toBeNull();
   });
 
@@ -446,7 +454,9 @@ describe("reports block", () => {
 
     expect(requested.status).toBe("queued");
     expect(requested.rowCount).toBeUndefined();
+
     await reports.requestExport({ definition: DEFINITION });
+
     expect(fake.calls.at(-1)?.[1]["format"]).toBe("csv");
 
     expect((await reports.getExport("e1").orThrow())?.error).toBe("boom");
@@ -476,6 +486,7 @@ describe("reports block", () => {
         return Promise.resolve("exports/e-json.json");
       },
     });
+
     expect(stored.at(-1)).toBe("application/json");
     expect(JSON.parse(stored.at(-2) ?? "[]")).toHaveLength(3);
 
@@ -489,6 +500,7 @@ describe("reports block", () => {
     );
 
     await reports.runExport({ id: "e1", store: () => Promise.reject("plain") });
+
     expect(fake.calls.at(-1)?.[1]["message"]).toBe(
       "storing the file failed: plain",
     );
@@ -533,6 +545,7 @@ describe("reports block", () => {
     const handler = reports.exportHandler(() => Promise.resolve("p.csv"));
 
     await handler({ exportId: "e1" });
+
     expect(fake.calls.map(([fn]) => fn)).toEqual([
       "run_report_export",
       "complete_report_export",

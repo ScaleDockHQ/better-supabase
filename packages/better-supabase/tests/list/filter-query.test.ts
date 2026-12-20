@@ -142,6 +142,7 @@ describe("filter fields", () => {
     });
 
     const byKey = Object.fromEntries(fields.map((field) => [field.id, field]));
+
     expect(byKey["name"]).toMatchObject({
       id: "name",
       label: "Name",
@@ -177,6 +178,7 @@ describe("parsing filter trees", () => {
     ]);
 
     const result = list.parse({ filter: tree });
+
     expect(result.ok).toBe(true);
 
     if (!result.ok) {
@@ -227,6 +229,7 @@ describe("parsing filter trees", () => {
       { maxDepth: 4, maxRules: 1, maxValueLength: 200, maxValues: 50 },
       issues,
     );
+
     expect(issues).not.toHaveLength(0);
   });
 
@@ -237,6 +240,7 @@ describe("parsing filter trees", () => {
     ]);
 
     const parsed = list.parse({ filter: tree });
+
     expect(parsed.ok).toBe(true);
 
     if (!parsed.ok) {
@@ -245,6 +249,7 @@ describe("parsing filter trees", () => {
 
     const params = list.toSearchParams(parsed.value);
     const encoded = params.get("filter") ?? "";
+
     expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodeFilterQuery(encoded)).toEqual(tree);
     expect(list.parse(params)).toEqual(parsed);
@@ -385,14 +390,17 @@ describe("compiling filter trees", () => {
     const op = selectOf(where);
 
     const postgrest = compilePostgrest(op);
+
     expect(JSON.stringify(postgrest)).toMatch(/name\.ilike\.\\"Ac%\\"/);
     expect(JSON.stringify(postgrest)).toMatch(/status\.in\.\(lead,active\)/);
 
     const sql = compileSql(op);
+
     expect(sql.rows?.text).toMatch(/"name" ilike/);
     expect(sql.rows?.text).toMatch(/ or /);
 
     const sqlite = compileSqlite(op);
+
     expect(sqlite.kind === "select" ? sqlite.rows?.text : "").toMatch(
       /"name" like \? escape '\\' or t0\."status" in \(\?, \?\)/,
     );
@@ -414,6 +422,7 @@ describe("compiling filter trees", () => {
     };
 
     const multi = filterFieldsOf(tagged, { labels: { type: "multiselect" } });
+
     expect(
       filterWhere(
         group([

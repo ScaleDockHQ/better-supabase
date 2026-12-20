@@ -127,6 +127,7 @@ describe("createTimeline", () => {
     ]);
 
     await activity.list().orThrow();
+
     expect(fake.calls[1]![2]).toMatchObject({
       subject_type: undefined,
       subject_id: undefined,
@@ -208,6 +209,7 @@ describe("createTimeline", () => {
 
   it("fails without a tenant", async () => {
     const fake = fakeTransport({});
+
     expect(
       await createTimeline({ transport: fake.transport }).list(),
     ).toMatchObject({
@@ -244,6 +246,7 @@ describe("activitySink", () => {
       event({ id: "evt-3", partitionkey: undefined }),
       event({ id: "evt-4", subject: "loose", data: "text", type: "x" }),
     ]);
+
     expect(fake.calls).toEqual([
       [
         "better_supabase",
@@ -309,6 +312,7 @@ describe("activitySink", () => {
         },
       }),
     ]);
+
     expect(fake.calls[0]![2]).toMatchObject({
       batch: {
         entries: [
@@ -328,6 +332,7 @@ describe("activitySink", () => {
     await activitySink({ transport: fake.transport }).send([
       event({ type: "dev.better-supabase.staff.joined", subject: "staff/s1" }),
     ]);
+
     expect(fake.calls[0]![2]).toMatchObject({
       batch: { entries: [{ subject_type: "staff", subject_id: "s1" }] },
     });
@@ -358,6 +363,7 @@ describe("activitySink", () => {
       event({ id: "evt-2", type: "com.acme.comment.deleted" }),
       event({ id: "evt-3", type: "com.acme.invoice.voided" }),
     ]);
+
     expect(fake.calls).toEqual([
       [
         "app",
@@ -381,7 +387,9 @@ describe("activitySink", () => {
         },
       ],
     ]);
+
     await sink.send([event({ id: "evt-5", type: "com.acme.invoice.voided" })]);
+
     expect(fake.calls).toHaveLength(1);
   });
 });
@@ -445,9 +453,13 @@ describe("activityListQuery", () => {
         "actor",
         "subjectType",
       ]);
+
       const query = list.parse({});
+
       expect(query.ok).toBe(true);
+
       const occurredAt = casing === "camel" ? "occurredAt" : "occurred_at";
+
       expect(list.args(query.value!)).toMatchObject({
         orderBy: [{ [occurredAt]: "desc" }, { id: "desc" }],
         size: 25,
@@ -456,6 +468,7 @@ describe("activityListQuery", () => {
 
     const defaults = activityListQuery(table("snake"), "activity");
     const query = defaults.parse({});
+
     expect(defaults.args(query.value!)).toMatchObject({
       orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
     });

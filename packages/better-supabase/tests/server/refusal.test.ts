@@ -14,6 +14,7 @@ const request = new Request("https://app.test/admin");
 describe("routeRefusal", () => {
   it("lets allowed callers through", async () => {
     const auth = await authAs({ role: "admin" });
+
     expect(await routeRefusal({ bsb: { auth } }, request, {})).toBeUndefined();
   });
 
@@ -94,6 +95,7 @@ describe("errorResponse", () => {
 describe("guardedLocals", () => {
   it("reads bsb and tenant, and fails without withBetterSupabase", async () => {
     const auth = await authAs();
+
     expect(guardedLocals({ bsb: { auth }, tenant: "acme" })).toEqual({
       bsb: { auth },
       tenant: "acme",

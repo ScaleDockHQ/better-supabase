@@ -92,7 +92,9 @@ describe("read-only columns", () => {
       kind: "invalid_request",
       message: expect.stringContaining('"id" on "ledger" is read-only'),
     });
+
     const update = await db.update(1n, { total: 3 });
+
     expect(update.error?.message).toContain("(generated)");
     expect(requests).toHaveLength(0);
   });
@@ -117,6 +119,7 @@ describe("read-only columns", () => {
     const { client } = capturingClient();
     const db = ledger(client, view);
     const result = await db.update(1n, { code: "x" });
+
     expect(result.error?.message).toContain("can't be set in an update");
   });
 });
@@ -137,6 +140,7 @@ describe("codecs", () => {
 
     const db = ledger(client);
     const [row] = await db.list().orThrow();
+
     expect(query(last())[0]).toBe(
       "select=id::text,code,amount::text,bookedAt:booked_at::text,total",
     );
@@ -159,6 +163,7 @@ describe("codecs", () => {
       vi.unstubAllGlobals();
     });
     const result = await ledger(client).list();
+
     expect(result.error).toMatchObject({
       kind: "unexpected",
       message: expect.stringContaining("temporal-polyfill/global"),
@@ -174,13 +179,16 @@ describe("codecs", () => {
         bookedAt: { gte: Temporal.Instant.from("2026-01-01T00:00:00Z") },
       },
     });
+
     expect(query(requests[0]!)).toContain("id=eq.5");
     expect(query(requests[0]!)).toContain("booked_at=gte.2026-01-01T00:00:00Z");
+
     await db.create({
       code: "b",
       amount: "1.5",
       bookedAt: Temporal.Instant.from("2026-02-01T00:00:00Z"),
     });
+
     expect(requests[1]!.body).toEqual({
       code: "b",
       amount: "1.5",
@@ -216,6 +224,7 @@ describe("findUnique", () => {
   it("returns null when nothing matches and rejects partial keys", async () => {
     const { client } = capturingClient(() => ({ body: [] }));
     const db = createSupabase(camel).connect(client);
+
     expect(
       await db.customers.get({ id: "missing" }, { optional: true }).orThrow(),
     ).toBeNull();

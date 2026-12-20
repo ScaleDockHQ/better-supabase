@@ -202,6 +202,7 @@ grant select on ${TABLE} to authenticated;`);
   );`);
 
     const policy = scopePolicy(sql);
+
     expect(policy).not.toContain("can_subject");
     expect(policy).toContain(
       `or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('notes.read'))))`,

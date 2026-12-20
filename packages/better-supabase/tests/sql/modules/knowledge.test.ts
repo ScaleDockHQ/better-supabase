@@ -16,6 +16,7 @@ const rendered = (names: readonly string[], modules: AnyBlocksConfig = {}) =>
 describe("knowledge module", () => {
   it("owns the document and chunk tables with an hnsw and a gin index", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."knowledge_documents" (',
     );
@@ -87,13 +88,16 @@ describe("knowledge module", () => {
 
   it("keeps an embedding only while the content and model stay the same", () => {
     const sql = body();
+
     expect(sql).toContain("md5(");
     expect(sql).toContain("v_keep");
   });
 
   it("enqueues an embed job only with jobs installed", () => {
     expect(body()).not.toContain("enqueue_job");
+
     const withJobs = rendered(["queue"], { queue: {} });
+
     expect(withJobs).toContain(
       `"better_supabase"."enqueue_job"(queue => 'knowledge_embed'`,
     );
@@ -145,7 +149,9 @@ describe("knowledge module", () => {
     expect(rendered(["ai-files"], { "ai-files": {} })).not.toContain(
       '"better_supabase"."queue_knowledge_file"(',
     );
+
     const sql = rendered(["ai-files", "queue"], { "ai-files": {}, queue: {} });
+
     expect(sql).toContain('"better_supabase"."queue_knowledge_file"(');
     expect(sql).toContain(
       `"better_supabase"."enqueue_job"(queue => 'knowledge_ingest'`,

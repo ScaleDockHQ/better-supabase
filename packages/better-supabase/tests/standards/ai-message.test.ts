@@ -132,7 +132,9 @@ describe("AI message v2", () => {
     async (_index, value) => {
       expect(jsonSchema(value)).toBe(false);
       expect(isAiMessage(value)).toBe(false);
+
       const result = await validate(aiMessageSchema, value, "message");
+
       expect(result.ok ? undefined : result.error.kind).toBe("validation");
     },
   );

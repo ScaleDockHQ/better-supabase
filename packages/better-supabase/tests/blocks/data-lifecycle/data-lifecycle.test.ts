@@ -133,9 +133,12 @@ describe("createDataLifecycle", () => {
     });
 
     const lifecycle = createDataLifecycle({ transport });
+
     expect((await lifecycle.requestExport().orThrow()).status).toBe("pending");
+
     await lifecycle.requestExport({ organizationId: "org-1" }).orThrow();
     const [listed] = await lifecycle.exports("org-1").orThrow();
+
     expect(listed).toMatchObject({
       subject: "organization",
       organizationId: "org-1",
@@ -205,6 +208,7 @@ describe("createDataLifecycle", () => {
     });
 
     const download = await lifecycle.download("x1").orThrow();
+
     expect(download.files).toEqual([
       { table: "public.projects", url: "https://s/x1/public.projects.ndjson" },
       {
@@ -291,9 +295,11 @@ describe("createDataLifecycle", () => {
       .orThrow();
 
     expect(deletion.purgeAfter.toString()).toBe("2026-11-05T12:00:00Z");
+
     await lifecycle
       .requestOrganizationDeletion({ organizationId: "org-1" })
       .orThrow();
+
     expect(
       await lifecycle.cancelOrganizationDeletion("org-1").orThrow(),
     ).toBeUndefined();
@@ -369,11 +375,14 @@ describe("createDataExporter", () => {
     });
 
     const done = await exporter.run({ exportId: "x1" }).orThrow();
+
     expect(done.files).toEqual([
       "x1/public.projects.ndjson",
       "x1/public.empty.ndjson",
     ]);
+
     const uploads = storage.calls.filter(([method]) => method === "upload");
+
     expect(await (uploads[0]![3] as Blob).text()).toBe(
       '{"id":1}\n{"id":2}\n{"id":3}\n',
     );
@@ -414,7 +423,9 @@ describe("createDataExporter", () => {
       .orThrow();
 
     expect(done.files).toEqual(["x1/public.empty.ndjson", "x1/skipped.json"]);
+
     const uploads = storage.calls.filter(([method]) => method === "upload");
+
     expect(JSON.parse(await (uploads[1]![3] as Blob).text())).toEqual({
       skipped,
     });
@@ -464,13 +475,16 @@ describe("createDataExporter", () => {
     };
 
     const parallel = await run(3);
+
     expect(parallel.peak).toBe(3);
     expect(parallel.result.ok ? parallel.result.data.files : []).toEqual(
       tables.map((table) => `x1/${table}.ndjson`),
     );
     expect((await run(undefined)).peak).toBe(4);
     expect((await run(1)).peak).toBe(1);
+
     const failing = await run(2, "public.t1");
+
     expect(failing.result.ok).toBe(false);
     expect(failing.started.length).toBeLessThan(tables.length);
     expect(failing.calls.at(-1)![0]).toBe("fail_data_export");
@@ -514,7 +528,9 @@ describe("createDataExporter", () => {
       "x1/public.projects.csv",
       "x1/public.empty.csv",
     ]);
+
     const uploads = storage.calls.filter(([method]) => method === "upload");
+
     expect(await (uploads[0]![3] as Blob).text()).toBe(
       'id,name,tags,value\r\n1,"a,b",,\r\n2,,"[""x""]",\r\n,,,3\r\n',
     );
@@ -545,6 +561,7 @@ describe("createDataExporter", () => {
 
       const result = await exporter.run({ exportId: "x1" });
       const failed = calls.some(([fn]) => fn === "fail_data_export");
+
       expect(result.ok ? !failed : failed).toBe(true);
     }
 
@@ -610,6 +627,7 @@ describe("createDataExporter", () => {
     });
 
     const result = await missing.run({ exportId: "x1" });
+
     expect(result.ok ? undefined : result.error.hint).toBe(
       "DATA_EXPORT_NOT_FOUND",
     );
@@ -657,6 +675,7 @@ describe("createDataExporter", () => {
           type: "data_export.requested",
         },
       ]);
+
     expect(calls.map(([fn]) => fn)).toEqual([
       "claim_data_export",
       "complete_data_export",
@@ -691,6 +710,7 @@ describe("createDataExporter", () => {
           data: { exportId: "x2" },
         },
       ]);
+
     expect(calls).toEqual([
       ["claim_data_export", { id: "gone" }],
       ["claim_data_export", { id: "x2" }],
@@ -772,6 +792,7 @@ describe("createOrganizationPurger", () => {
     });
 
     const result = await purger.purge("org-1").orThrow();
+
     expect(result).toEqual({
       organizationId: "org-1",
       deleted: { "public.projects": 4 },
@@ -779,7 +800,9 @@ describe("createOrganizationPurger", () => {
       credentials: { revoked: 0, unrevoked: [] },
     });
     expect(cancelled).toEqual(["org-1"]);
+
     const removes = storage.calls.filter(([method]) => method === "remove");
+
     expect(removes.map(([, paths]) => (paths as string[]).length)).toEqual([
       1000, 2,
     ]);
@@ -1085,7 +1108,9 @@ describe("createOrganizationPurger", () => {
     });
 
     expect(await none.purgeExports().orThrow()).toBe(0);
+
     const noStorage = createOrganizationPurger({ transport });
+
     expect(await noStorage.purgeExports()).toMatchObject({
       error: { kind: "invalid_request" },
     });
@@ -1100,11 +1125,14 @@ describe("createOrganizationPurger", () => {
     });
 
     const purger = createOrganizationPurger({ transport, anonymize: true });
+
     expect(await purger.anonymizeDue({ limit: 50 }).orThrow()).toEqual({
       "public.candidates": 3,
       "public.notes": 0,
     });
+
     await purger.job({ limit: 2 }, undefined as never, signal);
+
     expect(calls.map(([fn, args]) => [fn, args["max_rows"]])).toEqual([
       ["anonymize_due", 50],
       ["due_organization_deletions", 2],
@@ -1118,6 +1146,7 @@ describe("createOrganizationPurger", () => {
 
     const plain = createOrganizationPurger({ transport: quiet.transport });
     await plain.job({}, undefined as never, signal);
+
     expect(quiet.calls.map(([fn]) => fn)).toEqual([
       "due_organization_deletions",
     ]);
@@ -1190,6 +1219,7 @@ describe("createOrganizationPurger", () => {
 
     const purger = createOrganizationPurger({ transport });
     const result = await purger.purgeDue({ limit: 5 });
+
     expect(result.ok).toBe(false);
     expect(purges).toBe(2);
     await expect(
@@ -1201,6 +1231,7 @@ describe("createOrganizationPurger", () => {
     });
 
     await empty.job({}, undefined as never, new AbortController().signal);
+
     expect(await empty.purgeDue().orThrow()).toEqual([]);
   });
 

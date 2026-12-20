@@ -80,6 +80,7 @@ create function "better_supabase"."tenant_ids_with"(p text) returns setof uuid l
     );
 
     const targets = findings.map((finding) => finding.target);
+
     expect(targets).not.toContain("better_supabase.can");
     expect(targets).not.toContain("better_supabase.tenant_ids_with");
     expect(targets).toContain("better_supabase.is_platform");

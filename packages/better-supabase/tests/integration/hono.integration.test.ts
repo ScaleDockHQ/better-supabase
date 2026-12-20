@@ -110,8 +110,10 @@ describe.skipIf(!live)("Hono adapter against the local stack", async () => {
     });
 
     expect(create.status).toBe(201);
+
     const row = (await create.json()) as { id: string; organizationId: string };
     created.push(row.id);
+
     expect(row.organizationId).toBe(ACME);
 
     const found = await call(
@@ -122,6 +124,7 @@ describe.skipIf(!live)("Hono adapter against the local stack", async () => {
     expect(await found.json()).toMatchObject({ items: [{ id: row.id, name }] });
 
     const hidden = await call(OTHER, `/api/customers/${row.id}`);
+
     expect(hidden.status).toBe(404);
 
     const crossTenant = await call(OTHER, "/api/customers", {
@@ -147,6 +150,7 @@ describe.skipIf(!live)("Hono adapter against the local stack", async () => {
 
   it("rejects anonymous callers before touching the database", async () => {
     const response = await app.request("/api/customers");
+
     expect(response.status).toBe(401);
   });
 });

@@ -52,9 +52,11 @@ describe("the cache folder", () => {
 
   it("is switched off for one run and back on for the next", async () => {
     await run(["upgrade", "--no-cache", "--cwd", root]);
+
     expect(cacheEnabled()).toBe(false);
 
     await run(["cache", "purge", "--cwd", root]);
+
     expect(cacheEnabled()).toBe(true);
   });
 });

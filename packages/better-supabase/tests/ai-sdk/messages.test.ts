@@ -102,6 +102,7 @@ const ui: UIMessage = {
 describe("fromUIMessage", () => {
   it("maps every AI SDK part to a valid canonical message", () => {
     const message = fromUIMessage(ui);
+
     expect(isAiMessage(message)).toBe(true);
     expect(message.metadata).toEqual({ model: "openai/gpt-5" });
     expect(message.parts.map((part) => part.type)).toEqual([
@@ -213,9 +214,12 @@ describe("fromUIMessage", () => {
 describe("toUIMessage", () => {
   it("round-trips the parts it can represent", () => {
     const back = toUIMessage(fromUIMessage(ui));
+
     expect(back.id).toBe("a1");
     expect(back.metadata).toEqual({ model: "openai/gpt-5" });
+
     const types = back.parts.map((part) => part.type);
+
     expect(types).toEqual([
       "step-start",
       "reasoning",
@@ -306,6 +310,7 @@ describe("toUIMessage", () => {
     };
 
     const back = toUIMessage(message);
+
     expect(back.role).toBe("assistant");
     expect(back.parts).toEqual([
       {
@@ -365,6 +370,7 @@ describe("toUIMessages", () => {
     ];
 
     const out = toUIMessages(history);
+
     expect(out.map((message) => message.id)).toEqual(["u", "a", "n"]);
     expect(out[1]?.parts[0]).toMatchObject({
       type: "tool-get",
@@ -813,6 +819,7 @@ describe("AI SDK 7 tool part fields", () => {
 
   it("deep-equals after a round trip through the canonical form", () => {
     const canonical = fromUIMessage(message);
+
     expect(isAiMessage(canonical)).toBe(true);
     expect(toUIMessage(canonical)).toEqual(message);
   });
@@ -860,6 +867,7 @@ describe("AI SDK 7 tool part fields", () => {
     };
 
     const back = toUIMessage<Typed>(fromUIMessage(typed));
+
     expect(back).toEqual(typed);
   });
 });

@@ -61,6 +61,7 @@ function setup(
 describe("endSessions", () => {
   it("deletes the user's sessions and refresh tokens", async () => {
     const { sql } = setup({ ended: 3 });
+
     expect(await endSessions(sql, USER).orThrow()).toEqual({
       userId: USER,
       ended: 3,
@@ -69,6 +70,7 @@ describe("endSessions", () => {
 
   it("refuses an id that is not a uuid without a query", async () => {
     const { sql, queryRaw } = setup();
+
     expect(await endSessions(sql, "nope")).toMatchObject({
       ok: false,
       error: { kind: "invalid_request" },
@@ -102,6 +104,7 @@ describe("endSessions", () => {
 
   it("is exported from the server entry", async () => {
     const server = await import("../../src/server/accounts/index.ts");
+
     expect(server.endSessions).toBe(endSessions);
     expect(server.suspendAccount).toBe(suspendAccount);
   });
@@ -110,6 +113,7 @@ describe("endSessions", () => {
 describe("suspendAccount", () => {
   it("bans the user and keeps the sessions", async () => {
     const { sql, client, order, queryRaw } = setup({ ended: 1 });
+
     expect(
       await suspendAccount(client, sql, USER, { suspended: true }).orThrow(),
     ).toEqual({ userId: USER, suspended: true, ended: 0 });
@@ -119,6 +123,7 @@ describe("suspendAccount", () => {
 
   it("bans the user, then ends every session with endSessions", async () => {
     const { sql, client, order } = setup({ ended: 1 });
+
     expect(
       await suspendAccount(client, sql, USER, {
         suspended: true,
@@ -134,11 +139,13 @@ describe("suspendAccount", () => {
       suspended: true,
       duration: "24h",
     }).orThrow();
+
     expect(order).toEqual(["ban:24h"]);
   });
 
   it("ends the sessions kept during the ban, then lifts it", async () => {
     const { sql, client, order } = setup({ ended: 2 });
+
     expect(
       await suspendAccount(client, sql, USER, { suspended: false }).orThrow(),
     ).toEqual({ userId: USER, suspended: false, ended: 2 });
@@ -201,6 +208,7 @@ describe("suspendAccount", () => {
 
   it("refuses an id that is not a uuid", async () => {
     const { sql, client, updateUserById } = setup();
+
     expect(
       await suspendAccount(client, sql, "nope", { suspended: true }),
     ).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
@@ -219,6 +227,7 @@ describe("lastSignIns", () => {
 
     const sql = { queryRaw } as unknown as SqlClient;
     const found = await lastSignIns(sql, [USER, OTHER, USER]).orThrow();
+
     expect(queryRaw).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining("better_supabase.last_sign_ins($1::uuid[])"),
       [[USER, OTHER]],
@@ -237,10 +246,13 @@ describe("lastSignIns", () => {
 
     const sql = { queryRaw } as unknown as SqlClient;
     const found = await lastSignIns(sql, [USER]).orThrow();
+
     expect(found.get(USER)?.lastSignInAt?.toString()).toBe(
       "2026-05-01T10:00:00.5Z",
     );
+
     queryRaw.mockClear();
+
     expect((await lastSignIns(sql, []).orThrow()).size).toBe(0);
     expect(queryRaw).not.toHaveBeenCalled();
   });
@@ -251,6 +263,7 @@ describe("lastSignIns", () => {
     });
 
     const sql = { queryRaw } as unknown as SqlClient;
+
     expect(await lastSignIns(sql, [USER, "nope"])).toMatchObject({
       ok: false,
       error: { kind: "invalid_request" },

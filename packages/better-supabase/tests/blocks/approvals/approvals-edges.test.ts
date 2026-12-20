@@ -236,6 +236,7 @@ describe("approval rows", () => {
     expect(detail.decisions[1]).not.toHaveProperty("approver");
 
     const bare = transport({ get_approval: REQUEST });
+
     expect(
       await createApprovals({ transport: bare }).get("r1").orThrow(),
     ).toMatchObject({ canDecide: false, decisions: [] });
@@ -321,6 +322,7 @@ describe("approval calls", () => {
     const approvals = createApprovals({ transport: fake, tenant: "o" });
 
     const rows = await approvals.list().orThrow();
+
     expect(rows).toHaveLength(1);
 
     await approvals
@@ -477,6 +479,7 @@ describe("approval calls", () => {
     expect(fake.calls[1]![1]).toMatchObject({ tenant: null });
 
     await approvals.listPolicies({ platform: true }).orThrow();
+
     expect(fake.calls[2]![1]).toMatchObject({
       tenant: null,
       subject_type: null,
@@ -532,6 +535,7 @@ describe("approver checks", () => {
 
     approverOf.mockReturnValueOnce(true);
     await approvals.approve({ id: "r1" }).orThrow();
+
     expect(approverOf.mock.calls[0]![1]).toEqual({
       kind: "invoice.send",
       subject: "i1",
@@ -539,6 +543,7 @@ describe("approver checks", () => {
 
     approverOf.mockRejectedValueOnce(new Error("authz down"));
     const result = await approvals.approve({ id: "r1" });
+
     expect(!result.ok && result.error.hint).toBe("APPROVAL_FORBIDDEN");
   });
 });

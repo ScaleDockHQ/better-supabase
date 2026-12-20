@@ -58,6 +58,7 @@ const LARGE_APP: BlockConfig = {
 describe("audit module", () => {
   it("keeps the managed defaults and adds event naming", () => {
     const sql = audit();
+
     expect(sql).toContain('create table "better_supabase"."audit_events" (');
     expect(sql).toContain(
       "coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op",
@@ -79,13 +80,16 @@ describe("audit module", () => {
     expect(sql).toContain(
       "hint = 'Set blocks.audit.options.restricted to true.'",
     );
+
     const [file] = renderBlocks(["audit"]);
+
     expect(file!.contents).not.toContain("audit_log;");
   });
 
   it("writes the mapped restricted table from the statement trigger in one insert", () => {
     const sql = appAudit(LARGE_APP);
     const body = sql.slice(sql.indexOf("audit_statement_change()"));
+
     expect(body).toContain("logged as (");
     expect(body).toContain(
       'insert into "public"."audit_log_restricted_details"',
@@ -102,6 +106,7 @@ describe("audit module", () => {
 
   it("maps onto the app's tables without creating them", () => {
     const sql = appAudit(LARGE_APP);
+
     expect(sql).not.toContain("create table if not exists public");
     expect(sql).not.toContain('create table if not exists "public"');
     expect(sql).toContain(
@@ -176,6 +181,7 @@ describe("audit module", () => {
 
   it("takes an event's restricted details from service callers' arguments only", () => {
     const sql = audit({ options: { restricted: true } });
+
     expect(sql).toContain("    ip := better_supabase.request_ip();");
     expect(sql).toContain(
       "if coalesce(restricted, '{}') <> '{}' or ip is not null or nullif(user_agent, '') is not null or nullif(session_id, '') is not null then",
@@ -186,6 +192,7 @@ describe("audit module", () => {
 
   it("reveals a page of entries for an export, with one audit.revealed per tenant", () => {
     const sql = audit({ options: { restricted: true, readPolicy: true } });
+
     expect(sql).toContain(
       `create or replace function "better_supabase"."reveal_audit_entries"(entries text[])`,
     );
@@ -237,6 +244,7 @@ describe("audit module", () => {
 
   it("reads the request and correlation ids from settings, then headers", () => {
     const sql = audit();
+
     expect(sql).toContain(
       "create or replace function better_supabase.request_id_or_null(value text)",
     );
@@ -294,6 +302,7 @@ describe("audit module", () => {
 
   it("chains entries through the shared chain tag only with options.chain", () => {
     const sql = audit({ options: { chain: true } });
+
     expect(sql).toContain(
       'alter table "better_supabase"."audit_events" add column row_hash bytea;',
     );
@@ -315,6 +324,7 @@ describe("audit module", () => {
 
   it("partitions a new managed log by month and drops expired months in the purge", () => {
     const sql = audit({ options: { partitioned: true, restricted: true } });
+
     expect(sql).toContain(') partition by range ("occurred_at");');
     expect(sql).toContain('primary key ("id", "occurred_at")');
     expect(sql).not.toContain(
@@ -427,6 +437,7 @@ describe("audit value mapping", () => {
 
   it("writes the app's log values and reads them back as the module's", () => {
     const sql = appAudit(APP_LOG);
+
     expect(sql).toContain(
       "case (case when row_tenant is null then 'platform' else 'tenant' end) when 'tenant' then 'workspace' when 'platform' then 'global' else",
     );
@@ -461,6 +472,7 @@ describe("audit value mapping", () => {
 
   it("keeps the module's values without a mapping", () => {
     const sql = audit();
+
     expect(sql).toContain("'scope', l.\"scope\"");
     expect(sql).not.toContain("case ('success')");
   });
@@ -508,6 +520,7 @@ describe("audit value mapping", () => {
     );
 
     const body = trusted.slice(0, trusted.indexOf("$$;"));
+
     expect(body).toContain("actor_id := coalesce(actor_id, auth.uid());");
     expect(body).not.toContain("actor_kind := null;");
     expect(body).not.toContain("audit_event.");
@@ -516,13 +529,16 @@ describe("audit value mapping", () => {
       "revoke execute on function better_supabase.audit_event_trusted(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb) from public, anon, authenticated;",
     );
     expect(sql).toContain('to "service_role", "app_owner";');
+
     const plain = audit();
+
     expect(plain).toContain("actor_kind := null;");
     expect(plain).toMatch(/audit_event_trusted\([^)]*\) to "service_role";/);
   });
 
   it("takes the impersonation columns as arguments, with the act claim first for users", () => {
     const sql = audit();
+
     expect(sql).toContain(
       "  support_session uuid default null,\n  impersonated_by uuid default null,\n  impersonation_reason text default null,\n  summary_key text default null,\n  summary_params jsonb default null\n)",
     );
@@ -570,6 +586,7 @@ describe("audit revert", () => {
 
   it("reverts as the caller with audit.revert and finds the writes for undo", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `create or replace function "better_supabase"."revert_audit_entries"(entries text[])`,
     );
@@ -596,6 +613,7 @@ describe("audit revert", () => {
 describe("audit_event_many", () => {
   it("records a batch through audit_event, each event in its own savepoint", () => {
     const sql = audit();
+
     expect(sql).toContain(
       "create or replace function better_supabase.audit_event_many(events jsonb)",
     );

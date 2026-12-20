@@ -47,6 +47,7 @@ describe("impersonation", () => {
 
   it("sets session.impersonator and the actor only when acting", () => {
     const acting = toSession(user({ act }));
+
     expect(acting).toMatchObject({
       kind: "user",
       impersonator: {

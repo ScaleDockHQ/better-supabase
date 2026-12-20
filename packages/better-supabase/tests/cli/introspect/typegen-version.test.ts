@@ -24,6 +24,7 @@ const pins = [
 describe("the postgrest-typegen pin", () => {
   it("is exact in the default catalog and a floor at it in the peers catalog", () => {
     const [catalog, peer] = pins;
+
     expect(pins).toHaveLength(2);
     expect(catalog).toBe(TYPEGEN_VERSION);
     expect(peer).not.toBe(TYPEGEN_VERSION);

@@ -190,6 +190,7 @@ describe("createForecasts", () => {
         },
       })
       .orThrow();
+
     expect(call.mock.lastCall?.[2]).toEqual({
       tenant: "org",
       pipeline: "p1",

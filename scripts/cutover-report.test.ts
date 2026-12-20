@@ -33,6 +33,7 @@ const config = [
 describe("configSections", () => {
   it("counts the lines of each top-level key and the preamble", () => {
     const counts = configSections(config);
+
     expect(counts.get("preamble")).toBe(3);
     expect(counts.get("auth")).toBe(3);
     expect(counts.get("blocks")).toBe(7);
@@ -67,6 +68,7 @@ describe("diffSnapshots and classifyDiffs", () => {
 
   it("lists changed and added files", () => {
     const diffs = diffSnapshots(before, after);
+
     expect(diffs.map((diff) => diff.file)).toEqual(["a.sql", "c.sql"]);
     expect(diffs[0]?.removed).toEqual(["y"]);
   });

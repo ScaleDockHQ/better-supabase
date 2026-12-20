@@ -72,6 +72,7 @@ describe("ai-evals module", () => {
 
   it("stores the run config and a scorer hash", () => {
     const sql = body();
+
     expect(sql).toMatch(/"config" jsonb not null default '\{\}'::jsonb/);
     expect(sql).toContain('"scorer_hash" text');
     expect(sql).toContain("extensions.digest(v_scorers::text, 'sha256')");
@@ -79,6 +80,7 @@ describe("ai-evals module", () => {
 
   it("refuses a judge without a model or one that grades itself", () => {
     const sql = body();
+
     expect(sql).toContain("An llm_judge scorer needs a judgeModel");
     expect(sql).toContain("e.value ->> 'judgeModel' = create_eval_run.model");
     expect(sql).toContain("AI_EVAL_JUDGE_INVALID");
@@ -86,6 +88,7 @@ describe("ai-evals module", () => {
 
   it("refuses runs with other sampling or scorers unless allowed", () => {
     const sql = body();
+
     expect(sql).toContain(
       "array['temperature', 'topP', 'maxOutputTokens', 'seed']",
     );

@@ -52,6 +52,7 @@ describe("tasks.complete, cancel and reopen", () => {
     const tasks = createTasks({ transport: t });
 
     const canceled = await tasks.cancel({ taskId: "w1", stageId: "doing" });
+
     expect(canceled.ok ? undefined : canceled.error.kind).toBe("invalid_input");
 
     expect(

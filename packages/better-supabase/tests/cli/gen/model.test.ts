@@ -213,6 +213,7 @@ describe("buildModel functions", () => {
     );
 
     const ping = built.functions.filter((fn) => fn.key === "ping");
+
     expect(ping.map((fn) => fn.meta.schema)).toEqual(["public"]);
     expect(built.warnings).toContainEqual(
       expect.stringContaining(
@@ -282,6 +283,7 @@ describe("buildModel functions", () => {
 
   it("keeps every overload, in signature order", async () => {
     const built = await model(addOverloads);
+
     expect(
       built.functions
         .filter((fn) => fn.key === "area")
@@ -324,6 +326,7 @@ describe("buildModel functions", () => {
       emitModule(input, { importPathFor: (from) => from });
 
     const source = emit(built);
+
     expect(emit(reversed)).toBe(source);
 
     const area = source.slice(
@@ -408,11 +411,13 @@ describe("buildModel enums", () => {
       });
 
     const odd = await withEnum("2fa level");
+
     expect(odd.enums.find((entry) => entry.name === "2fa level")).toMatchObject(
       { constant: "_2fa_levelValues", typeName: "_2fa_level" },
     );
 
     const reserved = await withEnum("schema");
+
     expect(() =>
       emitModule(reserved, { importPathFor: (from) => from }),
     ).toThrow(
@@ -701,6 +706,7 @@ describe("buildModel comments", () => {
     });
 
     const tags = built.tables.find((table) => table.key === "tags")!.meta;
+
     expect(tags.description).toBe("Labels.");
     expect(tags.deprecated).toBe(true);
     expect(tags.columns["name"]?.description).toBe("Shown name.");
@@ -711,6 +717,7 @@ describe("buildModel comments", () => {
   it("adds no keys to the meta of tables without comments", async () => {
     const built = await model(() => ({}));
     const tags = built.tables.find((table) => table.key === "tags")!.meta;
+
     expect(tags).not.toHaveProperty("description");
     expect(tags).not.toHaveProperty("deprecated");
 
@@ -956,6 +963,7 @@ describe("subject types", () => {
     });
 
     const source = emitModule(input, { importPathFor: (from) => from });
+
     expect(source).toContain(
       'export const subjectTypes = ["task", "customer"] as const;',
     );

@@ -20,9 +20,11 @@ describe("undoHistory", () => {
     history = undoHistory(history, { type: "apply", value: two });
 
     history = undoHistory(history, { type: "undo" });
+
     expect(history.present).toBe(one);
 
     history = undoHistory(history, { type: "redo" });
+
     expect(history.present).toBe(two);
   });
 
@@ -55,9 +57,11 @@ describe("undoHistory", () => {
     }
 
     history = undoHistory(history, { type: "commitDrag" });
+
     expect(history.past).toHaveLength(2);
 
     history = undoHistory(history, { type: "undo" });
+
     expect(history.present).toBe(one);
   });
 
@@ -68,13 +72,16 @@ describe("undoHistory", () => {
     });
 
     history = undoHistory(history, { type: "amend", value: two });
+
     expect(history.present).toBe(two);
     expect(history.past).toEqual([EMPTY_DESIGN]);
 
     history = undoHistory(history, { type: "undo" });
+
     expect(history.present).toBe(EMPTY_DESIGN);
 
     history = undoHistory(history, { type: "redo" });
+
     expect(history.present).toBe(two);
   });
 

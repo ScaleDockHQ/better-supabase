@@ -38,6 +38,7 @@ const messages: ErrorMessages = {
 describe("createErrorMessages", () => {
   it("returns the string or calls the formatter for the error's kind", () => {
     const message = createErrorMessages(messages);
+
     expect(message(dbError("not_found", "x"))).toBe("Gone");
     expect(message(dbError("raised", "Seat limit reached"))).toBe(
       "Seat limit reached",
@@ -52,6 +53,7 @@ describe("createErrorMessages", () => {
 
   it("requires every kind", () => {
     const { unexpected: _unexpected, ...missing } = messages;
+
     expectTypeOf(missing).not.toExtend<ErrorMessages>();
   });
 });

@@ -27,6 +27,7 @@ const sqlOf = (
 describe("subjects module", () => {
   it("writes subject_title, subject_url and can_subject from the registry", () => {
     const sql = sqlOf(["subjects"]);
+
     expect(sql).toContain(
       `return (select s."title"::text from "public"."tasks" s where s."id" = (subject_title.subject_id)::bigint);`,
     );
@@ -42,6 +43,7 @@ describe("subjects module", () => {
 
   it("writes subject_titles with one query per type, cast to the id type", () => {
     const sql = sqlOf(["subjects"]);
+
     expect(sql).toContain(
       `create or replace function "better_supabase"."subject_titles"(refs jsonb)`,
     );
@@ -74,6 +76,7 @@ describe("subjects module", () => {
 
   it("writes can_subject_for through can_user, false for an action without a key", () => {
     const sql = sqlOf(["subjects"]);
+
     expect(sql).toContain(
       `when 'read' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'tasks.read'), false)`,
     );
@@ -298,6 +301,7 @@ describe("subject actions beyond tenant keys", () => {
 describe("subjectsOption with the registry", () => {
   it("falls back to every registered subject with a tenant", () => {
     const sql = sqlOf(["tags"]);
+
     expect(sql).toContain(
       `when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (tag.subject_id)::bigint`,
     );
@@ -334,11 +338,13 @@ describe("subjectsOption with the registry", () => {
 
   it("leaves incoming-webhooks without subjects unless it lists them", () => {
     const sql = sqlOf(["incoming-webhooks"]);
+
     expect(sql).not.toContain(`"public"."tasks"`);
   });
 
   it("authorizes a record's presence topic for its readers", () => {
     const sql = sqlOf(["subjects"]);
+
     expect(sql).toContain(
       `"better_supabase"."subject_presence_allowed"(topic text)`,
     );

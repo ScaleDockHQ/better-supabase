@@ -118,7 +118,9 @@ describe.skipIf(!live)("sso", () => {
           [added.id],
         ),
       ).toBe("SSO_DOMAIN_NOT_VERIFIED");
+
       await s.as(member);
+
       expect(
         await s.hint("better_supabase.create_organization_domain($1, $2)", [
           tenant,
@@ -132,12 +134,14 @@ describe.skipIf(!live)("sso", () => {
       ).toBe("SSO_FORBIDDEN");
 
       await s.service();
+
       expect(
         await s.hint("better_supabase.verify_organization_domain($1, $2)", [
           added.id,
           member.id,
         ]),
       ).toBe("SSO_DOMAIN_NOT_FOUND");
+
       const resolved: string[] = [];
 
       const admin = createSsoAdmin({
@@ -175,6 +179,7 @@ describe.skipIf(!live)("sso", () => {
       );
 
       await s.service();
+
       expect(
         await s.hint("better_supabase.verify_organization_domain($1)", [
           claim.id,
@@ -234,19 +239,26 @@ describe.skipIf(!live)("sso", () => {
       // confirmed email at the verified domain alone no longer does.
       await s.service();
       const joined = await s.user("new", name);
+
       expect(await roleOf(s, tenant, joined.id)).toBeNull();
+
       await samlSignIn(s, joined.id, provider, "new");
+
       expect(await roleOf(s, tenant, joined.id)).toBe("member");
+
       const outsider = await s.user("outsider");
+
       expect(await roleOf(s, tenant, outsider.id)).toBeNull();
 
       // A SAML identity of a provider registered nowhere joins nothing.
       const stranger = await s.user("stranger", name);
       await samlSignIn(s, stranger.id, crypto.randomUUID(), "stranger");
+
       expect(await roleOf(s, tenant, stranger.id)).toBeNull();
 
       const late = await s.user("late", name);
       await samlSignIn(s, late.id, provider, "late");
+
       expect(await roleOf(s, tenant, late.id)).toBe("member");
 
       const check = (user: string, extra: object) =>
@@ -307,6 +319,7 @@ describe.skipIf(!live)("sso", () => {
       const provider = crypto.randomUUID();
 
       await s.service();
+
       expect(
         await s.hint("better_supabase.register_sso_provider($1, $2, $3)", [
           tenant,
@@ -314,11 +327,13 @@ describe.skipIf(!live)("sso", () => {
           ["other.test"],
         ]),
       ).toBe("SSO_DOMAIN_NOT_VERIFIED");
+
       await s.value(
         "better_supabase.register_sso_provider($1, $2, $3, 'https://idp.test/m', $4)",
         [tenant, provider, [name.toUpperCase()], owner.id],
       );
       await s.as("anon");
+
       expect(
         await s.value("better_supabase.sso_domain_for($1)", [
           `someone@${name.toUpperCase()}`,
@@ -334,10 +349,13 @@ describe.skipIf(!live)("sso", () => {
       ).toBeNull();
 
       await s.as(owner);
+
       expect(
         await s.hint("better_supabase.delete_organization_domain($1)", [id]),
       ).toBe("SSO_DOMAIN_IN_USE");
+
       const sso = createSso({ transport: sqlTransport(s.sql) });
+
       expect(
         (
           await sso.providerPage({ organizationId: tenant }).orThrow()
@@ -442,14 +460,18 @@ describe.skipIf(!live)("sso", () => {
       });
 
       expect(waiting.status).toBe(201);
+
       const adaId = crypto.randomUUID();
       await s.rows(
         `insert into auth.users (id, email, aud, role, instance_id, email_confirmed_at) values ($1, $2, 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000', now())`,
         [adaId, `ada@${name}`],
       );
+
       // The waiting SCIM user links on the SAML sign-in, not on the email.
       expect(await roleOf(s, tenant, adaId)).toBeNull();
+
       await samlSignIn(s, adaId, provider, `ada@${name}`);
+
       expect(await roleOf(s, tenant, adaId)).toBe("member");
 
       const foreign = await send("POST", "/Users", {
@@ -478,7 +500,9 @@ describe.skipIf(!live)("sso", () => {
 
       expect(group.status).toBe(201);
       expect(await roleOf(s, tenant, adaId)).toBe("admin");
+
       const user = await send("GET", `/Users/${String(waiting.body["id"])}`);
+
       expect(user.body["groups"]).toMatchObject([
         { value: group.body["id"], display: "Admin" },
       ]);
@@ -492,6 +516,7 @@ describe.skipIf(!live)("sso", () => {
           },
         ],
       });
+
       expect(await roleOf(s, tenant, adaId)).toBe("member");
 
       const deactivated = await send(
@@ -505,10 +530,12 @@ describe.skipIf(!live)("sso", () => {
 
       expect(deactivated.body["active"]).toBe(false);
       expect(await roleOf(s, tenant, adaId)).toBeNull();
+
       await send("PATCH", `/Users/${String(waiting.body["id"])}`, {
         schemas: [PATCH],
         Operations: [{ op: "replace", path: "active", value: true }],
       });
+
       expect(await roleOf(s, tenant, adaId)).toBe("member");
 
       const ownerScim = await send("POST", "/Users", {
@@ -532,6 +559,7 @@ describe.skipIf(!live)("sso", () => {
       ).toBe(204);
 
       await s.as(owner);
+
       expect(
         await s.hint("better_supabase.scim_list_users($1)", [tenant]),
       ).toBe("SSO_FORBIDDEN");

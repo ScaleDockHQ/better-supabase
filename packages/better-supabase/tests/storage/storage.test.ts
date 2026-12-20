@@ -46,7 +46,9 @@ describe("defineBucket", () => {
     });
 
     expect(built).toEqual({ ok: true, data: "o1/c1/logo/3.webp", error: null });
+
     const path = built.data!;
+
     expect(logos.match(path)).toEqual({
       organizationId: "o1",
       customerId: "c1",
@@ -87,6 +89,7 @@ describe("defineBucket", () => {
 
   it("generates idempotent SQL with tenant policies", () => {
     const sql = logos.sql();
+
     expect(sql).toContain(
       "values ('customer-logos', 'customer-logos', false, 5242880, array['image/png', 'image/*'])",
     );
@@ -348,7 +351,9 @@ describe("renderUrl", () => {
       .orThrow();
 
     expect(fetch).not.toHaveBeenCalled();
+
     const parsed = new URL(url);
+
     expect(parsed.pathname).toBe(
       "/storage/v1/render/image/public/avatars/u1/me.webp",
     );
@@ -374,6 +379,7 @@ describe("renderUrl", () => {
       .orThrow();
 
     const [input, init] = fetch.mock.calls[0]!;
+
     expect(String(input)).toBe(
       `${URL_BASE}/storage/v1/object/sign/customer-logos/o1/c1/logo/3.webp`,
     );
@@ -425,6 +431,7 @@ describe("renderUrl", () => {
     expect(wide.searchParams.get("height")).toBe("630");
 
     const viaPublicUrl = storage.publicUrl("u1/a.png", { transform: "thumb" });
+
     expect(viaPublicUrl.data).toBe(thumb.toString());
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -443,12 +450,14 @@ describe("renderUrl", () => {
     }).connect(client(fetch));
 
     await storage.signedUrl("u1/a.png", { transform: "thumb" }).orThrow();
+
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toMatchObject({
       transform: { width: 64, height: 64 },
     });
 
     // @ts-expect-error -- "huge" is not a variant of the bucket
     const unknown = await storage.renderUrl("u1/a.png", "huge");
+
     expect(unknown.error).toMatchObject({
       kind: "invalid_input",
       message: 'Bucket "private" has no image variant "huge"',
@@ -482,15 +491,19 @@ describe("StoragePath", () => {
     });
 
     expectTypeOf(built).toEqualTypeOf<Result<StoragePath<"customer-logos">>>();
+
     const path = built.data!;
+
     expectTypeOf(path).toEqualTypeOf<StoragePath<"customer-logos">>();
     expectTypeOf(path).toExtend<string>();
+
     const bucket = logos.connect({} as never);
 
     type Target = Parameters<typeof bucket.exists>[0];
 
     expectTypeOf(path).toExtend<Target>();
     expectTypeOf("o1/c1/logo/1.webp").toExtend<Target>();
+
     const avatar = "" as StoragePath<"avatars">;
 
     const wrongBucket = () =>
@@ -571,6 +584,7 @@ describe("defineBucket options", () => {
 
   it("writes SQL and TOML without limits or policies", () => {
     const plain = defineBucket({ id: "plain", path: "{file}" });
+
     expect(plain.policy).toBe("none");
     expect(plain.public).toBe(false);
     expect(plain.sql()).toContain(
@@ -637,6 +651,7 @@ describe("parseSize", () => {
 describe("fromStorageError", () => {
   it("passes DbErrors through and unwraps DbExceptions", () => {
     const error = dbError("conflict", "taken");
+
     expect(fromStorageError(error)).toBe(error);
     expect(fromStorageError(new DbException(error))).toBe(error);
   });
@@ -742,6 +757,7 @@ describe("BucketClient upload and download", () => {
   it("connects to a StorageApi without a client around it", async () => {
     const { client, files } = fakeStorage();
     const bucket = docs.connect(client.storage);
+
     expect(await bucket.upload(A, "hello")).toEqual(
       ok({ path: "o1/u1/a.txt" }),
     );
@@ -752,6 +768,7 @@ describe("BucketClient upload and download", () => {
   it("returns a conflict for an existing object unless upsert is set", async () => {
     const { client } = fakeStorage({ files: { "docs/o1/u1/a.txt": "old" } });
     const bucket = docs.connect(client);
+
     expect(await bucket.upload(A, "new")).toMatchObject({
       ok: false,
       error: { kind: "conflict", table: "docs" },
@@ -802,6 +819,7 @@ describe("BucketClient upload and download", () => {
       .orThrow();
 
     const [, body, options] = calls[0]!.args;
+
     expect(body).toBeInstanceOf(ReadableStream);
     expect(options).toMatchObject({ contentType: "text/plain", upsert: true });
   });
@@ -815,6 +833,7 @@ describe("BucketClient upload and download", () => {
     const { client, calls } = fakeStorage();
     const blob = new Blob(["x"], { type: "text/plain" });
     await docs.connect(client).upload(A, blob).orThrow();
+
     expect(calls[0]!.args[1]).toBe(blob);
   });
 
@@ -882,6 +901,7 @@ describe("BucketClient upload and download", () => {
   it("rejects paths that do not match the template and aborted signals", async () => {
     const { client, calls } = fakeStorage();
     const bucket = docs.connect(client);
+
     expect(await bucket.upload("o1/a.txt", "x")).toMatchObject({
       ok: false,
       error: {
@@ -926,9 +946,12 @@ describe("BucketClient upload and download", () => {
     const bucket = docs.connect(client);
     const signal = new AbortController().signal;
     const blob = await bucket.download(A, { signal }).orThrow();
+
     expect(await blob.text()).toBe("hello");
     expect(calls[0]?.args).toEqual(["o1/u1/a.txt", {}, { signal }]);
+
     await bucket.download(A);
+
     expect(calls[1]?.args).toEqual(["o1/u1/a.txt", {}, {}]);
     expect(await bucket.download({ ...A, file: "missing.txt" })).toMatchObject({
       ok: false,
@@ -939,6 +962,7 @@ describe("BucketClient upload and download", () => {
   it("checks existence", async () => {
     const { client } = fakeStorage({ files: { "docs/o1/u1/a.txt": "x" } });
     const bucket = docs.connect(client);
+
     expect(await bucket.exists(A)).toEqual(ok(true));
     expect(await bucket.exists({ ...A, file: "b.txt" })).toEqual(ok(false));
 
@@ -966,13 +990,16 @@ describe("BucketClient remove and list", () => {
     });
 
     const bucket = docs.connect(client);
+
     expect(await bucket.remove([])).toEqual(ok([]));
     expect(calls).toEqual([]);
     expect(await bucket.remove([A, "o1/u1/b.txt"])).toEqual(
       ok(["o1/u1/a.txt", "o1/u1/b.txt"]),
     );
     expect(files.size).toBe(0);
+
     const failing = fakeStorage({ fail: { remove: storageError("boom") } });
+
     expect(await docs.connect(failing.client).remove([A])).toMatchObject({
       ok: false,
       error: { kind: "unexpected", message: "boom" },
@@ -985,6 +1012,7 @@ describe("BucketClient remove and list", () => {
     });
 
     const bucket = docs.connect(client);
+
     expect(await bucket.copy(A, { ...A, file: "b.txt" })).toEqual(
       ok({ path: "o1/u1/b.txt" }),
     );
@@ -1016,6 +1044,7 @@ describe("BucketClient remove and list", () => {
 
     const bucket = docs.connect(client);
     const result = await bucket.copy(A, "not/a/valid/path/at/all.txt");
+
     expect(result.ok).toBe(false);
     expect(calls).toEqual([]);
   });
@@ -1078,6 +1107,7 @@ describe("BucketClient remove and list", () => {
     await bucket.upload({ ...A, file: "d.png" }, "png", {
       contentType: "image/png",
     });
+
     expect(await bucket.list(undefined, { root: true }).orThrow()).toEqual([
       {
         path: "o1/u1/a.txt",
@@ -1095,7 +1125,9 @@ describe("BucketClient remove and list", () => {
       expect.objectContaining({ path: "o1/u2/b.txt" }),
       expect.objectContaining({ path: "o2/u1/c.txt" }),
     ]);
+
     const within = await bucket.list({ organizationId: "o2" }).orThrow();
+
     expect(within.map((object) => object.path)).toEqual(["o2/u1/c.txt"]);
     expect(calls.findLast((call) => call.method === "listV2")?.args[0]).toEqual(
       {
@@ -1261,6 +1293,7 @@ describe("BucketClient remove and list", () => {
     }));
 
     const signal = new AbortController().signal;
+
     expect(
       await docs.connect(stubClient({ list })).list(A, { signal }).orThrow(),
     ).toEqual([
@@ -1298,15 +1331,18 @@ describe("BucketClient URLs", () => {
   it("signs a URL with a TTL, download name and transform", async () => {
     const { client, calls } = fakeStorage();
     const bucket = docs.connect(client);
+
     expect(await bucket.signedUrl(A).orThrow()).toBe(
       "https://storage.test/sign/docs/o1/u1/a.txt?ttl=3600",
     );
+
     await bucket.signedUrl(A, { ttl: "week", download: "a.txt" });
     await bucket.signedUrl(A, {
       ttl: 30,
       download: true,
       transform: { width: 10 },
     });
+
     expect(calls.map((call) => call.args.slice(1))).toEqual([
       [TTL.hour, {}],
       [TTL.week, { download: "a.txt" }],
@@ -1332,9 +1368,13 @@ describe("BucketClient URLs", () => {
     }
 
     expect(calls).toHaveLength(501);
+
     await cached.signedUrl({ ...A, file: "f500.txt" });
+
     expect(calls).toHaveLength(501);
+
     await cached.signedUrl({ ...A, file: "f0.txt" });
+
     expect(calls).toHaveLength(502);
   });
 
@@ -1353,12 +1393,17 @@ describe("BucketClient URLs", () => {
     await cached.upload(A, "new", { upsert: true });
     await cached.signedUrl(A);
     await cached.signedUrl({ ...A, file: "b.txt" });
+
     expect(signs()).toBe(3);
+
     await cached.move(A, { ...A, file: "c.txt" });
     await cached.signedUrl(A);
+
     expect(signs()).toBe(4);
+
     await cached.remove([{ ...A, file: "b.txt" }]);
     await cached.signedUrl({ ...A, file: "b.txt" });
+
     expect(signs()).toBe(5);
   });
 
@@ -1412,12 +1457,17 @@ describe("BucketClient URLs", () => {
       await cached.signedUrl(A, { ttl: 600 });
       await cached.signedUrl(A, { ttl: 600 });
       await cached.signedUrl(A, { ttl: 600, download: true });
+
       expect(calls).toHaveLength(2);
+
       vi.advanceTimersByTime(541_000);
       await cached.signedUrl(A, { ttl: 600 });
+
       expect(calls).toHaveLength(3);
+
       await docs.connect(client).signedUrl(A, { ttl: 600 });
       await docs.connect(client).signedUrl(A, { ttl: 600 });
+
       expect(calls).toHaveLength(5);
     } finally {
       vi.useRealTimers();
@@ -1430,6 +1480,7 @@ describe("BucketClient URLs", () => {
     });
 
     const bucket = docs.connect(client);
+
     expect(await bucket.signedUrls([])).toEqual(ok([]));
 
     const many = Array.from(
@@ -1524,13 +1575,17 @@ describe("BucketClient URLs", () => {
     }).connect(stubClient({ getPublicUrl, createSignedUrl }));
 
     expect(images.publicUrl("a.png")).toEqual(ok("https://cdn.test/a.png?{}"));
+
     images.publicUrl("a.png", { download: "a.png", transform: { width: 5 } });
+
     expect(
       await images
         .renderUrl("a.png", { height: 4 }, { download: true })
         .orThrow(),
     ).toBe('https://cdn.test/a.png?{"download":true,"transform":{"height":4}}');
+
     await images.renderUrl("a.png", { height: 4 });
+
     expect(getPublicUrl.mock.calls.map((call) => call[1])).toEqual([
       {},
       { download: "a.png", transform: { width: 5 } },
@@ -1616,6 +1671,7 @@ describe("BucketClient replace", () => {
 
   it("uploads without a previous object or options", async () => {
     const { client } = fakeStorage();
+
     expect(await docs.connect(client).replace(A, "x")).toEqual(
       ok({ path: "o1/u1/a.txt", removed: null }),
     );
@@ -1667,6 +1723,7 @@ describe("BucketClient replace", () => {
   it("returns an upload failure without committing", async () => {
     const { client } = fakeStorage({ files: { "docs/o1/u1/b.txt": "taken" } });
     const commit = vi.fn();
+
     expect(
       await docs.connect(client).replace(B, "new", { commit }),
     ).toMatchObject({ ok: false, error: { kind: "conflict" } });
@@ -1699,13 +1756,16 @@ describe("BucketClient signed uploads", () => {
   it("reserves a signed upload URL", async () => {
     const { client, calls } = fakeStorage();
     const bucket = docs.connect(client);
+
     expect(await bucket.reserve(A).orThrow()).toEqual({
       path: "o1/u1/a.txt",
       token: "token-o1/u1/a.txt",
       signedUrl:
         "https://storage.test/storage/v1/object/upload/sign/docs/o1/u1/a.txt?token=token-o1/u1/a.txt",
     });
+
     await bucket.reserve(A, { upsert: true });
+
     expect(calls.map((call) => call.args[1])).toEqual([
       undefined,
       { upsert: true },
@@ -1727,6 +1787,7 @@ describe("BucketClient signed uploads", () => {
     const { client, files, calls } = fakeStorage();
     const bucket = docs.connect(client);
     const reservation = await bucket.reserve(A).orThrow();
+
     expect(
       await bucket.uploadReserved(reservation, "hello", {
         contentType: "text/plain",
@@ -1785,6 +1846,7 @@ describe("BucketClient claimReserved", () => {
   it("succeeds without a request when Storage has no claim step and the bucket no limits", async () => {
     const open = defineBucket({ id: "open", path: "{organizationId}/{file}" });
     const { client, calls } = fakeStorage();
+
     expect(
       await open.connect(client).claimReserved({ path: "o1/a.txt" }),
     ).toEqual(ok({ path: "o1/a.txt" }));
@@ -1796,6 +1858,7 @@ describe("BucketClient claimReserved", () => {
     const bucket = docs.connect(client);
 
     await bucket.upload(A, "ok", { contentType: "text/plain" }).orThrow();
+
     expect(await bucket.claimReserved({ path: "o1/u1/a.txt" })).toEqual(
       ok({ path: "o1/u1/a.txt" }),
     );
@@ -1963,6 +2026,7 @@ describe("BucketClient sweep", () => {
     const storage = files();
     const bucket = docs.connect(storage.client);
     const referenced = vi.fn(() => []);
+
     expect(
       await bucket.sweep({
         root: true,
@@ -2174,7 +2238,9 @@ describe("BucketClient sweep", () => {
     expect(result.ok && result.data.scanned).toBe(1005);
     expect(result.ok && result.data.removed).toHaveLength(101);
     expect(referenced).toHaveBeenCalledTimes(3);
+
     const methods = storage.calls.map((call) => call.method);
+
     expect(methods.lastIndexOf("list")).toBeLessThan(methods.indexOf("remove"));
     expect(storage.files.size).toBe(904);
   });
@@ -2285,6 +2351,7 @@ describe("tenant-scoped buckets", () => {
     });
 
     const listed = await scoped.connect(client, { tenant: "o1" }).list();
+
     expect(listed.ok && listed.data.map((object) => object.path)).toEqual([
       "o1/u1/a.txt",
     ]);
@@ -2298,7 +2365,9 @@ describe("tenant-scoped buckets", () => {
     });
 
     expect((await fromClaims.upload(mine, "x")).ok).toBe(true);
+
     const fromContext = scoped.connect(client, { context: { tenant: "o2" } });
+
     expect(await fromContext.upload(mine, "x")).toMatchObject({
       ok: false,
       error: { kind: "forbidden" },
@@ -2317,8 +2386,10 @@ describe("tenant-scoped buckets", () => {
         })
         .path({ organizationId: "o3", file: "a" }).ok,
     ).toBe(true);
+
     const before = calls.length;
     const anonymous = scoped.connect(client, { context: {} });
+
     expect(await anonymous.list()).toMatchObject({
       ok: false,
       error: {
@@ -2348,6 +2419,7 @@ describe("tenant-scoped buckets", () => {
       );
 
     const storage = scoped.connect(client, { context: db.$context });
+
     expect(
       storage.path({ organizationId: "o9", userId: "u1", file: "a" }).ok,
     ).toBe(true);
@@ -2360,6 +2432,7 @@ describe("tenant-scoped buckets", () => {
   it("lets admin work cross tenants with allTenants", async () => {
     const { client } = fakeStorage();
     const admin = scoped.connect(client, { allTenants: true });
+
     expect((await admin.upload(theirs, "x")).ok).toBe(true);
     expect((await admin.upload(mine, "x")).ok).toBe(true);
   });
@@ -2484,6 +2557,7 @@ describe("path layouts", () => {
     });
 
     const storage = files.connect(client, { tenant: "o1" });
+
     expect((await storage.download("o1/legacy/2020/report.pdf")).ok).toBe(true);
     expect(storage.path("o2/legacy/a.pdf")).toMatchObject({
       ok: false,

@@ -204,6 +204,7 @@ describe.skipIf(!live)("convert_audit_log_to_partitioned", () => {
     await pool.query(
       "call better_supabase.convert_audit_log_to_partitioned(500, false)",
     );
+
     expect(
       (await one<{ n: string }>(`select count(*) as n from ${LOG}`)).n,
     ).toBe(rows.n);

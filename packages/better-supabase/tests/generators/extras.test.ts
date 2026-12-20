@@ -213,11 +213,13 @@ describe("function and block schemas", () => {
 
   it("leaves fieldMeta out unless asked", async () => {
     const [file] = await zod().generate(input);
+
     expect(file!.contents).not.toContain("fieldMeta");
   });
 
   it("writes the same schemas with zod/mini", async () => {
     const [file] = await zod({ flavor: "mini" }).generate(input);
+
     expect(file!.contents).toContain(
       "export const noteCountResult: z.ZodMiniType<number | null> = z.nullable(z.int());",
     );
@@ -247,6 +249,7 @@ describe("function and block schemas", () => {
 
   it("writes Standard Schemas for the inputs", async () => {
     const [file] = await standardSchema().generate(input);
+
     expect(file!.contents).toContain(
       "export const noteCountArgs: TableSchema<{ owner: string }> = tableSchema({",
     );
@@ -283,6 +286,7 @@ describe("function and block schemas", () => {
 
   it("lowers result refs for draft-07", async () => {
     const [file] = await jsonSchema({ target: "draft-07" }).generate(input);
+
     expect(file!.contents).toContain('"$ref": "#/definitions/notesRow"');
   });
 });

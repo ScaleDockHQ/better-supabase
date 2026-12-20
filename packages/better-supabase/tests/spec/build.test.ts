@@ -64,6 +64,7 @@ describe("defineApiModel: resources", () => {
     });
 
     const listOp = operation(model, "listCustomers");
+
     expect(listOp.path).toBe("/api/customers");
     expect(listOp.parameters.map((parameter) => parameter.name)).toEqual([
       "q",
@@ -92,7 +93,9 @@ describe("defineApiModel: resources", () => {
       examples: [{ id: "n1" }],
     });
     expect(model.schemas["NotesRow"]).toBeUndefined();
+
     const get = operation(model, "api_getNotes");
+
     expect(get.extensions).toEqual({
       "x-crm-table": "public.notes",
       "x-crm-operation": "get",
@@ -197,6 +200,7 @@ describe("defineApiModel: resources", () => {
     });
 
     const send = operation(model, "sendCustomers");
+
     expect(send).toMatchObject({
       method: "post",
       path: "/customers/{id}/send",
@@ -220,7 +224,9 @@ describe("defineApiModel: resources", () => {
     expect(Object.keys(send.responses)).toEqual(
       expect.arrayContaining(["200", "400", "401", "403", "404", "422"]),
     );
+
     const exported = operation(model, "exportCustomers");
+
     expect(exported.parameters).toEqual([]);
     expect(Object.keys(exported.responses)).toEqual(["204", "401", "403"]);
   });
@@ -239,6 +245,7 @@ describe("defineApiModel: resources", () => {
     });
 
     const get = operation(model, "getNotes");
+
     expect(get.responses["404"]).toEqual({ ref: "Gone" });
     expect(model.responses["Gone"]).toMatchObject({ description: "Gone." });
     expect(get.security).toEqual([]);
@@ -299,6 +306,7 @@ describe("defineApiModel: routes", () => {
     });
 
     const run = operation(model, "postReportsReportIdRun");
+
     expect(run).toMatchObject({
       path: "/api/reports/{reportId}/run",
       tags: ["reports"],
@@ -326,12 +334,16 @@ describe("defineApiModel: routes", () => {
       },
     });
     expect(model.tags).toContainEqual({ name: "reports" });
+
     const events = operation(model, "streamEvents");
+
     expect(events.responses["200"]).toMatchObject({
       content: { "text/event-stream": { itemSchema: { type: "object" } } },
     });
     expect(events.responses["401"]).toBeUndefined();
+
     const cache = operation(model, "deleteCacheKey");
+
     expect(cache.parameters).toEqual([
       { name: "key", in: "path", required: true, schema: { type: "string" } },
     ]);
@@ -365,6 +377,7 @@ describe("defineApiModel: routes", () => {
 describe("defineApiModel: security presets", () => {
   it("defaults to a bearer token", () => {
     const { model } = defineApiModel(betterSupabase, { info });
+
     expect(model.securitySchemes).toEqual({
       supabaseJwt: expect.objectContaining({ type: "http", scheme: "bearer" }),
     });
@@ -436,6 +449,7 @@ describe("defineApiModel: permissions", () => {
     });
 
     const get = operation(model, "getNotes");
+
     expect(get.permission).toBe("perm:notes.get");
     expect(get.extensions["x-better-supabase-permission"]).toBe(
       "perm:notes.get",
@@ -445,7 +459,9 @@ describe("defineApiModel: permissions", () => {
       ref: "Forbidden",
     });
     expect(operation(model, "postSync").permission).toBe("perm:sync");
+
     const denied = model.responses["PermissionDenied"];
+
     expect(
       Object.keys(
         denied?.content?.["application/problem+json"]?.examples ?? {},

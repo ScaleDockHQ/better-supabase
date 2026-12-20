@@ -5,6 +5,7 @@ import { badRequest, getJson, sse } from "../../src/ai-sdk/http.ts";
 describe("ai-sdk http helpers", () => {
   it("answers a bad request as a problem response", async () => {
     const response = badRequest("Expected the chat id.");
+
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("AI_CHAT_BAD_REQUEST");
   });
@@ -16,6 +17,7 @@ describe("ai-sdk http helpers", () => {
     });
 
     const bad = new Request("https://x.test", { method: "POST", body: "nope" });
+
     expect(await getJson(good)).toEqual({ a: 1 });
     expect(await getJson(bad)).toBeUndefined();
   });
@@ -29,6 +31,7 @@ describe("ai-sdk http helpers", () => {
     });
 
     const response = sse(stream, { "x-workflow-run-id": "run1" });
+
     expect(response.headers.get("x-workflow-run-id")).toBe("run1");
     expect(response.headers.get("content-type")).toContain("text/event-stream");
     expect(await response.text()).toBe("data: 1\n\n");

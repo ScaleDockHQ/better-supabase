@@ -108,6 +108,7 @@ describe.skipIf(!live)("support storage against the local stack", () => {
     ] as const) {
       const expected = await asUser.list(prefix, options);
       const actual = await asTarget.list(prefix, options);
+
       expect(actual.error).toBeNull();
       expect(names(actual.data)).toEqual(names(expected.data));
       expect(actual.data?.map((entry) => entry.id)).toEqual(
@@ -133,6 +134,7 @@ describe.skipIf(!live)("support storage against the local stack", () => {
         const page = { ...options, ...(cursor ? { cursor } : {}) };
         const expected = await asUser.listV2(page);
         const actual = await asTarget.listV2(page);
+
         expect(actual.error).toBeNull();
         expect(names(actual.data?.objects ?? null)).toEqual(
           names(expected.data?.objects ?? null),
@@ -141,6 +143,7 @@ describe.skipIf(!live)("support storage against the local stack", () => {
           names(expected.data?.folders ?? null),
         );
         expect(actual.data?.hasNext).toBe(expected.data?.hasNext);
+
         cursor = expected.data?.nextCursor;
       } while (cursor);
     }
@@ -148,9 +151,12 @@ describe.skipIf(!live)("support storage against the local stack", () => {
 
   it("reads, checks and signs only the target's objects", async () => {
     const [first] = own;
+
     expect(await asTarget.exists(first!)).toEqual({ data: true, error: null });
     expect(await asTarget.exists(hidden)).toEqual({ data: false, error: null });
+
     const info = await asTarget.info(first!);
+
     expect(info.data).toMatchObject({
       name: first,
       bucketId: files.id,
@@ -162,7 +168,9 @@ describe.skipIf(!live)("support storage against the local stack", () => {
     expect(
       fromStorageError((await asTarget.download(hidden)).error),
     ).toMatchObject({ kind: "not_found" });
+
     const signed = await asTarget.createSignedUrls([first!, hidden], 60);
+
     expect(signed.data?.map((entry) => entry.signedUrl === null)).toEqual([
       false,
       true,
@@ -171,6 +179,7 @@ describe.skipIf(!live)("support storage against the local stack", () => {
 
     const bucket = files.connect(storage);
     const listed = await bucket.list({ organizationId: ACME }).orThrow();
+
     expect(
       listed
         .map((object) => object.path)
@@ -323,6 +332,7 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
   it("refuses a path the target may not write and stores nothing", async () => {
     const path = `${OTHER}/${RUN}/w/denied.txt`;
     const reply = await asTarget.upload(path, text("no"));
+
     expect(reply.error).toMatchObject({ status: 403, code: "AccessDenied" });
     expect(fromStorageError(reply.error).kind).toBe("forbidden");
     expect(await row(files.id, path)).toBeUndefined();
@@ -331,6 +341,7 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
   it("needs the update policy to overwrite, as Storage does", async () => {
     const bucket = writer.from(INSERT_ONLY);
     const path = own("once.txt");
+
     expect((await bucket.upload(path, text("first"))).error).toBeNull();
     expect(await row(INSERT_ONLY, path)).toMatchObject({ owner_id: USER });
 
@@ -376,8 +387,11 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
 
   it("removes only the paths the target may delete", async () => {
     const path = own("remove.txt");
+
     expect((await asTarget.upload(path, text("bye"))).error).toBeNull();
+
     const reply = await asTarget.remove([path, hidden]);
+
     expect(reply.error).toBeNull();
     expect(reply.data?.map((entry) => entry.name)).toEqual([path]);
     expect(await row(files.id, path)).toBeUndefined();
@@ -388,6 +402,7 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
     const source = own("source.txt");
     const copied = own("copied.txt");
     const moved = own("moved.txt");
+
     expect((await asTarget.upload(source, text("data"))).error).toBeNull();
     expect((await asTarget.copy(source, copied)).error).toBeNull();
     expect(await row(files.id, copied)).toMatchObject({
@@ -523,6 +538,7 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
     const path = own("reserved-server.txt");
     const bucket = files.connect(writer);
     const reservation = await bucket.reserve(path).orThrow();
+
     expect(
       (await bucket.uploadReserved(reservation, text("server"))).error,
     ).toBeNull();
@@ -535,6 +551,7 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
   it("refuses to reserve a path the target may not write", async () => {
     const path = `${OTHER}/${RUN}/w/reserved.txt`;
     const reserved = await files.connect(writer).reserve(path);
+
     expect(reserved.error).toMatchObject({
       kind: "forbidden",
       code: "AccessDenied",
@@ -610,7 +627,9 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
       kind: "forbidden",
       code: "AccessDenied",
     });
+
     const untouched = await row(files.id, path);
+
     expect(untouched?.owner_id).toBeNull();
     expect(untouched?.user_metadata?.["supportSessionId"]).toBeUndefined();
 
@@ -634,6 +653,7 @@ create policy bsb_it_insert_only_select on storage.objects for select to authent
   it("refuses an upsert reservation the update policy refuses", async () => {
     const bucket = writer.from(INSERT_ONLY);
     const path = own("reserved-once.txt");
+
     expect((await bucket.upload(path, text("first"))).error).toBeNull();
 
     const reserved = await bucket.createSignedUploadUrl(path, { upsert: true });
@@ -651,6 +671,7 @@ create policy bsb_it_revocable_insert on storage.objects for insert to authentic
     const path = own("revoked.txt");
     const bucket = writer.from(REVOCABLE);
     const reserved = await bucket.createSignedUploadUrl(path);
+
     expect(reserved.error).toBeNull();
 
     const browser = createClient(url, publishableKey).storage.from(REVOCABLE);

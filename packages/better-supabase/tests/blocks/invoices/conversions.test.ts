@@ -100,6 +100,7 @@ describe("invoice conversions", () => {
           .orThrow()
       ).id,
     ).toBe("i1");
+
     await invoices.fromContract({ contractId: "k1" }).orThrow();
     await invoices
       .fromPurchaseOrder({ purchaseOrderId: "p1", supplierReference: "S-9" })

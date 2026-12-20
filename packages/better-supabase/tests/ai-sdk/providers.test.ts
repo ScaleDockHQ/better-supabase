@@ -94,10 +94,12 @@ describe("trackedSandbox", () => {
     }) as unknown as Session;
 
     expect(await tracked.run("ls")).toBe("ran ls in sbx");
+
     now = 500;
     await tracked.run("ls");
     now = 1500;
     await tracked.run("ls");
+
     expect(tracked.id).toBe("sbx");
     expect(touch).toHaveBeenCalledTimes(2);
     expect(touch).toHaveBeenCalledWith("s1");

@@ -25,6 +25,7 @@ describe("createBulkSelectionController", () => {
     expect(c.getSnapshot().selected).toEqual(["a"]);
 
     c.actions.clear();
+
     expect(c.getSnapshot().selected).toEqual([]);
   });
 
@@ -99,9 +100,11 @@ describe("createBulkSelectionController", () => {
     await c.actions.run({ action: "trash.trash" });
 
     push?.({ id: "r1", status: "running", position: 1, total: 2 } as never);
+
     expect(c.getSnapshot().progress).toMatchObject({ position: 1 });
 
     unsubscribe();
+
     expect(stop).toHaveBeenCalledOnce();
   });
 });

@@ -14,6 +14,7 @@ const BASE = ["memberships", "permissions", "service-accounts"];
 describe("service-accounts module", () => {
   it("is registered before rls-guard", () => {
     const names = Object.keys(SQL_MODULES);
+
     expect(names.indexOf("service-accounts")).toBeLessThan(
       names.indexOf("rls-guard"),
     );
@@ -21,6 +22,7 @@ describe("service-accounts module", () => {
 
   it("registers only banned, marked users, as the service", () => {
     const sql = sqlOf("service-accounts", BASE);
+
     expect(sql).toContain(
       "coalesce((u.raw_app_meta_data ->> 'bsb_service_principal')::boolean, false)",
     );
@@ -69,6 +71,7 @@ describe("service-accounts module", () => {
 
   it("checks a service webhook endpoint against the default principal", () => {
     const sql = sqlOf("webhooks", [...BASE, "webhooks"]);
+
     expect(sql).toContain(
       'better_supabase.can_user("better_supabase"."default_service_principal"(d."tenant_id")',
     );
@@ -76,6 +79,7 @@ describe("service-accounts module", () => {
 
   it("refuses the owner role for a principal", () => {
     const sql = sqlOf("service-accounts", BASE);
+
     expect(sql).toContain("if register_service_principal.role = 'owner' then");
     expect(sql).toContain("if set_service_principal_role.role = 'owner' then");
     expect(sql).toContain("hint = 'SERVICE_PRINCIPAL_OWNER'");

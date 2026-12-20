@@ -48,6 +48,7 @@ describe("extraColumns on managed tables", () => {
     "%s adds, writes and reads the columns",
     (module, table, read) => {
       const name = SQL_MODULES[module]?.names?.tables[table]?.name;
+
       expect(name).toBeDefined();
 
       const sql = sqlOf(module, {
@@ -71,6 +72,7 @@ describe("extraColumns on managed tables", () => {
 
   it("takes fields on the functions that write a positional row", () => {
     const sql = sqlOf("tags", { app_note: "text" });
+
     expect(sql).toContain(
       'create_tag"(tenant uuid, kind text, name text, color text, description text, fields jsonb default null)',
     );
@@ -85,6 +87,7 @@ describe("extraColumns on managed tables", () => {
   it("leaves the extra columns out of a version read with a share token", () => {
     const sql = sqlOf("versions", { note: "text" });
     const shared = sql.slice(sql.indexOf("get_shared_version"));
+
     expect(shared.slice(0, shared.indexOf("$$;"))).not.toContain("'fields'");
   });
 });

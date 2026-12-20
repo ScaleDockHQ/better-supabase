@@ -2,14 +2,19 @@
 
 Written by `node scripts/check-example-generated.ts --write`; do not edit by hand.
 
-198 generated modules, 70 imported by app code or tests, 128 not.
+207 generated modules, 78 imported by app code or tests, 129 not.
 
 | Module                              | Importers |
 | ----------------------------------- | --------- |
 | api                                 | 2         |
-| app                                 | 2         |
+| api/contracts.list                  | 2         |
+| api/contracts.mcp                   | 1         |
+| api/incidents.list                  | 2         |
+| api/incidents.mcp                   | 1         |
+| api/openapi                         | 2         |
+| app                                 | 1         |
 | blocks.api                          | 0         |
-| blocks.config                       | 31        |
+| blocks.config                       | 33        |
 | blocks.core                         | 0         |
 | blocks.generated                    | 6         |
 | blocks.reads                        | 1         |
@@ -18,16 +23,18 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | blocks/permissions                  | 8         |
 | blocks/slices                       | 14        |
 | blocks/tasks-block                  | 0         |
-| client                              | 14        |
+| client                              | 17        |
 | client-app                          | 1         |
 | core                                | 1         |
 | database.types                      | 0         |
+| durable-cache-store                 | 0         |
 | generated                           | 1         |
 | generated-schema                    | 0         |
 | generated.factories                 | 1         |
 | generated.functions                 | 0         |
 | generated.meta                      | 0         |
 | generated.nuqs                      | 1         |
+| generated.tags                      | 168       |
 | generated.zod                       | 1         |
 | hooks                               | 0         |
 | index                               | 1         |
@@ -46,8 +53,8 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | pages/companies.list                | 1         |
 | pages/contacts.form                 | 0         |
 | pages/contacts.list                 | 1         |
-| pages/contracts.columns             | 0         |
-| pages/contracts.list                | 1         |
+| pages/contracts.columns             | 2         |
+| pages/contracts.list                | 2         |
 | pages/contracts.navigation          | 0         |
 | pages/contracts.seed                | 0         |
 | pages/count-plans.form              | 0         |
@@ -68,7 +75,7 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | pages/inbox.seed                    | 0         |
 | pages/incidents.columns             | 0         |
 | pages/incidents.form                | 0         |
-| pages/incidents.list                | 1         |
+| pages/incidents.list                | 2         |
 | pages/incidents.navigation          | 0         |
 | pages/incidents.seed                | 0         |
 | pages/invitations.columns           | 0         |
@@ -132,8 +139,9 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | pages/work-orders.list              | 1         |
 | pages/work-orders.navigation        | 1         |
 | pages/work-orders.seed              | 0         |
-| permission-scopes                   | 0         |
+| permission-scopes                   | 1         |
 | providers                           | 0         |
+| proxy-permissions.generated         | 0         |
 | records/activity                    | 0         |
 | records/advisory                    | 0         |
 | records/advisory-product            | 0         |
@@ -149,6 +157,7 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | records/content-entry               | 0         |
 | records/control                     | 0         |
 | records/course                      | 0         |
+| records/custom-object-record        | 0         |
 | records/customer                    | 2         |
 | records/dam-usage-right             | 0         |
 | records/document                    | 0         |
@@ -179,10 +188,10 @@ Written by `node scripts/check-example-generated.ts --write`; do not edit by han
 | records/vulnerability               | 0         |
 | records/warranty-claim              | 0         |
 | records/work-center                 | 0         |
-| server                              | 258       |
+| server                              | 272       |
 | server-api                          | 3         |
-| server-core                         | 83        |
-| server-shell                        | 45        |
+| server-core                         | 85        |
+| server-shell                        | 47        |
 | session-counters                    | 0         |
 | shell                               | 0         |
 | tables/change-requests              | 0         |

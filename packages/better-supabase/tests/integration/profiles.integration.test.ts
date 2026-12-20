@@ -144,6 +144,7 @@ describe.skipIf(!live)("profiles", () => {
         USERS.ada,
         "ada@new.test",
       ]);
+
       expect((await profile("ada"))?.["email"]).toBe("ada@new.test");
 
       const renamed = await as(
@@ -194,11 +195,13 @@ describe.skipIf(!live)("profiles", () => {
         ).rows.map((row) => row.id);
 
       expect(await visible("ada")).toEqual([USERS.ada]);
+
       const organization = crypto.randomUUID();
       await client.query(
         `insert into ${SCHEMA}.memberships (organization_id, user_id, role) values ($1, $2, 'owner'), ($1, $3, 'member')`,
         [organization, USERS.ada, USERS.bob],
       );
+
       expect(await visible("ada")).toEqual([USERS.ada, USERS.bob].toSorted());
       expect(await visible("eve")).toEqual([USERS.eve]);
 

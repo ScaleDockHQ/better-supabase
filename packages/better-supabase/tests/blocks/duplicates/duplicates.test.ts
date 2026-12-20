@@ -69,6 +69,7 @@ describe("duplicates client", () => {
         .scan({ organizationId: "o", subjectType: "customer", maxPairs: 10 })
         .orThrow(),
     ).toBe(4);
+
     await duplicates.scan({ organizationId: "o" });
 
     const page = await duplicates
@@ -92,6 +93,7 @@ describe("duplicates client", () => {
       status: "open",
       createdAt: Temporal.Instant.from(AT),
     });
+
     await duplicates.candidates({ organizationId: "o" });
 
     const dismissed = await duplicates.dismiss("c1").orThrow();
@@ -147,6 +149,7 @@ describe("duplicates client", () => {
 
     expect(merges.items).toHaveLength(1);
     expect(merges.nextCursor).toBeNull();
+
     await duplicates.merges({ organizationId: "o" });
 
     expect(fake.calls).toEqual([

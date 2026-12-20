@@ -87,6 +87,7 @@ describe("data-lifecycle module", () => {
 
   it("lists the tables of installed modules and creates the exports bucket", () => {
     const sql = sqlOf(["data-lifecycle"]);
+
     expect(sql).toContain(
       `('user', 'better_supabase.memberships', '"better_supabase"."memberships"', 'user_id', true, '{}'::text[], true)`,
     );
@@ -310,6 +311,7 @@ describe("data-lifecycle module", () => {
 
   it("writes anonymize_due from options.anonymize", () => {
     const empty = sqlOf(["data-lifecycle"]);
+
     expect(empty).toContain(
       '"better_supabase"."anonymize_due"(max_rows integer default 1000)',
     );
@@ -448,6 +450,7 @@ describe("data-lifecycle module", () => {
     );
 
     const defaults = sqlOf(["data-lifecycle", "invitations"]);
+
     expect(defaults).toContain(
       `('organization', 'better_supabase.invitations', '"better_supabase"."invitations"', 'tenant_id', true, array['token_hash']::text[], true)`,
     );

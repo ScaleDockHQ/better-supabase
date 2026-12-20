@@ -110,6 +110,7 @@ describe.skipIf(!live)("Y1 F14 lists in Postgres", () => {
           get: (id) => advisories.getAdvisory(id),
         }),
       ).toBe(1);
+
       await smokeList({
         surface: vulnerabilityListSurface,
         page: (options) => advisories.pageVulnerabilities(options),

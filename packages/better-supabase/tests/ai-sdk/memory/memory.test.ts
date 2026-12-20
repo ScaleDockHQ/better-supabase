@@ -67,6 +67,7 @@ describe("memoryTool", () => {
     const { memory, run } = fakeMemory();
     const ns = { scope: "agent" as const, agentId: "a1" };
     const memoryCommands = memoryTool(memory, "org", ns);
+
     expect(memoryCommands.description).toContain("/memories");
     expect(
       await memoryCommands.execute?.(
@@ -119,8 +120,11 @@ describe("recallTool", () => {
   it("searches archival memory", async () => {
     const { memory, search } = fakeMemory();
     const recall = recallTool(memory, "org", undefined, { k: 2 });
+
     expect(recall.description).toContain("remember");
+
     const signal = new AbortController().signal;
+
     expect(
       await recall.execute?.(
         { query: "drinks" },
@@ -133,10 +137,12 @@ describe("recallTool", () => {
       k: 2,
       signal,
     });
+
     await recallTool(memory, "org", undefined, { description: "d" }).execute?.(
       { query: "q" },
       options,
     );
+
     expect(search).toHaveBeenLastCalledWith({
       organizationId: "org",
       query: "q",
@@ -158,6 +164,7 @@ describe("recallTool", () => {
   it("drops the memories the results filter removes", async () => {
     const { memory } = fakeMemory();
     const results = vi.fn(() => []);
+
     expect(
       await recallTool(memory, "org", undefined, { results }).execute?.(
         { query: "drinks" },
@@ -174,12 +181,17 @@ describe("recallTool", () => {
 describe("withMemory", () => {
   it("appends core memory to the instructions", async () => {
     const { memory } = fakeMemory();
+
     expect(await withMemory("Be brief.", memory, "org")).toContain(
       "Be brief.\n\nWhat you remember",
     );
+
     const empty = fakeMemory({ render: () => okResult("") }).memory;
+
     expect(await withMemory("Be brief.", empty, "org")).toBe("Be brief.");
+
     const broken = fakeMemory({ render: () => failed("x") }).memory;
+
     expect(await withMemory("Be brief.", broken, "org")).toBe("Be brief.");
   });
 });

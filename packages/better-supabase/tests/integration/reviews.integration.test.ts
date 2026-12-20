@@ -122,6 +122,7 @@ describe.skipIf(!live)("reviews module", () => {
       const lamp = await product(s, owner, tenant, "Lamp");
 
       await s.as(buyer);
+
       expect(
         await s.hint("better_supabase.submit_review($1, 'product', $2, 5)", [
           tenant,
@@ -166,6 +167,7 @@ describe.skipIf(!live)("reviews module", () => {
       ).toBe("REVIEW_FORBIDDEN");
 
       await s.as("anon");
+
       expect(
         await s.value<Review[]>(
           "better_supabase.list_reviews($1, 'product', $2)",
@@ -174,9 +176,11 @@ describe.skipIf(!live)("reviews module", () => {
       ).toEqual([]);
 
       await s.as(owner);
+
       expect(
         await s.value<Review[]>("better_supabase.review_queue($1)", [tenant]),
       ).toHaveLength(2);
+
       await s.value("better_supabase.publish_review($1)", [first.id]);
       await s.value("better_supabase.reject_review($1, 'Off topic')", [
         unverified.id,
@@ -230,6 +234,7 @@ describe.skipIf(!live)("reviews module", () => {
         [tenant, lamp],
       );
       await s.as("anon");
+
       expect(
         await s.value<Record<string, Summary>>(
           "better_supabase.review_summary($1, 'product', $2)",
@@ -238,6 +243,7 @@ describe.skipIf(!live)("reviews module", () => {
       ).toEqual({});
 
       await s.as(buyer);
+
       expect(
         await s.value<boolean>("better_supabase.delete_review($1)", [first.id]),
       ).toBe(true);
@@ -272,6 +278,7 @@ describe.skipIf(!live)("reviews module", () => {
       await paidOrder(s, tenant, browser, mug, false);
 
       await s.as(browser);
+
       expect(
         await s.hint("better_supabase.submit_review($1, 'product', $2, 5)", [
           tenant,
@@ -280,6 +287,7 @@ describe.skipIf(!live)("reviews module", () => {
       ).toBe("REVIEW_PURCHASE_REQUIRED");
 
       await s.as(buyer);
+
       expect(
         await s.value<Review>(
           "better_supabase.submit_review($1, 'product', $2, 5)",
@@ -330,6 +338,7 @@ describe.skipIf(!live)("reviews module", () => {
       );
 
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.submit_review($1, 'ticket', $2, 3)", [
           tenant,

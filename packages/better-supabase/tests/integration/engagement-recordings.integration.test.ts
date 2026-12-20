@@ -261,6 +261,7 @@ describe.skipIf(!live)("activity recordings", () => {
       ).toBe("ACTIVITY_NOTES_INVALID");
 
       await s.asRole(stranger);
+
       expect(await activities.recordings(call.id).orThrow()).toEqual([]);
       expect(await activities.notes(call.id).orThrow()).toBeUndefined();
       expect(
@@ -290,6 +291,7 @@ describe.skipIf(!live)("activity recordings", () => {
         .orThrow();
 
       await s.service();
+
       expect(await activities.drainRecordings().orThrow()).toBe(0);
       expect(
         hint(await activities.transcribe({ recordingId: waiting.id })),
@@ -304,6 +306,7 @@ describe.skipIf(!live)("activity recordings", () => {
         })
         .orThrow();
       await s.service();
+
       expect(await activities.drainRecordings().orThrow()).toBe(1);
       expect(await activities.drainRecordings().orThrow()).toBe(0);
       expect(
@@ -324,6 +327,7 @@ describe.skipIf(!live)("activity recordings", () => {
 
       await s.asRole(owner);
       const all = await activities.recordings(call.id).orThrow();
+
       expect(all.map((item) => item.status)).toEqual([
         "transcribed",
         "transcribed",

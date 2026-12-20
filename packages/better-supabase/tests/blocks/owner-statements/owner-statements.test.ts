@@ -64,6 +64,7 @@ describe("owner-statements block client", () => {
     const hooked = createOwnerStatements({ transport: { call }, hooks: {} });
 
     await hooked.approve("st-2");
+
     expect(call).toHaveBeenCalledTimes(9);
   });
 });

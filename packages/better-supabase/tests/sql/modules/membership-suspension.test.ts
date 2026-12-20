@@ -51,6 +51,7 @@ const SUSPENDABLE: AnyBlocksConfig = {
 describe("membership suspension", () => {
   it("adds the column to the managed memberships table and reads it everywhere", () => {
     const sql = render({ memberships: {}, permissions: {}, organizations: {} });
+
     expect(sql("memberships")).toContain(
       'alter table "better_supabase"."memberships" add column "disabled_at" timestamptz;',
     );
@@ -79,6 +80,7 @@ describe("membership suspension", () => {
 
   it("leaves the app's table alone until the column is mapped", async () => {
     const sql = render(APP_OWNED);
+
     expect(sql("memberships")).not.toContain('"disabled_at"');
     expect(sql("permissions")).not.toContain('"disabled_at"');
     expect(sql("organizations")).not.toContain(
@@ -104,6 +106,7 @@ describe("membership suspension", () => {
   it("reads a mapped column and guards owners and role changes", () => {
     const sql = render(SUSPENDABLE);
     const organizations = sql("organizations");
+
     expect(sql("memberships")).not.toContain('"disabled_at"');
     expect(sql("memberships")).toContain(
       'alter table "public"."organization_users" add column if not exists "suspended_at" timestamptz;',
@@ -144,6 +147,7 @@ describe("membership suspension", () => {
     });
 
     const organizations = sql("organizations");
+
     expect(organizations).toContain("'members.suspend'");
     expect(organizations).toContain(
       "event_type => 'organization.member_suspended'",
@@ -163,6 +167,7 @@ describe("membership suspension", () => {
     });
 
     const organizations = sql("organizations");
+
     expect(organizations).not.toContain("'members.remove'");
     expect(
       organizations.slice(organizations.indexOf("suspend_member")),

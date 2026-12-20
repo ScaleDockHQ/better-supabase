@@ -45,6 +45,7 @@ const failed = (report: { checks: readonly { name: string; ok: boolean }[] }) =>
 describe("injectableOf", () => {
   it("accepts version 1 or none and refuses others", () => {
     const task = { apiVersion: 1 as const, run: async () => undefined };
+
     expect(injectableOf("aiTaskRunner", task)).toBe(task);
     expect(injectableOf("embedder", undefined)).toBeUndefined();
     expect(() =>
@@ -101,6 +102,7 @@ describe("testAiTaskRunner", () => {
 
   it("fails a runner that ignores its signal", async () => {
     const runner: AiTaskRunner = async () => undefined;
+
     await expect(testAiTaskRunner(runner, { task, run })).rejects.toThrow(
       /has apiVersion 1[\s\S]*stops on an aborted signal/,
     );
@@ -362,6 +364,7 @@ describe("funding claim ports", () => {
 
   it("passes a conforming format and fails a drifting one", async () => {
     const options = { claim: CLAIM, lines: [LINE], response: LINE.id };
+
     expect(failed(await testFundingClaimFormat(format, options))).toEqual([]);
 
     let calls = 0;

@@ -123,11 +123,15 @@ describe.skipIf(!live)("blocks without organizations", () => {
       expect(
         (await tags.list({ kind: "label" }).orThrow()).map((tag) => tag.id),
       ).toEqual([bobs.id]);
+
       tenant = ann.id;
+
       expect((await tags.list().orThrow()).map((tag) => tag.id)).toEqual([
         bobs.id,
       ]);
+
       tenant = bob.id;
+
       expect(
         (await tags.list({ on: note }).orThrow()).map((tag) => tag.name),
       ).toEqual(["Urgent"]);
@@ -158,6 +162,7 @@ describe.skipIf(!live)("blocks without organizations", () => {
       expect(feed.map((entry) => entry.type)).toEqual(["note.created"]);
 
       await s.asRole(bob);
+
       expect(
         await s.value("scope_it.list_activity(null, 'note', 'n1')"),
       ).toEqual([]);
@@ -175,6 +180,7 @@ describe.skipIf(!live)("blocks without organizations", () => {
       ]);
 
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
+
       await s.as(bob);
 
       const list = await s.value<{ type: string; tenant?: unknown }[]>(
@@ -182,7 +188,9 @@ describe.skipIf(!live)("blocks without organizations", () => {
       );
 
       expect(list.map((item) => item.type)).toEqual(["note.shared"]);
+
       await s.as(ann);
+
       expect(await s.value("scope_it.list_notifications()")).toEqual([]);
     });
   });
@@ -202,6 +210,7 @@ describe.skipIf(!live)("blocks without organizations", () => {
 
       // The scope id is always null, so Bob's tag of the same name collides.
       await s.as(bob);
+
       expect(
         await s.hint(
           "select scope_it.create_tag(null, 'label', 'Shared', null, null)",
@@ -227,7 +236,9 @@ describe.skipIf(!live)("blocks without organizations", () => {
       );
 
       expect(feed.map((entry) => entry.type)).toEqual(["note.created"]);
+
       await s.asRole("anon");
+
       expect(await s.hint("select 1 from scope_it.timeline_entries")).toMatch(
         /GRANT SELECT ON scope_it.timeline_entries TO anon/,
       );
@@ -335,6 +346,7 @@ describe.skipIf(!live)("a workspace-named app", () => {
 
     const tags = createTags({ transport, schema: "ws_it", tenant: id });
     const tag = await tags.create({ kind: "label", name: "Urgent" }).orThrow();
+
     expect(tag.name).toBe("Urgent");
   });
 });

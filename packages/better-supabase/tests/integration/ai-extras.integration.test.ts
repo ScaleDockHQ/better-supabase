@@ -37,7 +37,9 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       expect(
         saved.expiresAt.since(saved.createdAt).total("seconds"),
       ).toBeLessThanOrEqual(120);
+
       const hit = await cache.get<{ text: string }>("k1").orThrow();
+
       expect(hit).toMatchObject({ value: { text: "hi" }, hits: 1 });
       expect(await cache.get("missing").orThrow()).toBeUndefined();
 
@@ -48,7 +50,9 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       });
 
       expect(tooBig.ok).toBe(false);
+
       const noFilter = await cache.clear({});
+
       expect(noFilter.ok).toBe(false);
 
       await cache
@@ -57,12 +61,14 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       await s.rows(
         "update better_supabase.ai_cache_entries set expires_at = now() - interval '1 second' where key = 'k2'",
       );
+
       expect(await cache.get("k2").orThrow()).toBeUndefined();
       expect(await cache.purge().orThrow()).toBe(1);
       expect(await cache.clear({ organizationId: tenant }).orThrow()).toBe(1);
 
       await s.asRole(owner);
       const denied = await cache.get("k1");
+
       expect(denied.ok).toBe(false);
     } finally {
       await s.close();
@@ -140,6 +146,7 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       expect(await providers.keys.list(tenant).orThrow()).toHaveLength(1);
 
       await s.asRole(member);
+
       expect(await providers.keys.list(tenant).orThrow()).toEqual([]);
 
       await s.service();
@@ -183,6 +190,7 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
         })
         .orThrow();
       const old = await credentials.getToken(ref, { subject: { type: "app" } });
+
       expect(old.ok ? "kept" : old.error.kind).toBe("not_found");
 
       expect(await providers.keys.removeAll(tenant).orThrow()).toBe(1);
@@ -228,17 +236,21 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       expect(batch).toMatchObject({ userId: member.id, status: "pending" });
 
       await s.asRole(other);
+
       expect((await providers.batches.getBatch(batch.id)).error?.kind).toBe(
         "not_found",
       );
 
       await s.service();
+
       expect(await providers.batches.due().orThrow()).toEqual([]);
+
       await s.rows(
         "update better_supabase.ai_batches set next_poll_at = now() - interval '1 second' where id = $1",
         [batch.id],
       );
       const due = await providers.batches.due().orThrow();
+
       expect(due.map((row) => row.id)).toEqual([batch.id]);
       expect(due[0]?.polls).toBe(1);
       expect(await providers.batches.due().orThrow()).toEqual([]);
@@ -249,6 +261,7 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
           patch: { status: "completed", counts: { total: 2, completed: 2 } },
         })
         .orThrow();
+
       expect(
         await providers.batches
           .saveItems({
@@ -285,6 +298,7 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       expect(rest).toMatchObject([{ requestId: "b", error: "bad" }]);
 
       await s.asRole(owner);
+
       expect(
         await providers.batches.list({ organizationId: tenant }).orThrow(),
       ).toHaveLength(1);
@@ -341,9 +355,11 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
         "update better_supabase.ai_sandboxes set last_used_at = now() - interval '2 hours' where id = $1",
         [idle.id],
       );
+
       expect(await sandboxes.touch(busy.id).orThrow()).toBe(true);
 
       const stopped: string[] = [];
+
       expect(
         await sandboxes
           .stopIdle({
@@ -357,6 +373,7 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
 
       await s.asRole(owner);
       const listed = await sandboxes.list({ organizationId: tenant }).orThrow();
+
       expect(
         Object.fromEntries(listed.map((row) => [row.sandboxId, row.status])),
       ).toEqual({ sbx_idle: "stopped", sbx_busy: "running" });

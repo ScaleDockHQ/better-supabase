@@ -30,6 +30,7 @@ describe("createFakeClient", () => {
     });
 
     await client.from("notes").insert({ title: "a" });
+
     expect(client.requests[1]).toMatchObject({
       method: "POST",
       body: { title: "a" },
@@ -244,12 +245,14 @@ describe("createFakeClient", () => {
     // Count omitted vs exact / estimated / planned
     const plainFake = await fake.from("notes").select("id");
     const plainReal = await real.from("notes").select("id");
+
     expect(plainFake.count).toBeNull();
     expect(plainReal.count).toBeNull();
 
     for (const count of ["exact", "estimated", "planned"] as const) {
       const fakeCounted = await fake.from("notes").select("id", { count });
       const realCounted = await real.from("notes").select("id", { count });
+
       expect(fakeCounted.count).toBe(7);
       expect(realCounted.count).toBe(7);
       expect(fakeCounted.data).toEqual(realCounted.data);

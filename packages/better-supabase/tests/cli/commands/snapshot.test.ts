@@ -46,6 +46,7 @@ describe("declaredTableSchemas", () => {
 describe("managementTarget", () => {
   it("reads a project ref from the flag or the config", () => {
     const env = { SUPABASE_ACCESS_TOKEN: "sbp_env" };
+
     expect(managementTarget(config(), env, { projectRef: "abc" })).toEqual({
       projectRef: "abc",
       accessToken: "sbp_env",
@@ -65,6 +66,7 @@ describe("managementTarget", () => {
 
   it("prefers database URLs over a project ref", () => {
     const env = { SUPABASE_ACCESS_TOKEN: "t" };
+
     expect(
       managementTarget(config(), env, {
         dbUrl: "postgres://x",
@@ -122,6 +124,7 @@ describe("openSource", () => {
       {},
       open.connect,
     );
+
     expect(open.urls).toEqual([
       "postgresql://u:pw@h/db",
       "postgresql://env/db",
@@ -145,6 +148,7 @@ describe("openSource", () => {
       {},
       open.connect,
     );
+
     expect(open.urls).toEqual([
       "postgresql://database-url/db",
       "postgresql://supabase-db-url/db",
@@ -175,6 +179,7 @@ describe("openSource on the local stack", () => {
     await writeFile(join(root, "supabase/config.toml"), "[db]\nport = 55422\n");
     const open = fakeConnect(fakeSql().pg);
     await openSource(config({}, root), {}, {}, open.connect);
+
     expect(open.urls).toEqual([
       "postgresql://postgres:postgres@127.0.0.1:55422/postgres",
     ]);
@@ -192,6 +197,7 @@ describe("openSource on the local stack", () => {
 
     const open = fakeConnect(fakeSql().pg);
     await openSource(config({}, root), { SUPABASE_BIN: bin }, {}, open.connect);
+
     expect(open.urls).toEqual([
       "postgresql://postgres:postgres@127.0.0.1:28910/postgres",
     ]);
@@ -230,6 +236,7 @@ describe("openSource on a Supabase Lite project", () => {
     const env = { DATABASE_URL: "postgresql://env/db" };
     await openSource(config({}, root), env, {}, open.connect);
     await openSource(config({ lite: false }, root), env, {}, open.connect);
+
     expect(open.urls).toEqual(["postgresql://lite/db", "postgresql://env/db"]);
   });
 });
@@ -237,6 +244,7 @@ describe("openSource on a Supabase Lite project", () => {
 describe("snapshotFile", () => {
   it("uses the flag, then source.snapshot unless a database is asked for", () => {
     const saved = config({ snapshot: "supabase/snapshot.json" });
+
     expect(snapshotFile(saved, { snapshotPath: "s.json" })).toBe("s.json");
     expect(snapshotFile(saved, {})).toBe("supabase/snapshot.json");
     expect(snapshotFile(saved, { live: true })).toBeUndefined();
@@ -313,6 +321,7 @@ describe("getSnapshot", () => {
     ]);
 
     const open = fakeConnect(db.pg);
+
     await expect(
       getSnapshot(
         config({}, root),
@@ -328,6 +337,7 @@ describe("getSnapshot", () => {
     await mkdir(join(root, "supabase/config.toml"), { recursive: true });
     const db = fakeSql([]);
     const open = fakeConnect(db.pg);
+
     await expect(
       getSnapshot(
         config({}, root),
@@ -416,7 +426,9 @@ describe("parseSnapshot", () => {
     expect(current.extras.viewColumnComments).toEqual({
       "public.v": { id: "The id." },
     });
+
     const full = await parseSnapshot(fixture);
+
     expect(Object.keys(full.extras).toSorted()).toEqual(
       [
         "buckets",

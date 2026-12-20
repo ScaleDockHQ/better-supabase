@@ -51,12 +51,14 @@ describe("autoRefreshOnForeground", () => {
   it("starts at once when the app is already active", () => {
     const { supabase, calls } = fakeSupabase();
     autoRefreshOnForeground(supabase, fakeAppState("active").appState);
+
     expect(calls).toEqual(["start"]);
   });
 
   it("waits for the foreground when the app starts in the background", () => {
     const { supabase, calls } = fakeSupabase();
     autoRefreshOnForeground(supabase, fakeAppState("background").appState);
+
     expect(calls).toEqual([]);
   });
 
@@ -68,6 +70,7 @@ describe("autoRefreshOnForeground", () => {
     change("inactive");
     change("background");
     change("active");
+
     expect(calls).toEqual(["start", "stop", "stop", "start"]);
   });
 
@@ -77,6 +80,7 @@ describe("autoRefreshOnForeground", () => {
     const unsubscribe = autoRefreshOnForeground(supabase, appState);
     unsubscribe();
     change("active");
+
     expect(listeners.size).toBe(0);
     expect(calls).toEqual(["start", "stop"]);
   });

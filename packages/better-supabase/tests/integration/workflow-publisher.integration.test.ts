@@ -89,6 +89,7 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
         .orThrow();
 
       const refused = await builder.versions.publish({ version: draft.id });
+
       expect(!refused.ok && refused.error.hint).toBe(
         "WORKFLOW_PUBLISHER_FORBIDDEN",
       );
@@ -106,6 +107,7 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
       await builder.versions
         .upsert({ definition: definition.id, graph: EMAIL_GRAPH })
         .orThrow();
+
       expect(
         await builder.versions.publish({ version: draft.id }).orThrow(),
       ).toMatchObject({
@@ -199,6 +201,7 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
         [tenant, publisher.id],
       );
       const demoted = await service.versions.runAs({ version: version.id });
+
       expect(!demoted.ok && demoted.error.hint).toBe(
         "WORKFLOW_PUBLISHER_REVOKED",
       );
@@ -209,11 +212,13 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
         "delete from better_supabase.memberships where organization_id = $1 and user_id = $2",
         [tenant, publisher.id],
       );
+
       await expect(step()).rejects.toThrow("no longer holds");
 
       await s.client.query("delete from auth.users where id = $1", [
         publisher.id,
       ]);
+
       await expect(step()).rejects.toThrow("no longer exists");
 
       expect(refs).toHaveLength(1);
@@ -252,9 +257,11 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
       });
 
       const missing = await plain.versions.runAs({ version: draft.id });
+
       expect(!missing.ok && missing.error.hint).toBe(
         "WORKFLOW_PUBLISHER_REVOKED",
       );
+
       let principal: Readonly<Record<string, unknown>> | null = null;
 
       const service = createWorkflowEditor({
@@ -263,10 +270,13 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
       });
 
       const refused = await service.versions.runAs({ version: draft.id });
+
       expect(!refused.ok && refused.error.message).toContain(
         "no service principal",
       );
+
       principal = { sub: "svc_nightly", role: "authenticated" };
+
       expect(
         await service.versions.runAs({ version: draft.id }).orThrow(),
       ).toEqual(principal);
@@ -276,14 +286,17 @@ describe.skipIf(!live)("workflow-editor publisher rights", () => {
         .orThrow();
 
       const unpublished = await service.versions.runAs({ version: next.id });
+
       expect(!unpublished.ok && unpublished.error.hint).toBe(
         "WORKFLOW_NOT_PUBLISHED",
       );
+
       await s.client.query(
         "update better_supabase.workflow_versions set owner_kind = null where id = $1",
         [draft.id],
       );
       const legacy = await service.versions.runAs({ version: draft.id });
+
       expect(!legacy.ok && legacy.error.message).toContain("publish it again");
     } finally {
       await s.close();

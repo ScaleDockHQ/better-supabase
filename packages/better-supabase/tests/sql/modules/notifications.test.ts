@@ -41,6 +41,7 @@ const LARGE_APP: AnyBlocksConfig = {
 describe("notifications module", () => {
   it("adds actions and a resolution to managed tables and validates actions", () => {
     const sql = body();
+
     expect(sql).toContain('"actions" jsonb');
     expect(sql).toContain('"resolution" jsonb');
     expect(sql).toContain("hint = 'NOTIFICATION_ACTIONS_INVALID'");
@@ -83,6 +84,7 @@ describe("notifications module", () => {
 
   it("broadcasts an update only when a read, dismissed or resolved time changes", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create trigger "bsb_notification_broadcast" after insert on "better_supabase"."notification_recipients"',
     );
@@ -95,6 +97,7 @@ describe("notifications module", () => {
 
   it("owns its tables with RLS and keeps notify for the definer", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."notification_events" (',
     );
@@ -164,8 +167,10 @@ describe("notifications module", () => {
 
   it("checks permissions and emits through the outbox when they are installed", () => {
     const plain = renderBlocks(["notifications"]).at(-1)!.contents;
+
     expect(plain).not.toContain("member_can");
     expect(plain).not.toContain("emit_event");
+
     const files = renderBlocks(["permissions", "outbox", "notifications"]);
 
     const sql = files.find((file) =>
@@ -183,6 +188,7 @@ describe("notifications module", () => {
 
   it("retries deliveries with backoff and gives up after max attempts", () => {
     const sql = body();
+
     expect(sql).toContain(
       '"next_attempt_at" timestamptz not null default now()',
     );
@@ -202,6 +208,7 @@ describe("notifications module", () => {
 
   it("resolves preferences in one query, caps recipients and pages by (created_at, id)", () => {
     const sql = body();
+
     expect(sql).toContain("select distinct on (x, c)");
     expect(sql).toContain("case c when 'in_app' then true else false end");
     expect(sql).toContain("NOTIFICATION_TOO_MANY_RECIPIENTS");
@@ -244,8 +251,11 @@ describe("notifications module", () => {
 
   it("renders nothing in custom mode and lists the contract the app must provide", () => {
     const custom: AnyBlocksConfig = { notifications: { mode: "custom" } };
+
     expect(moduleBody("notifications", { modules: custom })).toBeUndefined();
+
     const [contract] = customContracts(["notifications"], { modules: custom });
+
     expect(contract!.functions.map((fn) => fn.name)).toEqual([
       "notify",
       "send_notification",
@@ -284,6 +294,7 @@ describe("notifications module", () => {
 
   it("reads one notification and returns the changed ones from each update", () => {
     const sql = body();
+
     expect(sql).toContain(
       `create or replace function "better_supabase"."get_notification"(id uuid)`,
     );
@@ -319,6 +330,7 @@ describe("notifications module", () => {
 
   it("pages, searches, filters by subject type and reads the caller's settings", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create or replace function "better_supabase"."notification_page"(',
     );
@@ -544,6 +556,7 @@ describe("notification actors", () => {
       )!.contents;
 
     const sql = file(["notifications", "profiles"]);
+
     expect(sql).toContain(
       'create or replace function "better_supabase"."notification_actors"(ids uuid[])',
     );
@@ -570,6 +583,7 @@ describe("notification actors", () => {
 
   it("adds watchers unless watchers is false and drops excluded users", () => {
     const sql = body({});
+
     expect(sql).toContain(
       "if coalesce((notification ->> 'watchers')::boolean, true) then",
     );
@@ -600,6 +614,7 @@ describe("notification actors", () => {
 describe("send_notifications", () => {
   it("sends a batch through send_notification, granted like it", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create or replace function "better_supabase"."send_notifications"(events jsonb)',
     );

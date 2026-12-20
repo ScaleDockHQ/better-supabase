@@ -45,6 +45,7 @@ describe("sharedPostgres", () => {
     expect(pools.options).toHaveLength(2);
 
     await first.end();
+
     expect(sharedPostgres({ connectionString: URL_A })).not.toBe(first);
     expect(pools.options).toHaveLength(3);
   });

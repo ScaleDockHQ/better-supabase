@@ -39,6 +39,7 @@ describe("createWorkflowRunsController", () => {
     );
 
     await flush();
+
     expect(list).toHaveBeenCalledWith({
       tenant: "org-1",
       definition: "onboard",
@@ -47,12 +48,17 @@ describe("createWorkflowRunsController", () => {
     });
     expect(view().runs).toHaveLength(1);
     expect(view().status).toBe("subscribed");
+
     topic.emit("workflow-runs:org-1", "run.completed");
     topic.rejoin("workflow-runs:org-1");
+
     expect(list).toHaveBeenCalledTimes(3);
+
     list.mockReturnValue(failed("down"));
     await view().refresh();
+
     expect(view().error?.message).toBe("down");
+
     unmount();
   });
 
@@ -69,7 +75,9 @@ describe("createWorkflowRunsController", () => {
     );
 
     await flush();
+
     expect(list).toHaveBeenCalledWith({ mode: "all" });
+
     unmount();
   });
 
@@ -86,11 +94,14 @@ describe("createWorkflowRunsController", () => {
 
     const mounted = mount(controller);
     await flush();
+
     expect(list).toHaveBeenCalledWith({});
     expect(topic.joined).toEqual([]);
+
     mounted.unmount();
     answer.release();
     await flush();
+
     expect(controller.getSnapshot().runs).toBeUndefined();
   });
 });
@@ -115,29 +126,40 @@ describe("createWorkflowRunController", () => {
     );
 
     await flush();
+
     expect(get).toHaveBeenCalledWith("wrun_1");
     expect(view().run?.id).toBe("r1");
     expect(topic.open()).toEqual(["workflow-run:r1"]);
+
     topic.emit("workflow-run:r1", "run.updated");
     topic.rejoin("workflow-run:r1");
     await flush();
+
     expect(get).toHaveBeenCalledTimes(3);
     expect(topic.joined).toHaveLength(1);
 
     await view().cancel();
+
     expect(requestCancel).toHaveBeenCalledWith("wrun_1");
+
     requestCancel.mockReturnValue(failed("finished"));
     await view().cancel();
+
     expect(view().error?.message).toBe("finished");
+
     get.mockReturnValue(failed("gone"));
     await view().refresh();
+
     expect(view().error?.message).toBe("gone");
 
     get.mockReturnValue(resolved<WorkflowRun | undefined>(run("r2")));
     auth.set(signedIn(OTHER));
     await flush();
+
     expect(topic.open()).toEqual(["workflow-run:r2"]);
+
     unmount();
+
     expect(topic.open()).toEqual([]);
   });
 
@@ -161,6 +183,7 @@ describe("createWorkflowRunController", () => {
     await idle.view().refresh();
     await idle.view().cancel();
     idle.unmount();
+
     expect(get).not.toHaveBeenCalled();
     expect(requestCancel).not.toHaveBeenCalled();
 
@@ -174,8 +197,10 @@ describe("createWorkflowRunController", () => {
     );
 
     await flush();
+
     expect(hidden.view().run).toBeUndefined();
     expect(topic.joined).toEqual([]);
+
     hidden.unmount();
   });
 
@@ -200,6 +225,7 @@ describe("createWorkflowRunController", () => {
     mounted.unmount();
     answer.release();
     await flush();
+
     expect(controller.getSnapshot().run).toBeUndefined();
     expect(topic.joined).toEqual([]);
   });

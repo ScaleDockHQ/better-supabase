@@ -5,12 +5,15 @@
   "type": "module",
   "scripts": {
     "adrs": "node scripts/build-adr-index.ts",
+    "agent:check": "node scripts/agent-check.ts",
     "analyze": "turbo run analyze",
     "audit:high": "pnpm audit --audit-level high",
     "bench:eve-world": "pnpm --filter @better-supabase/eve-world bench",
     "better-supabase": "node packages/better-supabase/bin/better-supabase.js",
     "block-map": "node scripts/build-block-map.ts",
     "block-map:check": "node scripts/build-block-map.ts --check",
+    "block-permissions": "node scripts/build-block-permissions.ts",
+    "block-permissions:check": "node scripts/build-block-permissions.ts --check",
     "block:prove": "node scripts/block-prove.ts",
     "boundaries": "turbo boundaries",
     "build": "turbo run build",
@@ -23,6 +26,7 @@
     "check:agent-docs": "node scripts/check-agent-docs.ts",
     "check:app-architecture": "node scripts/check-app-architecture.ts",
     "check:changesets": "node scripts/check-changesets.ts",
+    "check:correction-tests": "node scripts/check-correction-tests.ts",
     "check:empty-translations": "node scripts/check-empty-translations.ts",
     "check:example-coverage": "node scripts/check-example-coverage.ts",
     "check:example-generated": "node scripts/check-example-generated.ts",
@@ -70,6 +74,7 @@
     "regen": "node scripts/regen.ts",
     "registry:build": "pnpm --filter @better-supabase/registry registry:build",
     "release": "pnpm run build && changeset publish",
+    "report:corrections": "node scripts/report-corrections.ts",
     "size": "turbo run test --filter=@better-supabase/bundle",
     "skill-references": "node scripts/build-skill-references.ts --write",
     "skill-references:check": "node scripts/build-skill-references.ts --check",
@@ -82,6 +87,8 @@
     "supabase:stop": "supabase stop",
     "supabase:test": "node scripts/supabase-test.ts",
     "supabase:types": "supabase gen types typescript --schema public,graphql_public",
+    "suppressions:check": "node scripts/check-suppression-budget.ts",
+    "suppressions:update": "node scripts/check-suppression-budget.ts --update",
     "test": "turbo run test",
     "test:integration": "dotenv -e .env.development.local -- sh -c \"pnpm --filter better-supabase exec vitest run --project integration && pnpm --filter @better-supabase/validation-large-app test && pnpm --filter @better-supabase/validation-recipes test && pnpm --filter @better-supabase/validation-presets test\"",
     "test:scripts": "vitest run --config scripts/vitest.config.ts",
@@ -90,7 +97,7 @@
     "typecheck:matrix": "turbo run typecheck:matrix",
     "typecheck:perf": "turbo run typecheck:perf",
     "typecheck:tooling": "tsc --noEmit -p tsconfig.json",
-    "verify": "turbo run format:check audit:high lint lint:root typecheck typecheck:tooling test test:scripts check:prose check:skills check:test-budget check:adrs check:agent-docs check:app-architecture check:changesets check:empty-translations check:example-coverage check:example-generated check:migration-order check:naming check:no-permdock recipes:check skill-references:check catalog:check client-functions:check error-codes:check docs:drift knip gen:check doctor check:publish typecheck:matrix typecheck:declarations test:compiled --output-logs=errors-only && turbo run typecheck:perf --output-logs=errors-only && turbo boundaries",
+    "verify": "turbo run format:check audit:high lint lint:root typecheck typecheck:tooling test test:scripts check:prose check:skills check:test-budget check:adrs check:agent-docs check:app-architecture check:changesets check:empty-translations check:example-coverage check:example-generated check:migration-order check:naming check:no-permdock suppressions:check block-permissions:check recipes:check skill-references:check catalog:check client-functions:check error-codes:check docs:drift knip gen:check doctor check:publish typecheck:matrix typecheck:declarations test:compiled --output-logs=errors-only && turbo run typecheck:perf --output-logs=errors-only && turbo boundaries",
     "version-packages": "node scripts/root-changelog.ts && changeset version && node scripts/sync-versions.ts && pnpm run registry:build && pnpm run format",
     "worktree:setup": "node scripts/worktree-setup.ts"
   },
@@ -130,7 +137,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.23.0",
+      "version": "12.30.1",
       "onFail": "download"
     },
     "runtime": {
@@ -141,7 +148,7 @@
   },
   "engines": {
     "node": "26.x",
-    "pnpm": "12.23.0"
+    "pnpm": "12.30.1"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.30.1"
 }

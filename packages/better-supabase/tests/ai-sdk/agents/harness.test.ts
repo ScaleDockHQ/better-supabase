@@ -172,6 +172,7 @@ describe("harnessRoute", () => {
     );
 
     expect(response.status).toBe(200);
+
     await Promise.all(pending);
 
     const created = f.calls.find(([name]) => name === "createSession");

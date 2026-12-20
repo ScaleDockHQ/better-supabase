@@ -53,6 +53,7 @@ describe.skipIf(!live)("workflows module", () => {
       await s.asRole(member);
       const workflows = createWorkflows({ transport: sqlTransport(s.sql) });
       const mine = await workflows.runs.list({ tenant }).orThrow();
+
       expect(mine.map((run) => run.externalId)).toEqual(["wrun_1"]);
       expect(mine[0]).toMatchObject({
         id,
@@ -62,6 +63,7 @@ describe.skipIf(!live)("workflows module", () => {
       expect((await workflows.runs.get("wrun_1").orThrow())?.id).toBe(id);
 
       await s.asRole(owner);
+
       expect(
         (await workflows.runs.list({ tenant }).orThrow())
           .map((run) => run.externalId)
@@ -69,15 +71,19 @@ describe.skipIf(!live)("workflows module", () => {
       ).toEqual(["wrun_1", "wrun_2"]);
 
       await s.asRole(outsider);
+
       expect(await workflows.runs.list({ tenant }).orThrow()).toEqual([]);
       expect(await workflows.runs.get(id).orThrow()).toBeUndefined();
+
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.request_workflow_cancel($1)", [id]),
       ).toBe("WORKFLOW_FORBIDDEN");
 
       await s.as(member);
       const cancelled = await workflows.runs.requestCancel(id).orThrow();
+
       expect(cancelled?.cancelRequestedAt).toBeDefined();
 
       await s.service();
@@ -99,7 +105,9 @@ describe.skipIf(!live)("workflows module", () => {
       expect(events).toEqual([
         { type: "workflow_run.cancelled", tenant_id: tenant },
       ]);
+
       const kept = await service.runs.get(id).orThrow();
+
       expect(kept).toMatchObject({ tenant, actor: member.id });
     } finally {
       await s.close();
@@ -117,6 +125,7 @@ describe.skipIf(!live)("workflows module", () => {
 
       await s.as(member);
       const asMember = createWorkflows({ transport: sqlTransport(s.sql) });
+
       expect(
         await asMember.schedules
           .create({ name: "daily", workflow: "report", cron: "@daily", tenant })
@@ -182,7 +191,9 @@ describe.skipIf(!live)("workflows module", () => {
       expect(starts[0]?.idempotencyKey).toMatch(
         new RegExp(`^schedule:${schedule.id}:`),
       );
+
       const [after] = await service.schedules.list(tenant).orThrow();
+
       expect(after?.lastRunAt?.toString()).toBe(
         Temporal.Instant.from(fired.replace(" ", "T")).toString(),
       );
@@ -258,6 +269,7 @@ describe.skipIf(!live)("workflows module", () => {
       expect(await workflows.admission.tick({ start }).orThrow()).toMatchObject(
         { started: 0 },
       );
+
       await workflows.runs
         .record({
           engine: "workflow-sdk",
@@ -266,6 +278,7 @@ describe.skipIf(!live)("workflows module", () => {
           status: "completed",
         })
         .orThrow();
+
       expect(await workflows.admission.tick({ start }).orThrow()).toMatchObject(
         { started: 1 },
       );
@@ -296,8 +309,10 @@ describe.skipIf(!live)("workflows module", () => {
         "pending",
         "superseded",
       ]);
+
       const before = started.length;
       await workflows.admission.tick({ start }).orThrow();
+
       expect(started.length - before).toBe(1);
     } finally {
       await s.close();

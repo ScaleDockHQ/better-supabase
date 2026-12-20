@@ -164,6 +164,7 @@ describe('delivery: "vercel-queue"', () => {
     });
     expect(sent[0]!.options).not.toHaveProperty("retentionSeconds");
     expect(queries.some((text) => text.includes("enqueue_job"))).toBe(false);
+
     await world.close();
   });
 
@@ -188,6 +189,7 @@ describe('delivery: "vercel-queue"', () => {
       retentionSeconds: 24 * 3600,
       idempotencyKey: "wait:hop:7200",
     });
+
     await world.close();
   });
 
@@ -215,8 +217,10 @@ describe('delivery: "vercel-queue"', () => {
     expect(sent[0]!.payload["remainingDelay"]).toBe(7 * 3600);
 
     const last = await deliver(route, storedMessage());
+
     expect(last.status).toBe(200);
     expect(inner).toHaveBeenCalledOnce();
+
     await world.close();
   });
 
@@ -237,6 +241,7 @@ describe('delivery: "vercel-queue"', () => {
     await deliver(route, storedMessage({ attempt: 2 }), 3);
 
     const request = inner.mock.calls[0]![0];
+
     expect(request.headers.get("x-vqs-message-delivery-count")).toBe("3");
     expect(request.headers.get("x-vqs-message-attempt")).toBe("4");
     expect(request.headers.get("x-vqs-queue-name")).toBe(
@@ -246,6 +251,7 @@ describe('delivery: "vercel-queue"', () => {
     expect(queries.some((text) => text.includes("wake_pending = false"))).toBe(
       true,
     );
+
     await world.close();
   });
 
@@ -279,6 +285,7 @@ describe('delivery: "vercel-queue"', () => {
     expect(queries.some((text) => text.includes("wake_pending = false"))).toBe(
       false,
     );
+
     await world.close();
   });
 
@@ -299,23 +306,27 @@ describe('delivery: "vercel-queue"', () => {
     inner.mockResolvedValueOnce(new Response("boom", { status: 500 }));
 
     const first = await deliver(route, storedMessage(), 1);
+
     expect(first.status).toBe(500);
     expect(await first.json()).toEqual({ afterSeconds: 5 });
 
     inner.mockRejectedValueOnce(new Error("function timed out"));
 
     const later = await deliver(route, storedMessage(), 40);
+
     expect(await later.json()).toEqual({ afterSeconds: 900 });
     expect(onDeadLetter).not.toHaveBeenCalled();
 
     inner.mockResolvedValueOnce(new Response("boom", { status: 500 }));
 
     const last = await deliver(route, storedMessage(), 73);
+
     expect(await last.json()).toEqual({ acknowledge: true });
 
     await vi.waitFor(() => {
       expect(onDeadLetter).toHaveBeenCalledOnce();
     });
+
     expect(onDeadLetter.mock.calls[0]![0]).toMatchObject({
       queueName: "__wkf_workflow_orders",
       messageId: "msg_1",
@@ -323,6 +334,7 @@ describe('delivery: "vercel-queue"', () => {
       attempts: 73,
       error: "Flow route answered 500: boom",
     });
+
     await world.close();
   });
 
@@ -339,6 +351,7 @@ describe('delivery: "vercel-queue"', () => {
     const route = world.createQueueHandler("__wkf_workflow_", vi.fn() as never);
 
     expect((await deliver(route, { nope: true })).status).toBe(200);
+
     await world.close();
   });
 
@@ -387,6 +400,7 @@ describe('delivery: "vercel-queue"', () => {
       error: "bad key",
       retryable: false,
     });
+
     await world.close();
   });
 
@@ -406,6 +420,7 @@ describe('delivery: "vercel-queue"', () => {
 
     expect(sent).toHaveLength(2);
     expect(results.every((result) => result.messageId !== null)).toBe(true);
+
     await world.close();
   });
 
@@ -432,6 +447,7 @@ describe('delivery: "vercel-queue"', () => {
     await expect(
       world.queue("__wkf_step_orders", { a: 1 } as never),
     ).rejects.toThrow("unauthorized");
+
     await world.close();
   });
 
@@ -447,6 +463,7 @@ describe('delivery: "vercel-queue"', () => {
 
     await world.queue("__wkf_workflow_orders", { runId: "wrun_1" });
     await world.close();
+
     expect(queries.some((text) => text.includes("claim_jobs"))).toBe(false);
   });
 });

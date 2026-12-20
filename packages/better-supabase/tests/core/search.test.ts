@@ -28,7 +28,9 @@ describe("db.$search", () => {
       .orThrow();
 
     expect(rows).toEqual([{ id: "n1", customerId: "c1" }]);
+
     const request = last();
+
     expect(request.method).toBe("POST");
     expect(request.path).toBe("/rest/v1/rpc/search_notes");
     expect(request.body).toEqual({ query: "[0.1,0.2]", k: 3 });
@@ -70,8 +72,11 @@ describe("db.$search", () => {
     const { client } = capturingClient();
     const db = betterSupabase.connect(client);
     const empty = await db.$search("notes", { vector: [] });
+
     expect(empty.error?.kind).toBe("invalid_input");
+
     const zero = await db.$search("notes", { vector: [1], k: 0 });
+
     expect(zero.error?.kind).toBe("invalid_input");
 
     const plain = betterSupabase.connect({
@@ -80,6 +85,7 @@ describe("db.$search", () => {
     });
 
     const unsupported = await plain.$search("notes", { vector: [1] });
+
     expect(unsupported.error).toMatchObject({
       kind: "invalid_request",
       message: expect.stringContaining("custom executor"),

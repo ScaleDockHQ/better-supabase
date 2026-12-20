@@ -47,6 +47,7 @@ const driveSql = (layout: Layout): string =>
 
 const fn = (sql: string, name: string): string => {
   const start = sql.indexOf(`function "better_supabase"."${name}"(`);
+
   expect(start, `${name} is rendered`).toBeGreaterThan(-1);
 
   return sql.slice(start, sql.indexOf("$$;", start));

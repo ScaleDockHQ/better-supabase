@@ -167,6 +167,7 @@ describe.skipIf(!live)("orders kitchen", () => {
         .orThrow();
 
       expect(renamed).toMatchObject({ name: "Bar & drinks", isDefault: true });
+
       await kitchen
         .saveStation({
           organizationId: org,
@@ -209,7 +210,9 @@ describe.skipIf(!live)("orders kitchen", () => {
           stationId: grill.id,
         },
       ]);
+
       const all = await kitchen.queue({ organizationId: org }).orThrow();
+
       expect(all[0]!.lines.map((item) => [item.title, item.stationId])).toEqual(
         [
           ["Burger", grill.id],
@@ -266,11 +269,13 @@ describe.skipIf(!live)("orders kitchen", () => {
         .orThrow();
 
       expect(back.readyAt).toBeUndefined();
+
       await kitchen
         .setState({ lineId: line("Fries"), state: "ready" })
         .orThrow();
 
       const [board] = await kitchen.board({ organizationId: org }).orThrow();
+
       expect(board).toMatchObject({
         orderId,
         number: "SO-1",
@@ -318,6 +323,7 @@ describe.skipIf(!live)("orders kitchen", () => {
       ]);
 
       await s.asRole(viewer);
+
       expect(
         await s.rows(
           "select 1 from better_supabase.order_line_preparations where order_id = $1",
@@ -330,6 +336,7 @@ describe.skipIf(!live)("orders kitchen", () => {
         "update better_supabase.orders set status = 'refunded' where id = $1",
         [orderId],
       );
+
       expect(hint(await kitchen.send({ orderId }))).toBe(
         "ORDERS_KITCHEN_CLOSED",
       );

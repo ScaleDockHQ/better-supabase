@@ -68,9 +68,13 @@ describe("signature proofs client", () => {
     });
 
     expect(issued.ok).toBe(true);
+
     const [sent] = sender.sent;
+
     expect(sent?.destination).toBe("a@example.com");
+
     const args = fake.calls[0]?.[1];
+
     expect(args?.["code_hash"]).toBe(
       await signatureCodeHash({ requestId: "r1", code: sent?.code ?? "" }),
     );

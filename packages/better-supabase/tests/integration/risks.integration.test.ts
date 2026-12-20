@@ -156,6 +156,7 @@ describe.skipIf(!live)("risks", () => {
       expect(detail.assessments[0]?.versionId).toBeDefined();
 
       await s.as(analyst);
+
       expect(await risks.list().orThrow()).toHaveLength(1);
       expect(
         await risks.create({ title: "Sneaky", category: "quality" }).then(hint),
@@ -186,6 +187,7 @@ describe.skipIf(!live)("risks", () => {
         "update better_supabase.risks set next_review_on = current_date - 1 where id = $1",
         [spill.id],
       );
+
       expect(await risks.notifyDueReviews().orThrow()).toBe(1);
       expect(await risks.notifyDueReviews().orThrow()).toBe(0);
 

@@ -17,6 +17,7 @@ const withOutbox = (): string =>
 describe("push module", () => {
   it("creates the devices table with RLS for the owner", () => {
     const sql = body();
+
     expect(sql).toContain('create table "better_supabase"."push_devices"');
     expect(sql).toContain(
       '"user_id" uuid not null references auth.users (id) on delete cascade',
@@ -53,7 +54,9 @@ describe("push module", () => {
 
   it("emits device events only with the outbox", () => {
     expect(body()).not.toContain("emit_event");
+
     const sql = withOutbox();
+
     expect(sql).toContain("emit_event('push.device_registered'");
     expect(sql).toContain("emit_event('push.device_unregistered'");
   });

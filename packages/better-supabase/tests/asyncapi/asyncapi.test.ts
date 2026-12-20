@@ -136,7 +136,9 @@ describe("asyncapiFormat", () => {
 
   it("validates against the official 3.0.0 and 3.1.0 schemas", () => {
     expect(problems(validatorFor("asyncapi-3.0.0.json"), doc)).toEqual([]);
+
     const v31 = api.render(asyncapiFormat, { version: "3.1" });
+
     expect(v31.document.asyncapi).toBe(SPEC_PINS.asyncapi31);
     expect(problems(validatorFor("asyncapi-3.1.0.json"), v31.document)).toEqual(
       [],
@@ -188,8 +190,10 @@ describe("asyncapiFormat", () => {
 
   it("maps the security schemes to AsyncAPI types", () => {
     const schemes = doc.components.securitySchemes ?? {};
+
     expect(schemes["supabaseApiKey"]).toMatchObject({ type: "httpApiKey" });
     expect(schemes["supabaseOAuth"]).toMatchObject({ type: "oauth2" });
+
     const flows = (schemes["supabaseOAuth"]?.["flows"] ?? {}) as Json;
 
     for (const flow of Object.values(flows)) {
@@ -218,7 +222,9 @@ describe("asyncapiFormat", () => {
     );
     expect(channels["tableTags"]?.["address"]).toBe("bsb:t:public.tags");
     expect(channels["tableTags"]).not.toHaveProperty("parameters");
+
     const message = doc.components.messages?.["tableCustomersChange"];
+
     expect(message).toMatchObject({
       name: "change",
       payload: {
@@ -302,6 +308,7 @@ describe("asyncapiFormat", () => {
     };
 
     const topics = topicsFrom(module, [module.room]);
+
     expect(Object.keys(topics)).toEqual(["room", "feed"]);
 
     const built = defineApi(betterSupabase, {
@@ -352,7 +359,9 @@ describe("asyncapiFormat", () => {
     expect(doc.components.messageTraits?.["cloudEvent"]).toMatchObject({
       headers: { properties: { "ce-specversion": { const: "1.0" } } },
     });
+
     const row = doc.components.messages?.["rowCustomersCreated"];
+
     expect(row).toMatchObject({
       name: "dev.better-supabase.row.created",
       traits: [{ $ref: "#/components/messageTraits/cloudEvent" }],
@@ -374,7 +383,9 @@ describe("asyncapiFormat", () => {
         "https://schemas.test/dev.better-supabase.row.created.json",
     });
     expect(doc.components.schemas?.["CustomersRow"]).toBeDefined();
+
     const contacts = doc.components.messages?.["rowContactsCreated"] as Json;
+
     expect((contacts["payload"] as Json)["properties"]).toMatchObject({
       row: { type: "object" },
     });
@@ -434,6 +445,7 @@ describe("asyncapiFormat: findings", () => {
 
   it("adds nothing without events", () => {
     const { document, diagnostics } = base().render(asyncapiFormat);
+
     expect(document.channels).toEqual({});
     expect(document.operations).toEqual({});
     expect(document).not.toHaveProperty("servers");
@@ -443,6 +455,7 @@ describe("asyncapiFormat: findings", () => {
 
   it("warns when Realtime channels have no server", () => {
     const { diagnostics } = base({ events: {} }).render(asyncapiFormat);
+
     expect(codes(diagnostics)).toContain("asyncapi-server-missing");
   });
 
@@ -472,6 +485,7 @@ describe("asyncapiFormat: findings", () => {
     });
 
     const doc = asyncapiFormat.lower(model, "3.0", { report: () => {} });
+
     expect(doc.servers?.["realtime"]).toMatchObject({ protocol: "ws" });
     expect(Object.keys(doc.channels)).toEqual([
       "tableCustomers",
@@ -641,6 +655,7 @@ describe("asyncapiFormat: findings", () => {
     });
 
     const doc = asyncapiFormat.lower(model, "3.1", { report: () => {} });
+
     expect(doc.components.securitySchemes?.["oidc"]).toEqual({
       type: "openIdConnect",
       openIdConnectUrl: "https://id.test",
@@ -672,6 +687,7 @@ describe("asyncapiFormat: lint", () => {
       ],
     };
     const found = codes(lint(broken as unknown as AnyAsyncApiDocument));
+
     expect(found).toEqual(
       expect.arrayContaining([
         "asyncapi-ref-unresolved",

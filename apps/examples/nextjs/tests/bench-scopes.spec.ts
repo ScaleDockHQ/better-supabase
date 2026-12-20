@@ -32,6 +32,7 @@ async function load(page: Page, variant: "plain" | "session") {
   const start: SessionStats = await before.json();
 
   await page.goto(`/bench/scopes?variant=${variant}`);
+
   // React streams each Suspense boundary into a hidden `div` before it swaps
   // the content into the list, so the id briefly exists twice; scope to the list.
   await expect(
@@ -53,6 +54,7 @@ test.beforeEach(async ({ page }) => {
   // A server's first render of the page verifies the key set and compiles its
   // routes, which is a cost of starting, not of the scopes.
   await page.goto("/bench/scopes?variant=plain");
+
   await expect(
     page.getByRole("list").getByTestId(`scope-${SCOPES - 1}`),
   ).toBeVisible();

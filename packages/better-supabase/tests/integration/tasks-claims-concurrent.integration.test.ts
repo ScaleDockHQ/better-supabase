@@ -218,6 +218,7 @@ describe.skipIf(!live)("concurrent task claims", () => {
       ]);
 
       expect(outcome).toEqual({ id: undefined });
+
       await holder.query("commit");
     } catch (error) {
       await holder.query("rollback");
@@ -286,6 +287,7 @@ describe.skipIf(!live)("concurrent task claims", () => {
       await pause.release();
 
       expect(await late).toBe(spare);
+
       await second.query("commit");
     } finally {
       await pause.release();

@@ -40,9 +40,11 @@ describe("createReplayCursor", () => {
     });
 
     expect(cursor.enabled).toBe(true);
+
     cursor.lost();
     vi.advanceTimersByTime(500);
     cursor.lost();
+
     expect(payload()).toEqual({
       access_token: "t",
       config: {
@@ -69,7 +71,9 @@ describe("createReplayCursor", () => {
 
     expect(cursor.accept({ id: "a" })).toBe(true);
     expect(cursor.accept(undefined)).toBe(true);
+
     cursor.lost();
+
     expect(cursor.rejoined()).toBe(true);
     expect(cursor.accept({ id: "a", replayed: true })).toBe(false);
     expect(overflow).not.toHaveBeenCalled();
@@ -100,8 +104,11 @@ describe("createReplayCursor", () => {
     const overflow = vi.fn();
 
     const off = createReplayCursor(channel, { enabled: false, overflow });
+
     expect(off.rejoined()).toBe(false);
+
     off.lost();
+
     expect(off.rejoined()).toBe(false);
 
     const on = createReplayCursor(channel, {
@@ -112,8 +119,11 @@ describe("createReplayCursor", () => {
 
     on.lost();
     vi.advanceTimersByTime(60 * 60 * 1000 + 1);
+
     expect(on.rejoined()).toBe(false);
+
     on.accept({ id: "x", replayed: true });
+
     expect(overflow).not.toHaveBeenCalled();
   });
 
@@ -127,7 +137,9 @@ describe("createReplayCursor", () => {
     });
 
     expect(cursor.enabled).toBe(false);
+
     cursor.lost();
+
     expect(cursor.rejoined()).toBe(false);
   });
 
@@ -144,6 +156,7 @@ describe("createReplayCursor", () => {
     });
 
     custom.lost();
+
     expect(
       (
         payload()["config"] as {
@@ -162,6 +175,7 @@ describe("createReplayCursor", () => {
     });
 
     capped.lost();
+
     expect(
       (
         payload()["config"] as {

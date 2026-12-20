@@ -10,6 +10,7 @@ const body = (modules: AnyBlocksConfig = {}) =>
 describe("ai-cache module", () => {
   it("owns the entries table, service role only", () => {
     const sql = body();
+
     expect(sql).toContain(
       'create table "better_supabase"."ai_cache_entries" (',
     );

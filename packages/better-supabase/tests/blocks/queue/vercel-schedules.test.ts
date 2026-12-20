@@ -455,6 +455,7 @@ describe("vercelScheduler", () => {
     });
 
     await raced.schedule("race", "0 4 * * *", "reports", {}, "UTC", at);
+
     expect(updates).toBe(2);
   });
 
@@ -840,6 +841,7 @@ describe("vercelQueueRoute with Vercel Schedules", () => {
       handlers: {
         reports: (payload, job) => {
           seen.push(job);
+
           expect(payload).toEqual({ kind: "weekly" });
         },
       },
@@ -857,6 +859,7 @@ describe("vercelQueueRoute with Vercel Schedules", () => {
     const run = schedules.fire("report_3aweekly", "better-supabase");
 
     vq.publish(run.topic, run.message);
+
     expect(await vq.deliver("reports")).toEqual([]);
     expect(seen[0]?.schedule).toMatchObject({
       name: "report:weekly",
@@ -1002,12 +1005,14 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
       "Europe/Amsterdam",
     );
     const stored = [...fake.space("better-supabase").values()][0];
+
     expect(stored?.expression).toEqual({
       type: "single",
       at: "2026-12-01T11:01",
     });
 
     const got = await scheduler.getSchedule?.("trial-end");
+
     expect(got).toMatchObject({ name: "trial-end", once: true, enabled: true });
     expect(got?.nextRun?.toString()).toBe("2026-12-01T10:01:00Z");
   });
@@ -1023,6 +1028,7 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
       "UTC",
       Temporal.Now.instant(),
     );
+
     expect(await scheduler.disableSchedule?.("nightly")).toBe(true);
     expect((await scheduler.getSchedule?.("nightly"))?.enabled).toBe(false);
     expect(await scheduler.enableSchedule?.("nightly")).toBe(true);
@@ -1132,6 +1138,7 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
     ).toBe(true);
 
     const got = await scheduler.getSchedule?.("block:tick");
+
     expect(got).toMatchObject({
       name: "block:tick",
       queue: "reports",
@@ -1140,6 +1147,7 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
     });
 
     fake.calls.length = 0;
+
     expect(
       (
         await jobs.ensureSchedules({
@@ -1154,6 +1162,7 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
 
     // Changing the probe triggers an update write.
     fake.calls.length = 0;
+
     expect(
       (
         await jobs.ensureSchedules({

@@ -42,6 +42,7 @@ describe.skipIf(!live)("integrations on the app's tables", () => {
 
       await vault.set(ref, "sk-1").orThrow();
       await vault.set(ref, "sk-2").orThrow();
+
       expect(
         await s.rows(
           `select provider, key, organization_id::text as organization, vault_secret_id is not null as vault
@@ -84,6 +85,7 @@ describe.skipIf(!live)("integrations on the app's tables", () => {
       ).toEqual([{ name: "Stripe", organization, hashed: true }]);
 
       await s.as("member");
+
       expect(
         await s.hint(
           "better_supabase.create_incoming_webhook($1, 'Other', 'none')",
@@ -92,6 +94,7 @@ describe.skipIf(!live)("integrations on the app's tables", () => {
       ).toBe("INCOMING_WEBHOOK_FORBIDDEN");
 
       await s.as("service");
+
       expect(
         await s.rows(
           "select id::text, tenant from better_supabase.incoming_webhook_by_token($1)",
@@ -154,6 +157,7 @@ describe.skipIf(!live)("integrations on the app's tables", () => {
       await s.value("better_supabase.create_incoming_webhook($1, 'Stripe')", [
         organization,
       ]);
+
       expect(
         await s.rows(
           `select event, payload->>'table' as "table",

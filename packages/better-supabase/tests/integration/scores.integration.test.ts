@@ -182,6 +182,7 @@ describe.skipIf(!live)("scores module in Postgres", () => {
     expect(reverted.version).toBe(3);
 
     const detail = await scores.model(model.id).orThrow();
+
     expect(detail.versions.map((v) => v.version)).toEqual([3, 2, 1]);
     expect(await scores.models().orThrow()).toEqual([
       expect.objectContaining({ key: "lead" }),
@@ -332,6 +333,7 @@ describe.skipIf(!live)("scores module in Postgres", () => {
     expect(await scores.list({ on: lead }).orThrow()).toHaveLength(1);
 
     await session.as(outsider);
+
     expect((await scores.list({ on: lead })).error?.hint).toBe(
       "SCORES_FORBIDDEN",
     );
@@ -362,12 +364,14 @@ describe.skipIf(!live)("scores module in Postgres", () => {
     ).toBe("SCORES_SUBJECT_MISMATCH");
 
     await owned.saveModel({ id: model!.id, enabled: false }).orThrow();
+
     expect(
       (await owned.compute({ modelKey: "lead", subject: lead, fields: {} }))
         .error?.hint,
     ).toBe("SCORES_MODEL_DISABLED");
 
     await session.as(outsider);
+
     expect((await scoresFor(tenant).model(model!.id)).error?.kind).toBe(
       "not_found",
     );

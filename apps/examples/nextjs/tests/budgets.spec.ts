@@ -18,6 +18,7 @@ for (const entry of openableRoutes(ROUTES)) {
     const renders = await expectDbBudget(page, {
       during: async () => {
         await page.goto(entry.url);
+
         await expect(
           page.getByRole("heading", { level: 1 }).first(),
         ).toBeVisible();

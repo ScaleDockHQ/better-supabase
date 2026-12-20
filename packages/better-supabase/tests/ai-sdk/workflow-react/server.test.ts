@@ -12,6 +12,7 @@ describe("ai-sdk/workflow-react react-server build", () => {
 
   it("explains that the durable hooks run in Client Components only", () => {
     const hint = /Client Components only/;
+
     expect(() =>
       server.durableTransport({
         api: "/api/chat",

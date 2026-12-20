@@ -204,7 +204,9 @@ describe("createMcp", () => {
       "echo",
       "whoami",
     ]);
+
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
+
     expect(byName.get("customers_list")?.annotations).toMatchObject({
       readOnlyHint: true,
     });
@@ -338,7 +340,9 @@ describe("createMcp", () => {
 
   it("serves 2026-07-28 requests without a handshake", async () => {
     expect(MCP_PROTOCOL_VERSION).toBe("2026-07-28");
+
     const discover = await (await modern(1, "server/discover")).json();
+
     expect(discover.result).toMatchObject({
       supportedVersions: [
         "2026-07-28",
@@ -354,7 +358,9 @@ describe("createMcp", () => {
         "io.modelcontextprotocol/serverInfo": { name: "crm", version: "1.0.0" },
       },
     });
+
     const list = await (await modern(2, "tools/list")).json();
+
     expect(list.result).toMatchObject({
       ttlMs: expect.any(Number),
       cacheScope: "private",
@@ -374,7 +380,9 @@ describe("createMcp", () => {
       structuredContent: { id: USER },
       resultType: "complete",
     });
+
     const removed = await modern(4, "initialize");
+
     expect(removed.status).toBe(404);
     expect((await modern(5, "ping")).status).toBe(404);
   });
@@ -444,7 +452,9 @@ describe("createMcp", () => {
     );
 
     expect(response.status).toBe(403);
+
     const challenge = response.headers.get("www-authenticate") ?? "";
+
     expect(challenge).toMatch(/^Bearer error="insufficient_scope", /);
     expect(challenge).toContain('scope="openid crm.read"');
     expect(challenge).toContain(
@@ -493,6 +503,7 @@ describe("createMcp", () => {
       );
 
     const denied = await call({ client_id: "agent", scope: "openid" });
+
     expect(denied.status).toBe(403);
     expect(denied.headers.get("www-authenticate")).toContain(
       'scope="openid crm.read"',
@@ -599,6 +610,7 @@ describe("createMcp", () => {
     );
 
     vi.unstubAllGlobals();
+
     expect(response.status).toBe(503);
     expect(response.headers.get("www-authenticate")).toBeNull();
     expect(await response.json()).toMatchObject({ kind: "network" });
@@ -1071,12 +1083,70 @@ describe("createMcp table tool meta", () => {
     };
 
     expect(await names()).toEqual(["tags_list"]);
+
     mcp.tool({
       name: "echo",
       description: "Echo.",
       permission: null,
       run: () => null,
     });
+
+    expect(await names()).toEqual(["tags_list", "echo"]);
+  });
+
+  it("does not keep a visible list that a registration overtook", async () => {
+    const betterSupabase = createSupabase(schema);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let entered = false;
+
+    const mcp = createMcp(betterSupabase, {
+      env,
+      auth: { jwks: signer.jwks },
+      name: "crm",
+      version: "1.0.0",
+      resources: { tags: { operations: ["list"] } },
+      visible: async () => {
+        entered = true;
+        await promise;
+
+        return true;
+      },
+    });
+
+    const token = await signer.sign({ sub: USER });
+
+    const names = async () => {
+      const response = await mcp.fetch(
+        new Request(ENDPOINT, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        }),
+      );
+
+      const { result } = (await response.json()) as {
+        result: { tools: { name: string }[] };
+      };
+
+      return result.tools.map((tool) => tool.name);
+    };
+
+    const first = names();
+    await vi.waitFor(() => {
+      expect(entered).toBe(true);
+    });
+    mcp.tool({
+      name: "echo",
+      description: "Echo.",
+      permission: null,
+      run: () => null,
+    });
+    resolve();
+    await first;
+
     expect(await names()).toEqual(["tags_list", "echo"]);
   });
 });
@@ -1210,6 +1280,7 @@ describe("createMcp list budgets and untrusted rows", () => {
     ]);
 
     const again = await call(mcp, "tags_list", {});
+
     expect(again.content[0]?.text).not.toContain(String(tagName));
   });
 
@@ -1460,6 +1531,7 @@ describe("createMcp result budgets and untrusted results per tool kind", () => {
     const result = await call(mcpWith(), "tags_get", { id: tag("x").id });
 
     const { data, after } = split(result.content[0]?.text ?? "");
+
     expect(data).toMatchObject({ name: INJECTION });
     expect(after).toBe("");
   });
@@ -1555,12 +1627,14 @@ describe("createMcp result budgets and untrusted results per tool kind", () => {
     expect(after).toContain("narrower arguments");
 
     const whole = await call(mcp, "read_big_note", {});
+
     expect(split(whole.content[0]?.text ?? "")).toEqual({
       data: { note: INJECTION, body: "b".repeat(4000) },
       after: "",
     });
 
     const status = await call(mcp, "status", {});
+
     expect(status.content[0]?.text).toBe('{"up":true}');
   });
 
@@ -1749,6 +1823,7 @@ describe("createMcp CORS", () => {
 
   it("refuses another site's origin and gives it no CORS headers", async () => {
     const response = await open.fetch(preflight("https://app.test"));
+
     expect(response.status).toBe(403);
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
 
@@ -1788,6 +1863,7 @@ describe("createMcp CORS", () => {
 
   it("answers a listed origin's preflight", async () => {
     const response = await listed.fetch(preflight("https://claude.test"));
+
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-methods")).toBe(
       "POST, OPTIONS",
@@ -1799,12 +1875,15 @@ describe("createMcp CORS", () => {
 
   it("echoes only a listed origin", async () => {
     const ok = await listed.fetch(preflight("https://claude.test"));
+
     expect(ok.status).toBe(204);
     expect(ok.headers.get("access-control-allow-origin")).toBe(
       "https://claude.test",
     );
     expect(ok.headers.get("vary")).toBe("Origin");
+
     const refused = await listed.fetch(preflight("https://evil.test"));
+
     expect(refused.status).toBe(403);
     expect(refused.headers.get("access-control-allow-origin")).toBeNull();
   });
@@ -1931,6 +2010,7 @@ describe("tool schemas per protocol version", () => {
   it("sends draft-07 schemas to 2025-06-18 and 2025-03-26 clients", async () => {
     for (const headers of [{ "mcp-protocol-version": "2025-06-18" }, {}]) {
       const tools = await list(headers);
+
       expect(tools.get("pair")?.inputSchema).toMatchObject({
         properties: {
           pair: { items: [{ type: "string" }, { type: "number" }] },

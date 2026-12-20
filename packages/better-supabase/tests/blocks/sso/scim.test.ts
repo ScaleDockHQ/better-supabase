@@ -323,9 +323,12 @@ describe("scimHandler", () => {
   it("creates a user with Location, meta and an ETag", async () => {
     const { send } = setup();
     const created = await send("POST", "/Users", bjensen);
+
     expect(created.status).toBe(201);
     expect(created.headers.get("content-type")).toBe("application/scim+json");
+
     const id = String(created.body["id"]);
+
     expect(created.headers.get("location")).toBe(
       `https://app.test/scim/v2/Users/${id}`,
     );
@@ -382,12 +385,15 @@ describe("scimHandler", () => {
     }
 
     const all = await send("GET", "/Users?count=10");
+
     expect(all.body).toMatchObject({
       totalResults: 3,
       itemsPerPage: 2,
       startIndex: 1,
     });
+
     const second = await send("GET", "/Users?startIndex=3");
+
     expect(second.body.Resources.map((r) => r["userName"])).toEqual([
       "c@acme.test",
     ]);
@@ -401,7 +407,9 @@ describe("scimHandler", () => {
       "a@acme.test",
       "b@acme.test",
     ]);
+
     const projected = await send("GET", "/Users?attributes=userName&count=1");
+
     expect(Object.keys(projected.body.Resources[0]!).toSorted()).toEqual([
       "id",
       "schemas",
@@ -461,7 +469,9 @@ describe("scimHandler", () => {
 
     expect(failed.status).toBe(400);
     expect(failed.body["scimType"]).toBe("noTarget");
+
     const unchanged = await send("GET", `/Users/${id}`);
+
     expect(unchanged.body["displayName"]).toBeUndefined();
 
     const patched = await send("PATCH", `/Users/${id}`, {
@@ -562,6 +572,7 @@ describe("scimHandler", () => {
   it("deletes, then answers 404 for the user", async () => {
     const { send } = setup();
     const id = String((await send("POST", "/Users", bjensen)).body["id"]);
+
     expect((await send("DELETE", `/Users/${id}`)).status).toBe(204);
 
     for (const method of ["GET", "DELETE", "PATCH"]) {
@@ -580,10 +591,13 @@ describe("scimHandler", () => {
   it("keeps each token to its organization", async () => {
     const { send } = setup();
     const id = String((await send("POST", "/Users", bjensen)).body["id"]);
+
     expect(
       (await send("GET", `/Users/${id}`, undefined, { token: "org-b" })).status,
     ).toBe(404);
+
     const other = await send("GET", "/Users", undefined, { token: "org-b" });
+
     expect(other.body["totalResults"]).toBe(0);
   });
 
@@ -607,7 +621,9 @@ describe("scimHandler", () => {
     });
 
     expect(group.status).toBe(201);
+
     const gid = String(group.body["id"]);
+
     expect(group.body["members"]).toEqual([
       {
         value: a,
@@ -629,7 +645,9 @@ describe("scimHandler", () => {
         .map((m) => String(m["value"]))
         .toSorted((x, y) => x.localeCompare(y)),
     ).toEqual([a, b].toSorted((x, y) => x.localeCompare(y)));
+
     const user = await send("GET", `/Users/${b}`);
+
     expect(user.body["groups"]).toEqual([
       {
         value: gid,
@@ -715,9 +733,12 @@ describe("scimHandler", () => {
     });
 
     const missing = await send("GET", "/Users", undefined, { token: null });
+
     expect(missing.status).toBe(401);
     expect(missing.headers.get("www-authenticate")).toBe('Bearer realm="SCIM"');
+
     const invalid = await send("GET", "/Users", undefined, { token: "nope" });
+
     expect(invalid.status).toBe(401);
     expect(invalid.headers.get("www-authenticate")).toContain(
       'error="invalid_token"',
@@ -731,26 +752,35 @@ describe("scimHandler", () => {
     expect(
       (await send("GET", "/Users", undefined, { token: "narrow" })).status,
     ).toBe(403);
+
     const busy = await send("GET", "/Users", undefined, { token: "busy" });
+
     expect(busy.status).toBe(429);
     expect(busy.headers.get("retry-after")).toBe("30");
   });
 
   it("answers other routes and bad bodies with SCIM errors", async () => {
     const { send } = setup();
+
     expect((await send("GET", "/Me")).status).toBe(501);
     expect((await send("POST", "/Bulk", {})).status).toBe(501);
     expect((await send("GET", "/Widgets")).status).toBe(404);
     expect((await send("GET", "/Users/a/b")).status).toBe(404);
     expect((await send("DELETE", "/Users")).status).toBe(405);
+
     const syntax = await send("POST", "/Users", "{not json");
+
     expect(syntax.body).toMatchObject({
       status: "400",
       scimType: "invalidSyntax",
     });
+
     const schemaless = await send("POST", "/Users", { userName: "x" });
+
     expect(schemaless.body["scimType"]).toBe("invalidSyntax");
+
     const nameless = await send("POST", "/Users", { schemas: [USER] });
+
     expect(nameless.body["scimType"]).toBe("invalidValue");
 
     const both = await send(
@@ -785,6 +815,7 @@ describe("scimHandler", () => {
       schemas: [PATCH],
       Operations: [{ op: "replace", path: "displayName", value: "B" }],
     });
+
     expect(events).toHaveLength(1);
 
     expect((await send("DELETE", `/Users/${id}`)).status).toBe(204);

@@ -164,9 +164,11 @@ describe("createSso", () => {
       .orThrow();
 
     expect(updated).toMatchObject({ autoJoinRole: "member", enforceSso: true });
+
     await sso
       .updateDomain({ domainId: "d1", settings: { autoJoinRole: null } })
       .orThrow();
+
     expect(calls.at(-1)).toEqual([
       "update_organization_domain",
       { id: "d1", auto_join_role: null, enforce_sso: false },
@@ -248,6 +250,7 @@ describe("dohResolver", () => {
 
     const { fetch } = fakeFetch(() => answers.shift()!);
     const resolve = dohResolver({ fetch });
+
     expect(await resolve("a.test")).toEqual([]);
     await expect(resolve("a.test")).rejects.toThrow("failed with status 2");
     await expect(resolve("a.test")).rejects.toThrow("failed with 502");
@@ -280,6 +283,7 @@ describe("createSsoAdmin", () => {
       kind: "invalid_request",
       hint: "SSO_DOMAIN_RECORD_MISSING",
     });
+
     records = ["better-supabase-domain-verification=abc"];
 
     const verified = await admin
@@ -300,6 +304,7 @@ describe("createSsoAdmin", () => {
     });
 
     const result = await unknown.verifyDomain({ domainId: "d1" });
+
     expect(!result.ok && result.error.kind).toBe("not_found");
 
     const failing = createSsoAdmin({
@@ -308,6 +313,7 @@ describe("createSsoAdmin", () => {
     });
 
     const failed = await failing.verifyDomain({ domainId: "d1" });
+
     expect(!failed.ok && failed.error).toMatchObject({
       kind: "network",
       message: "dns down",
@@ -357,7 +363,9 @@ describe("createSsoAdmin", () => {
       "https://project.test/auth/v1/admin/sso/providers",
     );
     expect(requests[0]?.init.method).toBe("POST");
+
     const headers = new Headers(requests[0]?.init.headers);
+
     expect(headers.get("apikey")).toBe("sb_secret_x");
     expect(headers.get("authorization")).toBe("Bearer sb_secret_x");
     expect(JSON.parse(String(requests[0]?.init.body))).toEqual({
@@ -383,12 +391,14 @@ describe("createSsoAdmin", () => {
     expect(requests[1]?.url).toBe(
       "https://project.test/auth/v1/admin/sso/providers/p1",
     );
+
     await admin
       .updateSamlProvider({
         providerId: "p1",
         input: { domains: ["acme.test"] },
       })
       .orThrow();
+
     expect(calls.at(-1)?.[1]["metadata_url"]).toBe("https://idp.test/metadata");
 
     const removed = await admin

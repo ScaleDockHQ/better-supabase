@@ -57,6 +57,7 @@ describe("createPasskeyController", () => {
     );
 
     await flush();
+
     expect(view().passkeys).toEqual([
       {
         id: "p1",
@@ -70,6 +71,7 @@ describe("createPasskeyController", () => {
     expect(view().passkeys?.map((each) => each.id)).toEqual(["p1", "p2"]);
 
     await view().rename({ passkeyId: "p2", name: "Phone" });
+
     expect(passkey.update).toHaveBeenCalledWith({
       passkeyId: "p2",
       friendlyName: "Phone",
@@ -77,8 +79,10 @@ describe("createPasskeyController", () => {
     expect(view().passkeys?.[1]?.name).toBe("Phone");
 
     await view().remove("p1");
+
     expect(view().passkeys?.map((each) => each.id)).toEqual(["p2"]);
     expect(view().pending).toBe(false);
+
     unmount();
   });
 
@@ -97,6 +101,7 @@ describe("createPasskeyController", () => {
     );
 
     await flush();
+
     expect(await view().remove("nope")).toMatchObject({
       ok: false,
       error: { code: "passkey_not_found" },
@@ -105,6 +110,7 @@ describe("createPasskeyController", () => {
       ok: false,
       error: { code: "MFA_PASSKEY_REGISTER_UNSUPPORTED" },
     });
+
     unmount();
   });
 
@@ -123,9 +129,13 @@ describe("createPasskeyController", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ code: "no_session" });
+
     view().dismiss();
+
     expect(view().error).toBeUndefined();
+
     unmount();
   });
 
@@ -156,16 +166,20 @@ describe("createPasskeyController details", () => {
     );
 
     await flush();
+
     expect(view().passkeys?.[0]?.name).toBeUndefined();
 
     const signal = new AbortController().signal;
     await view().register({ signal });
+
     expect(register).toHaveBeenCalledWith({ options: { signal } });
 
     const first = view().refresh();
     const second = view().refresh();
     await Promise.all([first, second]);
+
     expect(view().passkeys?.length).toBe(2);
+
     unmount();
   });
 });

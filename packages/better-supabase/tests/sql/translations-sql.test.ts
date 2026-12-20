@@ -94,6 +94,7 @@ describe("translation functions on Postgres", { timeout: 60_000 }, () => {
     await connection?.driver.exec(
       `select set_config('request.headers', '{"accept-language":"nl-BE,nl;q=0.9,en;q=0.8"}', false)`,
     );
+
     expect(await text(`public.bsb_request_locale()`)).toBe("nl-BE");
     expect(await text(`public.bsb_translate(${value}, null, 'en')`)).toBe(
       "Stoel",
@@ -102,6 +103,7 @@ describe("translation functions on Postgres", { timeout: 60_000 }, () => {
     await connection?.driver.exec(
       `select set_config('bsb.locale', 'en', false)`,
     );
+
     expect(await text(`public.bsb_translate(${value}, null, 'en')`)).toBe(
       "Chair",
     );

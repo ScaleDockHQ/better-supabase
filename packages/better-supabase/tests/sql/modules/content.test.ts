@@ -160,10 +160,14 @@ describe("content module", () => {
       .join("\n");
 
     expect(sql).not.toContain("create table");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(CONTENT.build(context, {})).toBe("");
+
     const [contract] = customContracts(["content"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "create_content_entry",

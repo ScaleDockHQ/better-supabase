@@ -99,7 +99,9 @@ describe("frameworkRegistry", () => {
     expect(frameworkRegistry([qwik]).detect({ "@builder.io/qwik": "1" })).toBe(
       qwik,
     );
+
     const resolved = frameworkRegistry([qwik]).bindings;
+
     expect(frameworkRegistry(resolved).names).toEqual(
       resolved.map((b) => b.name),
     );
@@ -196,6 +198,7 @@ describe("init", () => {
     );
 
     const [plain] = baseFiles(context, "snake", false);
+
     expect(plain?.contents).not.toContain("hooks:");
   });
 });

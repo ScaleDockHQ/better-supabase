@@ -76,6 +76,7 @@ describe("drive access requests", () => {
     await createDrive({ transport: transport({}), recordAccess: port })
       .accessRequests({ nodeId: "n1" })
       .orThrow();
+
     expect(port.records.mock.calls[0]![0]).toMatchObject({
       subjectType: "drive_node",
     });

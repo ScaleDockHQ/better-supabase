@@ -52,11 +52,13 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
 
   it("webhook-timestamp is integer seconds since the epoch", async () => {
     const signed = await signWebhook(SECRET, { id: "msg_1", body: "{}" });
+
     expect(signed["webhook-timestamp"]).toMatch(/^\d{10}$/);
   });
 
   it("verifies the reference vector and returns the parsed payload", async () => {
     const result = await verify({ headers: headers(), body: BODY });
+
     expect(result).toMatchObject({
       ok: true,
       data: { id: ID, payload: { test: 2_432_232_314 } },
@@ -79,6 +81,7 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
 
   it("supports key rotation with several secrets", async () => {
     const other = `whsec_${btoa("a-different-secret-value")}`;
+
     expect(
       (await verify({ headers: headers(), body: BODY }, [other, SECRET])).ok,
     ).toBe(true);
@@ -103,6 +106,7 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
 
   it("rejects a tampered body, id or missing headers with 401", async () => {
     const tampered = await verify({ headers: headers(), body: '{"test": 1}' });
+
     expect(tampered.error).toMatchObject({
       kind: "unauthorized",
       status: 401,
@@ -160,6 +164,7 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
 
   it("reads the secret as base64 after the whsec_ prefix", async () => {
     const bare = SECRET.slice("whsec_".length);
+
     expect((await verify({ headers: headers(), body: BODY }, bare)).ok).toBe(
       true,
     );
@@ -211,9 +216,12 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
     };
 
     const input = { headers: headers(), body: BODY };
+
     expect((await verifyWebhook(input, SECRET, { now, seen })).ok).toBe(true);
     expect(ids.get(ID)?.epochMilliseconds).toBe((TIMESTAMP + 300) * 1000);
+
     const replay = await verifyWebhook(input, SECRET, { now, seen });
+
     expect(replay.error).toMatchObject({
       kind: "conflict",
       status: 409,
@@ -238,6 +246,7 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
       now,
       seen: counting,
     });
+
     expect(asked).toBe(0);
 
     const broken = await verifyWebhook(
@@ -267,6 +276,7 @@ describe(`Standard Webhooks ${SPEC_PINS.standardWebhooks}`, () => {
 
     const ids = new Set<string>();
     const seen = (id: string) => ids.has(id) || (ids.add(id), false);
+
     expect(
       (await verifyStripeWebhook(input, "whsec_stripe", { now, seen })).ok,
     ).toBe(true);

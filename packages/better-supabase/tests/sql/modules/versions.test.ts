@@ -43,6 +43,7 @@ describe("versions module", () => {
 
   it("refuses restores when no subject can take one", () => {
     const sql = sqlOf(withSubjects({ file: { table: "public.files" } }));
+
     expect(sql).not.toContain("restoring_version', 'on'");
   });
 
@@ -71,6 +72,7 @@ describe("versions module", () => {
 
   it("uses the keep and debounce options", () => {
     const sql = sqlOf(withSubjects(undefined, { keep: 7, debounce: 60 }));
+
     expect(sql).toContain("limit 7");
     expect(sql).toContain("make_interval(secs => 60)");
   });

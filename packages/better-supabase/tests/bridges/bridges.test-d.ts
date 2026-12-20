@@ -44,6 +44,7 @@ describe("bridges", () => {
 
   it("types the React Router context value", () => {
     const middleware = toReactRouter([entry], "key" as const);
+
     expectTypeOf<Parameters<typeof middleware>[0]["context"]["set"]>()
       .parameter(1)
       .toEqualTypeOf<Keys>();

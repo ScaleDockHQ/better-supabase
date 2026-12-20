@@ -17,9 +17,11 @@ describe("aiMessageSchema", () => {
     expect(AI_MESSAGE_SCHEMA_ID).toBe(
       "https://unpkg.com/better-supabase/schemas/ai-message-v2.json",
     );
+
     expectTypeOf<AiMessagePartType>().toEqualTypeOf<
       (typeof AI_MESSAGE_PART_TYPES)[number]
     >();
+
     expect(AI_MESSAGE_PART_TYPES).toHaveLength(9);
     expect(aiMessageSchema["~standard"]).toMatchObject({
       version: 1,

@@ -247,6 +247,7 @@ describe("BS107 without the tenant plugin", () => {
     });
 
     const findings = await run("BS107", context(snap));
+
     expect(findings.map((finding) => finding.target)).toEqual([
       "public.notes",
       "public.tags",
@@ -404,6 +405,7 @@ describe("BS204, BS210, BS301", () => {
     );
 
     const targets = findings.map((finding) => finding.target);
+
     expect(targets).toContain("billing.invoices.organization_id");
     expect(targets).toContain("public.customers.workspace_id");
     expect(targets).toContain("public.profiles.user_id");
@@ -475,6 +477,7 @@ describe("BS204, BS210, BS301", () => {
     });
 
     const sources = [{ path: "a.ts", text: "db.x.aggregate({})" }];
+
     expect(await run("BS210", context(withSetting("on"), { sources }))).toEqual(
       [],
     );
@@ -687,8 +690,11 @@ describe("generated and module files (BS303, BS304)", () => {
   it("reports missing and stale generated files", async () => {
     const ctx = rooted();
     const files = await renderFiles(ctx.config, ctx.snapshot);
+
     expect(files.length).toBeGreaterThanOrEqual(2);
+
     const missing = await run("BS303", ctx);
+
     expect(missing.map((finding) => finding.message)).toEqual(
       files.map(
         (file) => `${file.path} is missing. Run \`better-supabase gen\`.`,
@@ -699,6 +705,7 @@ describe("generated and module files (BS303, BS304)", () => {
     await write(files[0]!.path, files[0]!.contents);
     await write(files[1]!.path, "// edited\n");
     const stale = await run("BS303", ctx);
+
     expect(stale).toEqual([
       expect.objectContaining({
         severity: "error",
@@ -790,6 +797,7 @@ describe("generated and module files (BS303, BS304)", () => {
 
     const ctx = rooted(config);
     const missing = await run("BS304", ctx);
+
     expect(missing.length).toBeGreaterThanOrEqual(2);
 
     const synced = await runSql(ctx.config, parseArgs(["sync"], SQL_ARGS));
@@ -807,11 +815,13 @@ describe("generated and module files (BS303, BS304)", () => {
 
   it("checks the SQL modules in blocks", async () => {
     expect(await run("BS304", rooted())).toEqual([]);
+
     const ctx = rooted({ blocks: ["updated-at", "audit"] });
 
     const files = renderBlocks(ctx.config.blockNames, moduleLayout(ctx.config));
 
     const missing = await run("BS304", ctx);
+
     expect(missing.map((finding) => finding.target)).toEqual(
       files.map((file) => file.path),
     );
@@ -839,6 +849,7 @@ describe("generated and module files (BS303, BS304)", () => {
     expect(migrations[0]!.message).toContain("then `supabase migration up`.");
 
     const data = files.find((file) => file.kind === "data")!;
+
     expect(
       missing.find((finding) => finding.target === data.path)!.message,
     ).toContain("which also writes the rows into a migration");
@@ -855,6 +866,7 @@ describe("generated and module files (BS303, BS304)", () => {
       audit!.path,
       audit!.contents.replace("create table", "-- changed\ncreate table"),
     );
+
     expect(await run("BS304", ctx)).toEqual([
       expect.objectContaining({
         target: audit!.path,
@@ -869,6 +881,7 @@ describe("generated and module files (BS303, BS304)", () => {
         .replace(/^-- @bsb-hash .*\n/m, "")
         .replace("create schema", "-- older\ncreate schema"),
     );
+
     expect(await run("BS304", ctx)).toEqual([
       expect.objectContaining({
         target: audit!.path,
@@ -931,6 +944,7 @@ describe("generated and module files (BS303, BS304)", () => {
     ]);
 
     await write(tags.path, `${tags.contents}\n-- mine\n`);
+
     expect((await run("BS304", ctx))[0]!.message).toContain(
       "is left from a block that is no longer installed, and it was edited by hand",
     );
@@ -943,6 +957,7 @@ describe("generated and module files (BS303, BS304)", () => {
     });
 
     const missing = await run("BS304", ctx);
+
     expect(missing.map((finding) => finding.message)).toEqual(
       ["prelude", "updated-at", "memberships", "mfa"].map(
         (module) =>
@@ -969,6 +984,7 @@ describe("generated and module files (BS303, BS304)", () => {
           "-- @bsb-block memberships@1",
         ),
     );
+
     expect(await run("BS304", ctx)).toEqual([]);
     expect(await run("BS311", ctx)).toEqual([
       expect.objectContaining({
@@ -986,7 +1002,9 @@ describe("generated and module files (BS303, BS304)", () => {
 
     const files = renderBlocks(["pgtap"], moduleLayout(ctx.config));
     const test = files.find((file) => file.kind === "test");
+
     expect(test).toBeDefined();
+
     await write(
       "supabase/migrations/20200101000000_better_supabase_modules.sql",
       files
@@ -994,10 +1012,13 @@ describe("generated and module files (BS303, BS304)", () => {
         .map((file) => file.contents)
         .join("\n"),
     );
+
     expect((await run("BS304", ctx)).map((finding) => finding.target)).toEqual([
       test!.path,
     ]);
+
     await write(test!.path, test!.contents);
+
     expect(await run("BS304", ctx)).toEqual([]);
   });
 
@@ -1014,6 +1035,7 @@ describe("generated and module files (BS303, BS304)", () => {
     );
 
     await write(file!.path, file!.contents.replace(/^-- @bsb-block .*\n/m, ""));
+
     expect(await run("BS304", ctx)).toEqual([]);
     expect(await run("BS311", ctx)).toEqual([
       expect.objectContaining({
@@ -1024,7 +1046,9 @@ describe("generated and module files (BS303, BS304)", () => {
         ),
       }),
     ]);
+
     await write(file!.path, file!.contents);
+
     expect(await run("BS311", ctx)).toEqual([]);
   });
 
@@ -1065,6 +1089,7 @@ describe("generated and module files (BS303, BS304)", () => {
 
   it("skips the read-sets module when the read sets could not be loaded", async () => {
     const ctx = rooted({ blocks: ["read-sets"] });
+
     expect(
       (await run("BS304", { ...ctx, readSets: { skipped: "no config" } })).map(
         (finding) => finding.message,
@@ -1236,6 +1261,7 @@ describe("module upgrades (BS309, BS310)", () => {
     });
 
     const findings = await run("BS310", context(snap));
+
     expect(findings).toEqual([
       expect.objectContaining({
         target: "public.notes.handle_updated_at",
@@ -2730,6 +2756,7 @@ describe("subject registry (BS331, BS332)", () => {
 
   it("warns about a subject table without RLS", async () => {
     const config = { recordTypes: { note: { table: "notes" } } };
+
     expect(await run("BS332", context(base, {}, config))).toEqual([]);
 
     const open = snapshot((tables) => {
@@ -3989,6 +4016,7 @@ describe("legacy migra engine (BS316)", () => {
   it("stays quiet when sql.workflow chooses migra or migrations", async () => {
     const legacy = { configToml: toml("[db]\n"), sqlFiles: [schema] };
     const [unset] = await run("BS316", context(base, legacy));
+
     expect(unset!.message).toContain(
       'To stay on migra, set `database.sql.workflow: "migra"` in better-supabase.config.ts.',
     );
@@ -4005,6 +4033,7 @@ describe("legacy migra engine (BS316)", () => {
 
   it("passes pg-delta projects and projects without declarative schemas", async () => {
     const pgdelta = toml("[experimental.pgdelta]\nenabled = true\n");
+
     expect(
       await run(
         "BS316",
@@ -4091,6 +4120,7 @@ describe("tables without an audit trigger (BS315)", () => {
         (finding) => finding.target,
       ),
     ).toEqual([first]);
+
     const tagged = context(base, {}, { blocks: exempt });
 
     recordMappingTags(tagged.config, {
@@ -4103,6 +4133,7 @@ describe("tables without an audit trigger (BS315)", () => {
 
   it("skips exempt globs, the app's tables a block runs over and projects without the module", async () => {
     const [first = "", ...rest] = publicTables;
+
     expect(
       await run(
         "BS315",
@@ -4427,6 +4458,7 @@ describe("soft-delete columns reactions read (BS213)", () => {
       findings.filter((finding) => finding.target === "public.projects");
 
     const bare = projects(await run("BS213", context()));
+
     expect(bare).toHaveLength(1);
     expect(bare[0]).toMatchObject({
       message: expect.stringContaining("authenticated may update deleted_at."),
@@ -4866,7 +4898,9 @@ describe("config.toml auth settings (BS401, BS402, BS403)", () => {
         context(base, { configToml: toml('[db]\ndriver = "pglite"\n') }),
       ),
     ).toEqual([]);
+
     const nested = toml("[auth]\njwt_expiry = 7200\n");
+
     expect(
       (await run("BS402", context(base, { configToml: nested })))[0]!.location,
     ).toEqual({ file: "supabase/config.toml", line: 2 });
@@ -4913,6 +4947,7 @@ describe("peer versions (BS601)", () => {
     ];
 
     const findings = await run("BS601", context(base, { peers }));
+
     expect(findings).toEqual([
       expect.objectContaining({
         code: "BS601",

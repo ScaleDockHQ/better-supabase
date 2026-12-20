@@ -41,6 +41,7 @@ describe.skipIf(!live)("memory owners, tenants and limits", () => {
           ns: mine,
         })
         .orThrow();
+
       expect(
         await memory.core
           .view({
@@ -63,6 +64,7 @@ describe.skipIf(!live)("memory owners, tenants and limits", () => {
       );
 
       await s.asRole(other);
+
       expect(
         await memory.core
           .view({
@@ -79,6 +81,7 @@ describe.skipIf(!live)("memory owners, tenants and limits", () => {
       ).toBe(0);
 
       await s.asRole(owner);
+
       expect(
         await memory.core
           .view({
@@ -122,6 +125,7 @@ describe.skipIf(!live)("memory owners, tenants and limits", () => {
       );
 
       await s.asRole(member);
+
       expect(
         await memory.core
           .view({
@@ -158,6 +162,7 @@ describe.skipIf(!live)("memory owners, tenants and limits", () => {
           content: "prefers short answers",
         })
         .orThrow();
+
       expect(
         await memory.core
           .view({ organizationId: null, path: "/memories/me.md" })
@@ -239,6 +244,7 @@ describe.skipIf(!live)("memory owners, tenants and limits", () => {
       await s.sql.queryRaw(
         "update better_supabase.memories set archived_at = now() - interval '40 days' where archived_at is not null",
       );
+
       expect(
         await memory.archival
           .purge({ retentionDays: 30, organizationId: first })

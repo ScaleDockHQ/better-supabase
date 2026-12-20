@@ -35,10 +35,12 @@ describe("createPlanPickerController", () => {
     const calls = options();
     const { view, unmount } = mount(createPlanPickerController(calls));
     await flush();
+
     expect(view().plans?.map((plan) => plan.key)).toEqual(["free", "pro"]);
     expect(view().current).toBe("free");
 
     const started = view().choose("pro");
+
     expect(view().pending).toBe("pro");
     expect((await started).ok).toBe(true);
     expect(calls.checkout).toHaveBeenCalledExactlyOnceWith("pro");
@@ -50,6 +52,7 @@ describe("createPlanPickerController", () => {
 
     expect((await view().choose("free")).ok).toBe(true);
     expect(calls.checkout).toHaveBeenCalledExactlyOnceWith("pro");
+
     unmount();
   });
 
@@ -59,6 +62,7 @@ describe("createPlanPickerController", () => {
     const { view, unmount } = mount(createPlanPickerController(calls));
     await flush();
     await view().choose("pro");
+
     expect(calls.open).not.toHaveBeenCalled();
     expect(calls.load).toHaveBeenCalledTimes(2);
 
@@ -66,6 +70,7 @@ describe("createPlanPickerController", () => {
       err(dbError("unsupported", "No billing module")),
     );
     const refused = await view().choose("pro");
+
     expect(refused.ok).toBe(false);
     expect(view().error?.message).toBe("No billing module");
     expect(view().pending).toBeUndefined();
@@ -73,12 +78,15 @@ describe("createPlanPickerController", () => {
     calls.open.mockImplementationOnce(() => {
       throw new Error("blocked");
     });
+
     expect((await view().choose("pro")).ok).toBe(false);
     expect(view().error?.message).toBe("blocked");
 
     calls.load.mockRejectedValueOnce(new Error("offline"));
     await view().refresh();
+
     expect(view().error?.message).toBe("offline");
+
     unmount();
   });
 
@@ -93,15 +101,18 @@ describe("createPlanPickerController", () => {
     );
 
     await flush();
+
     expect(calls.load).not.toHaveBeenCalled();
     expect(view().plans).toHaveLength(1);
     expect(view().current).toBe("pro");
+
     unmount();
 
     const signedOut = options();
     mount(
       createPlanPickerController({ ...signedOut, auth: fakeAuth(SIGNED_OUT) }),
     ).unmount();
+
     expect(signedOut.load).not.toHaveBeenCalled();
   });
 
@@ -121,7 +132,9 @@ describe("createPlanPickerController", () => {
     await view().refresh();
     release();
     await flush();
+
     expect(view().plans).toHaveLength(2);
+
     unmount();
   });
 });

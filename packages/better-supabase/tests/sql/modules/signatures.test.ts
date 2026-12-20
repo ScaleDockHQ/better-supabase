@@ -34,7 +34,9 @@ describe("signatures module", () => {
   it("decides an approval step only with the approvals module", () => {
     expect(sqlOf(BASE)).not.toContain("decide_approval");
     expect(sqlOf(BASE)).toContain("SIGNATURE_APPROVAL_UNSUPPORTED");
+
     const linked = sqlOf(["approvals", ...BASE]);
+
     expect(linked).toContain(`"better_supabase"."approval_eligible"(`);
     expect(linked).toContain(`"better_supabase"."decide_approval"(`);
     expect(linked).toContain("SIGNATURE_APPROVAL_NOT_FOUND");
@@ -44,7 +46,9 @@ describe("signatures module", () => {
     expect(sqlOf(BASE)).toContain(
       "a drawn signature needs the attachments module for its image",
     );
+
     const images = sqlOf(["attachments", ...BASE]);
+
     expect(images).toContain(`from "better_supabase"."attachments" a`);
     expect(images).toContain("SIGNATURE_IMAGE_NOT_FOUND");
   });
@@ -67,8 +71,11 @@ describe("signatures module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { signatures: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     const [contract] = customContracts(["signatures"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "create_signature_request",
       "sign_signature",
@@ -105,6 +112,7 @@ describe("signatures module", () => {
 
   it("checks a request's meaning against options.meanings", () => {
     const sql = sqlOf(BASE);
+
     expect(sql).toContain(`"meaning" text,`);
     expect(sql).toContain(`"meaning" text`);
     expect(sql).toContain(

@@ -71,7 +71,9 @@ describe.skipIf(!live)("inbox module", () => {
         tenant: org,
       });
       expect(opened.threadId).toBe(`inbox:${widget.id}:${opened.id}`);
+
       const [job] = await claim(s, "inbox_bot");
+
       expect(job?.message.payload).toMatchObject({
         conversation_id: opened.id,
         thread_id: opened.threadId,
@@ -88,6 +90,7 @@ describe.skipIf(!live)("inbox module", () => {
         open: 1,
         unassigned: 1,
       });
+
       await inbox.messages
         .note({
           conversationId: opened.id,
@@ -116,7 +119,9 @@ describe.skipIf(!live)("inbox module", () => {
           .typing({ conversationId: opened.id })
           .orThrow(),
       ).toBe(true);
+
       await inbox.conversations.markRead(opened.id).orThrow();
+
       expect(
         (await inbox.conversations.list({ tenant: org }).orThrow())[0]?.unread,
       ).toBe(false);
@@ -134,7 +139,9 @@ describe.skipIf(!live)("inbox module", () => {
       expect(await inbox.messages.get(reply.id).orThrow()).toMatchObject({
         body: "It is under Billing.",
       });
+
       await inbox.conversations.markRead(opened.id).orThrow();
+
       expect(
         (await inbox.conversations.getConversation(opened.id).orThrow())
           .contactReadAt,
@@ -146,15 +153,18 @@ describe.skipIf(!live)("inbox module", () => {
       });
 
       expect(note.ok ? undefined : note.error.kind).toBe("forbidden");
+
       await inbox.messages
         .send({ conversationId: opened.id, input: { body: "Thanks" } })
         .orThrow();
       const own = await inbox.conversations.list({ tenant: org }).orThrow();
+
       expect(
         own.map((conversation) => [conversation.id, conversation.inbox]),
       ).toEqual([[opened.id, null]]);
 
       await s.asRole(viewer);
+
       expect(
         await inbox.conversations.getConversation(opened.id).orNull(),
       ).toBeNull();
@@ -167,6 +177,7 @@ describe.skipIf(!live)("inbox module", () => {
       expect(blocked.ok).toBe(false);
 
       await s.asRole(owner);
+
       expect(
         (await inbox.conversations.getConversation(opened.id).orThrow())
           .contactReadAt,
@@ -188,7 +199,9 @@ describe.skipIf(!live)("inbox module", () => {
             .orThrow()
         ).assigneeId,
       ).toBe(member.id);
+
       await inbox.conversations.resolve(opened.id).orThrow();
+
       expect(
         (await inbox.conversations.reopen(opened.id).orThrow()).status,
       ).toBe("open");
@@ -227,9 +240,13 @@ describe.skipIf(!live)("inbox module", () => {
             .orThrow()
         ).authorType,
       ).toBe("contact");
+
       const erase = await inbox.purgeContact(opened.contactId);
+
       expect(erase.ok ? undefined : erase.error.kind).toBe("forbidden");
+
       await s.asRole(owner);
+
       expect(await inbox.purgeContact(opened.contactId).orThrow()).toEqual({
         conversations: 1,
         messages: 4,
@@ -282,15 +299,19 @@ describe.skipIf(!live)("inbox module", () => {
             .orThrow()
         ).duplicate,
       ).toBe(true);
+
       const [pending] = await inbox.inbound.pending().orThrow();
+
       expect(pending).toMatchObject({
         id: stored.id,
         adapter: "whatsapp",
         headers: { "x-hub": "1" },
       });
+
       await inbox.inbound
         .setStatus({ id: stored.id, status: "processed" })
         .orThrow();
+
       expect(await inbox.inbound.pending().orThrow()).toEqual([]);
 
       const input = {
@@ -301,6 +322,7 @@ describe.skipIf(!live)("inbox module", () => {
       };
 
       const first = await inbox.inbound.record(input).orThrow();
+
       expect(first).toMatchObject({
         created: true,
         duplicate: false,
@@ -321,6 +343,7 @@ describe.skipIf(!live)("inbox module", () => {
         .orThrow();
 
       const [outbound] = await claim(s, "inbox_outbound");
+
       expect(outbound?.message.payload).toMatchObject({ message_id: reply.id });
 
       await s.service();
@@ -332,6 +355,7 @@ describe.skipIf(!live)("inbox module", () => {
           status: "sent",
         })
         .orThrow();
+
       expect(
         await inbox.deliveries
           .setStatus({
@@ -354,9 +378,11 @@ describe.skipIf(!live)("inbox module", () => {
 
       expect(mirrored.authorType).toBe("bot");
       expect(await claim(s, "inbox_outbound")).toEqual([]);
+
       await s.rows(
         "update better_supabase.inbox_inbound_events set received_at = now() - interval '2 days'",
       );
+
       expect(await inbox.inbound.purge({ olderThan: "1 day" }).orThrow()).toBe(
         1,
       );
@@ -395,21 +421,26 @@ describe.skipIf(!live)("inbox module", () => {
 
       // A processing row is held by its lease.
       await setStatus("processing", { lease: 300 });
+
       expect(await inbox.inbound.pending().orThrow()).toEqual([]);
 
       // Once the lease ran out the row is offered again.
       await s.rows(
         "update better_supabase.inbox_inbound_events set lock_expires_at = now() - interval '1 second'",
       );
+
       expect(await inbox.inbound.pending().orThrow()).toHaveLength(1);
 
       // A failure waits for its retry delay, and the attempts count starts.
       await setStatus("processing", { lease: 300 });
       await setStatus("failed", { retryIn: 3600 });
+
       expect(await inbox.inbound.pending().orThrow()).toEqual([]);
+
       await s.rows(
         "update better_supabase.inbox_inbound_events set available_at = now() - interval '1 second'",
       );
+
       expect(await inbox.inbound.pending().orThrow()).toHaveLength(1);
       expect(await inbox.inbound.pending({ maxAttempts: 2 }).orThrow()).toEqual(
         [],
@@ -464,6 +495,7 @@ describe.skipIf(!live)("inbox module", () => {
       ).toMatchObject({ status: "read" });
 
       await s.asRole(owner);
+
       expect(
         (
           await inbox.conversations
@@ -558,11 +590,13 @@ describe.skipIf(!live)("inbox module", () => {
         .orThrow();
 
       await inbox.messages.cancelScheduled(dropped.id).orThrow();
+
       expect(
         (await inbox.messages.scheduled(opened.id).orThrow()).map(
           (row) => row.id,
         ),
       ).toEqual([scheduled.id]);
+
       await inbox.conversations
         .snooze({ conversationId: opened.id, until: later })
         .orThrow();
@@ -580,6 +614,7 @@ describe.skipIf(!live)("inbox module", () => {
       expect(await inbox.messages.scheduled().orThrow()).toEqual([]);
 
       const jobs = await claim(s, "inbox_schedule");
+
       expect(jobs).toEqual([]);
 
       const queued = await s.rows<{ type: string }>(
@@ -599,6 +634,7 @@ describe.skipIf(!live)("inbox module", () => {
         "update better_supabase.inbox_conversations set snooze_expires_at = now() - interval '1 minute' where id = $1",
         [opened.id],
       );
+
       expect(await inbox.publishDue().orThrow()).toBe(1);
       expect(await inbox.wakeSnoozed().orThrow()).toBe(1);
 
@@ -641,6 +677,7 @@ describe.skipIf(!live)("chat-sdk-state module", () => {
       await s.service();
       const state = createSupabaseState({ transport: sqlTransport(s.sql) });
       const report = await testChatState(state, { message: createTestMessage });
+
       expect(report.checks.filter((check) => !check.ok)).toEqual([]);
       expect(await state.purge()).toBeGreaterThanOrEqual(0);
     } finally {
@@ -697,6 +734,7 @@ describe.skipIf(!live)("chat-sdk-state module", () => {
           credentialRef: ref("b"),
         })
         .orThrow();
+
       expect(revoked).toEqual([ref("a")]);
       expect(
         (await installations.get("slack", "T1").orThrow())?.credentialRef,

@@ -18,20 +18,8 @@ const PROPERTY_RUNS = 300;
  * `fc.assert` with the fixed seed and run count. A failure throws with the
  * shrunk counterexample, the seed and the path to replay it.
  */
-export function assertProperty<Ts>(
-  property: fc.IProperty<Ts>,
-  parameters: fc.Parameters<Ts> = {},
-): void {
-  fc.assert(property, {
-    seed: PROPERTY_SEED,
-    numRuns: PROPERTY_RUNS,
-    ...parameters,
-  });
-}
-
-/** `assertProperty` for an async property. */
-export async function assertAsyncProperty<Ts>(
-  property: fc.IAsyncProperty<Ts>,
+export async function assertProperty<Ts>(
+  property: fc.Property<Ts>,
   parameters: fc.Parameters<Ts> = {},
 ): Promise<void> {
   await fc.assert(property, {

@@ -102,6 +102,7 @@ describe("driveTree", () => {
 
   it("groups loaded nodes under the root and their folders", () => {
     const tree = driveTree(nodes);
+
     expect(tree.rootItemId).toBe(DRIVE_ROOT);
     expect(tree.getChildren(DRIVE_ROOT)).toEqual(["f1", "n2"]);
     expect(tree.getChildren("f1")).toEqual(["n1", "f2"]);
@@ -112,12 +113,15 @@ describe("driveTree", () => {
     expect(tree.name("f1")).toBe("Projects");
     expect(tree.name("missing")).toBe("");
     expect(tree.getItem("n1")?.name).toBe("plan.pdf");
+
     tree.getChildren("f1").push("x");
+
     expect(tree.getChildren("f1")).toEqual(["n1", "f2"]);
   });
 
   it("roots the tree at a folder", () => {
     const tree = driveTree(nodes.slice(1, 3), "f1");
+
     expect(tree.rootItemId).toBe("f1");
     expect(tree.getChildren("f1")).toEqual(["n1", "f2"]);
     expect(tree.isFolder("f1")).toBe(true);

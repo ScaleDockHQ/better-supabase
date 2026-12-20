@@ -77,7 +77,15 @@ const BEARER_SESSION_TTL_MS = 30_000;
 interface SessionChecks {
   readonly ended: Map<string, { status: "ended" | "banned"; exp: number }>;
   readonly active: Map<string, { userId: string; until: number }>;
-  readonly pending: Map<string, Promise<SessionStatus>>;
+  readonly pending: Map<
+    string,
+    { readonly promise: Promise<SessionStatus>; readonly userId: string }
+  >;
+  /**
+   * Bumped by `forgetActiveSessions`, so a check that started before it does
+   * not recache.
+   */
+  forgotten?: Map<string, number>;
 }
 
 /**
@@ -88,9 +96,22 @@ function sessionChecks(): SessionChecks {
   // SAFETY: CHECKS is a module symbol, so nothing else writes to that global slot.
   const scope = globalThis as { [CHECKS]?: SessionChecks };
 
-  scope[CHECKS] ??= { ended: new Map(), active: new Map(), pending: new Map() };
+  scope[CHECKS] ??= {
+    ended: new Map(),
+    active: new Map(),
+    pending: new Map(),
+    forgotten: new Map(),
+  };
 
-  return scope[CHECKS];
+  const checks = scope[CHECKS];
+
+  checks.forgotten ??= new Map();
+
+  return checks;
+}
+
+function forgottenOf(checks: SessionChecks, userId: string): number {
+  return checks.forgotten?.get(userId) ?? 0;
 }
 
 /** Sets `key`, first dropping expired entries and then the oldest at the limit. */
@@ -164,11 +185,19 @@ export function endTokenSession(
  * in this process, so their next bearer request asks Auth again.
  */
 export function forgetActiveSessions(userId: string): void {
-  const { active } = sessionChecks();
+  const checks = sessionChecks();
 
-  for (const [key, entry] of active) {
+  checks.forgotten?.set(userId, forgottenOf(checks, userId) + 1);
+
+  for (const [key, entry] of checks.active) {
     if (entry.userId === userId) {
-      active.delete(key);
+      checks.active.delete(key);
+    }
+  }
+
+  for (const [key, entry] of checks.pending) {
+    if (entry.userId === userId) {
+      checks.pending.delete(key);
     }
   }
 }
@@ -180,6 +209,7 @@ export function clearSessionChecks(): void {
   checks.ended.clear();
   checks.active.clear();
   checks.pending.clear();
+  checks.forgotten?.clear();
 }
 
 /** The verified user a bearer check reads. */
@@ -229,16 +259,21 @@ export async function bearerSessionEnded(
     return undefined;
   }
 
+  const started = forgottenOf(checks, check.user.id);
   let pending = checks.pending.get(key);
 
   if (!pending) {
-    pending = ask().finally(() => {
-      checks.pending.delete(key);
+    const promise = ask().finally(() => {
+      if (checks.pending.get(key)?.promise === promise) {
+        checks.pending.delete(key);
+      }
     });
+
+    pending = { promise, userId: check.user.id };
     checks.pending.set(key, pending);
   }
 
-  const status = await pending;
+  const status = await pending.promise;
 
   switch (status) {
     case "active": {
@@ -249,7 +284,7 @@ export async function bearerSessionEnded(
         check.expiresAt === null ? Infinity : check.expiresAt * 1000,
       );
 
-      if (until > now) {
+      if (until > now && forgottenOf(checks, check.user.id) === started) {
         bounded(
           checks.active,
           key,

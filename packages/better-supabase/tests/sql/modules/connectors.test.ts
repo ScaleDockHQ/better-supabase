@@ -23,6 +23,7 @@ describe("connectors module", () => {
 
   it("keeps one active grant per user and server, holding only a credential_ref", () => {
     const sql = body();
+
     expect(sql).toContain("connector_grants_active_idx");
     expect(sql).toContain('"credential_ref" jsonb not null');
     expect(sql).not.toMatch(/access_token|refresh_token/);

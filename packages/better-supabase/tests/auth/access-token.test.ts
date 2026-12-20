@@ -192,7 +192,9 @@ describe("accessTokenResolver", () => {
     expect(await resolver.resolve(request(await first.sign()))).toMatchObject({
       kind: "user",
     });
+
     served = rotated.jwks;
+
     expect(
       await resolver.resolve(request(await rotated.sign({ jti: "jti-2" }))),
     ).toMatchObject({ kind: "user" });
@@ -339,9 +341,11 @@ describe("accessTokenResolver", () => {
 
     const token = await sign();
     const first = await resolver.resolve(request(token));
+
     expect(await resolver.resolve(request(token))).toEqual(first);
 
     current += 2 * 3600 * 1000;
+
     expect(await resolver.resolve(request(token))).toMatchObject({
       kind: "invalid",
     });

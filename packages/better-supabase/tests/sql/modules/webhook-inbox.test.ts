@@ -28,6 +28,7 @@ describe("webhook-inbox module", () => {
 
   it("owns its table in managed mode and refuses renames there", () => {
     const sql = moduleBody("webhook-inbox")!;
+
     expect(sql).toContain("create table better_supabase.webhook_inbox");
     expect(sql).toContain("returns jsonb");
     expect(sql).toContain("'id', w.id, 'source', w.source");
@@ -42,6 +43,7 @@ describe("webhook-inbox module", () => {
 
   it("runs over the app's table with renamed and missing columns", () => {
     const sql = overApp();
+
     expect(sql).not.toContain('create table if not exists "public"');
     expect(sql).toContain('insert into "public"."inbound_events"');
     expect(sql).toContain("pg_catalog.pg_advisory_xact_lock");

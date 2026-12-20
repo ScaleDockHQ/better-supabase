@@ -29,6 +29,7 @@ const METADATA = "https://tools.test/.well-known/oauth-protected-resource/mcp";
 describe("RFC 9728 OAuth 2.0 Protected Resource Metadata", () => {
   it("serves the metadata at the well-known path with the resource path appended (section 3.1)", async () => {
     const response = await server().fetch(new Request(METADATA));
+
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
   });

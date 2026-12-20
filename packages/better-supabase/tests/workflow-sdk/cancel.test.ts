@@ -57,6 +57,7 @@ describe("cancelTenantRuns", () => {
   it("cancels one by one without cancelMany", async () => {
     cancel.mockRejectedValueOnce(new Error("no"));
     const result = await cancelTenantRuns("t1", { world: worldOf({}) });
+
     expect(result).toMatchObject({
       ok: true,
       data: { requested: 3, cancelled: 2, failed: ["c"] },

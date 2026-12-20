@@ -40,6 +40,7 @@ describe("createAnnouncements", () => {
     );
 
     const [first] = await client.listActive("org").orThrow();
+
     expect(first).toMatchObject({
       id: "a1",
       severity: "info",
@@ -49,7 +50,9 @@ describe("createAnnouncements", () => {
     });
     expect(first?.endsAt?.toString()).toBe("2026-01-02T00:00:00Z");
     expect(call.mock.calls[0]?.[2]).toEqual({ tenant: "org" });
+
     await client.listActive();
+
     expect(call.mock.calls[1]?.[2]).toEqual({ tenant: null });
     expect(await client.dismiss("a1").orThrow()).toBe(true);
   });
@@ -118,6 +121,7 @@ describe("createAnnouncements", () => {
       announcementId: "a1",
       input: { endsAt: null, href: null },
     });
+
     expect(call.mock.calls.slice(2).map((c) => c[2])).toEqual([
       { id: "a1", fields: { audience: "all", targets: [] } },
       { id: "a1", fields: { audience: "role", targets: ["admin"] } },
@@ -145,14 +149,17 @@ describe("createAnnouncements", () => {
     );
 
     const archived = await client.archive("a1").orThrow();
+
     expect(archived.archivedAt?.toString()).toBe("2026-01-05T00:00:00Z");
     expect(call.mock.calls[0]?.slice(1)).toEqual([
       "archive_announcement",
       { id: "a1" },
     ]);
     expect((await client.restore("a1").orThrow()).archivedAt).toBeUndefined();
+
     await client.list();
     await client.list({ includeArchived: true });
+
     expect(call.mock.calls.slice(2).map((c) => c[2])).toEqual([
       { include_archived: false },
       { include_archived: true },

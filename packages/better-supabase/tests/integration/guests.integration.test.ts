@@ -73,11 +73,13 @@ describe.skipIf(!live)("guests", () => {
       expect(invite.token).toMatch(/^[0-9a-f]{64}$/u);
 
       await s.asRole(intruder);
+
       expect(
         await guests.accept(invite.token!).then((r) => !r.ok && r.error.hint),
       ).toBe("GUEST_EMAIL_MISMATCH");
 
       await s.asRole(client);
+
       expect(await guests.accept(invite.token!).orThrow()).toMatchObject({
         status: "active",
         userId: client.id,
@@ -100,15 +102,18 @@ describe.skipIf(!live)("guests", () => {
       ).toEqual([client.email]);
 
       await s.asRole(client);
+
       expect(
         await guests.can({ subject: doc, action: "comment" }).orThrow(),
       ).toBe(true);
       expect(
         await guests.can({ subject: doc, action: "upload" }).orThrow(),
       ).toBe(false);
+
       await comments
         .create({ subject: doc, comment: { body: "Looks good to me" } })
         .orThrow();
+
       expect(
         (await comments.list({ subject: doc }).orThrow()).map(
           (row) => row.body,
@@ -133,6 +138,7 @@ describe.skipIf(!live)("guests", () => {
       await s.asRole(owner);
       await guests.revoke(invite.id).orThrow();
       await s.asRole(client);
+
       expect(await guests.can({ subject: doc }).orThrow()).toBe(false);
       expect(await guests.mine().orThrow()).toEqual([]);
 

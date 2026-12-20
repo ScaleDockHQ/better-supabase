@@ -192,9 +192,13 @@ describe("inboxAdapter", () => {
 
   it("guards its webhook", async () => {
     const closed = setup();
+
     expect((await closed.adapter.handleWebhook(job("m1"))).status).toBe(401);
+
     const denied = setup({ verify: false });
+
     expect((await denied.adapter.handleWebhook(job("m1"))).status).toBe(401);
+
     const open = setup({ verify: true });
     await open.adapter.initialize(open.chat);
 
@@ -204,6 +208,7 @@ describe("inboxAdapter", () => {
       );
 
     const unreadable = await bad("nope");
+
     expect(unreadable.status).toBe(400);
     expect(isProblem(await unreadable.json())).toBe(true);
     expect((await bad("{}")).status).toBe(400);
@@ -211,9 +216,11 @@ describe("inboxAdapter", () => {
 
   it("dispatches only the conversation's contact messages", async () => {
     const { adapter, chat } = setup();
+
     await expect(
       adapter.dispatch({ conversation_id: "c1", message_id: "m1" }),
     ).rejects.toThrow(/initialize/);
+
     await adapter.initialize(chat);
     const processMessage = vi.spyOn(chat, "processMessage");
 
@@ -222,7 +229,9 @@ describe("inboxAdapter", () => {
     }
 
     expect(processMessage).not.toHaveBeenCalled();
+
     await adapter.dispatch({ conversation_id: "c1", message_id: "m1" });
+
     expect(processMessage).toHaveBeenCalledWith(
       adapter,
       "inbox:i1:c1",
@@ -243,7 +252,9 @@ describe("inboxAdapter", () => {
     );
 
     expect(waited).toHaveLength(1);
+
     await Promise.all(waited);
+
     expect(processMessage).toHaveBeenCalledWith(
       adapter,
       "inbox:i2:c1",
@@ -257,6 +268,7 @@ describe("inboxAdapter", () => {
       { conversation_id: "c1", message_id: "m1" },
       { waitUntil: (task) => logged.push(task) },
     );
+
     await expect(Promise.all(logged)).resolves.toBeDefined();
 
     processMessage.mockRejectedValueOnce(new Error("handler"));
@@ -268,11 +280,13 @@ describe("inboxAdapter", () => {
         propagateHandlerErrors: true,
       },
     );
+
     await expect(Promise.all(propagated)).rejects.toThrow("handler");
   });
 
   it("reports the concurrency scope it was given", () => {
     const { transport } = fakeTransport({});
+
     expect(
       inboxAdapter({ inbox: createInbox({ transport }) }),
     ).not.toHaveProperty("getConcurrencyScope");
@@ -292,6 +306,7 @@ describe("inboxAdapter", () => {
     });
 
     expect(posted).toMatchObject({ id: "sent", threadId: "inbox:i1:c1" });
+
     await adapter.postMessage("inbox:i1:c1", "plain");
     await adapter.postMessage("inbox:i1:c1", { raw: "raw" });
     await adapter.postMessage("inbox:i1:c1", {
@@ -343,8 +358,11 @@ describe("inboxAdapter", () => {
 
   it("reads messages and threads", async () => {
     const { adapter } = setup();
+
     expect(await adapter.fetchMessage?.("inbox:i1:c1", "other")).toBeNull();
+
     const one = await adapter.fetchMessage?.("inbox:i1:c1", "m1");
+
     expect(one?.author).toMatchObject({
       userName: "visitor",
       isBot: false,
@@ -358,7 +376,9 @@ describe("inboxAdapter", () => {
 
     expect(page.messages.map((message) => message.id)).toEqual(["a", "c"]);
     expect(page.nextCursor).toBe(AT);
+
     const last = page.messages[1];
+
     expect(last?.author).toMatchObject({
       userName: "Ops",
       isBot: true,
@@ -381,7 +401,9 @@ describe("inboxAdapter", () => {
     expect(
       (await adapter.fetchMessages("inbox:i1:c1")).nextCursor,
     ).toBeUndefined();
+
     const thread = await adapter.fetchThread("inbox:i1:c1");
+
     expect(thread).toMatchObject({
       isDM: true,
       metadata: { inboxId: "i1", botMode: "bot" },
@@ -390,6 +412,7 @@ describe("inboxAdapter", () => {
     expect(adapter.isDM?.("inbox:i1:c1")).toBe(true);
     expect(adapter.channelIdFromThreadId("inbox:i1:c1")).toBe("inbox:i1");
     expect(thread.channelId).toBe("inbox:i1");
+
     const raw = one?.raw;
 
     if (raw === undefined) {
@@ -415,7 +438,9 @@ describe("inboxAdapter", () => {
       expect.objectContaining({ after: AT, max: 3 }),
     );
     expect(page.nextCursor).toBe(AT);
+
     await adapter.fetchMessages("inbox:i1:c1", { direction: "forward" });
+
     expect(call).toHaveBeenLastCalledWith(
       expect.anything(),
       "list_inbox_messages",
@@ -439,6 +464,7 @@ describe("inboxAdapter", () => {
     const { adapter } = setup({ download });
     const page = await adapter.fetchMessages("inbox:i1:c1");
     const file = page.messages.at(-1)?.attachments[0];
+
     expect(await file?.fetchData?.()).toBe(bytes);
     expect(download).toHaveBeenCalledWith(
       expect.objectContaining({ id: "f1", status: "clean" }),
@@ -459,10 +485,12 @@ describe("inboxAdapter", () => {
 
     const plain = setup();
     const posted = await plain.adapter.stream?.("inbox:i1:c1", source());
+
     expect(posted?.raw.body).toBe("Hello");
 
     const stored = setup({ streams: true });
     const resumable = await stored.adapter.stream?.("inbox:i1:c1", source());
+
     expect(resumable?.raw.metadata["stream_id"]).toMatch(/^inbox:c1:/);
 
     async function* empty() {
@@ -470,6 +498,7 @@ describe("inboxAdapter", () => {
     }
 
     const none = await plain.adapter.stream?.("inbox:i1:c1", empty());
+
     expect(none?.id).toMatch(/^empty:/);
     expect(none?.raw.body).toBe("");
     expect(posted?.raw.metadata["ai_generated"]).toBe(true);
@@ -492,13 +521,17 @@ describe("inboxAdapter", () => {
     }
 
     const dropped = setup();
+
     expect(dropped.adapter.supportsReasoningChunks).toBe(true);
+
     const plain = await dropped.adapter.stream?.("inbox:i1:c1", source());
+
     expect(plain?.raw.body).toBe("Answer");
     expect(plain?.raw.metadata["reasoning"]).toBeUndefined();
 
     const kept = setup({ reasoning: "metadata" });
     const posted = await kept.adapter.stream?.("inbox:i1:c1", source());
+
     expect(posted?.raw.body).toBe("Answer");
     expect(posted?.raw.metadata["reasoning"]).toBe("think hard");
   });
@@ -542,6 +575,7 @@ describe("inboxAdapter", () => {
       message_id: "m1",
       action_id: "chat:stop",
     });
+
     expect(abortTurn).toHaveBeenCalledWith("inbox:i1:c1");
     expect(processAction).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -559,6 +593,7 @@ describe("inboxAdapter", () => {
       emoji: "👍",
       added: true,
     });
+
     expect(processReaction).toHaveBeenCalledWith(
       expect.objectContaining({
         added: true,
@@ -589,6 +624,7 @@ describe("inboxAdapter", () => {
       files,
       aiGenerated: true,
     });
+
     expect(upload).toHaveBeenCalledWith(
       { id: "att1", bucket: "b", path: "p" },
       expect.objectContaining({ name: "a.txt" }),
@@ -603,6 +639,7 @@ describe("inboxAdapter", () => {
 
   it("sends nothing for an unknown thread", async () => {
     const { adapter } = setup();
+
     await expect(adapter.postMessage("slack:x", "hi")).rejects.toThrow(
       /not an inbox thread id/,
     );
@@ -658,6 +695,7 @@ describe("inboxAdapter identities", () => {
     });
 
     await adapter.dispatch(linkedJob);
+
     expect(principalByIdentity).toHaveBeenCalledWith(inboxIdentityOf("ct1"));
     expect(ticketFor).toHaveBeenCalledWith("u1");
     expect(seen).toEqual(["ticket:u1"]);
@@ -670,6 +708,7 @@ describe("inboxAdapter identities", () => {
     ]) {
       const { adapter, ticketFor, seen } = identitySetup(target);
       await adapter.dispatch(linkedJob);
+
       expect(ticketFor).not.toHaveBeenCalled();
       expect(seen).toEqual([undefined]);
     }
@@ -682,8 +721,11 @@ describe("inboxAdapter identities", () => {
     });
 
     await adapter.dispatch(linkedJob);
+
     expect(seen).toEqual(["ticket:u1"]);
+
     const [message] = messages;
+
     expect(message && adapter.ticketOf(message)).toBeUndefined();
   });
 });
@@ -715,7 +757,9 @@ describe("inboxAdapter optional methods", () => {
 
   it("opens a bot conversation as a DM only with dmInbox", async () => {
     expect("openDM" in extras().adapter).toBe(false);
+
     const { adapter, call } = extras("dm");
+
     expect(await adapter.openDM?.("ct1")).toBe("inbox:dm:c9");
     expect(call).toHaveBeenCalledWith(
       expect.anything(),
@@ -745,6 +789,7 @@ describe("inboxAdapter optional methods", () => {
 
   it("describes a channel and rejects other ids", async () => {
     const { adapter } = extras();
+
     expect(await adapter.fetchChannelInfo?.("inbox:i1")).toEqual({
       id: "inbox:i1",
       isDM: true,

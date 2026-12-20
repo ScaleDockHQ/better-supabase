@@ -55,6 +55,7 @@ describe("toDraft07", () => {
   it("converts nested subschemas in every applicator", () => {
     const nested = { $ref: "#/$defs/x" };
     const lowered = { $ref: "#/definitions/x" };
+
     expect(
       toDraft07({
         anyOf: [nested, { type: "null" }],

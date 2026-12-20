@@ -178,6 +178,7 @@ describe("createAssets", () => {
     expect(created.archivedAt).toBeUndefined();
 
     const bare = await assets.createLocation({ kind: "site", name: "HQ" });
+
     expect(bare.ok).toBe(true);
 
     const updated = await assets
@@ -208,6 +209,7 @@ describe("createAssets", () => {
     await assets.archiveLocation("l0").orThrow();
 
     const detail = await assets.location("l1").orThrow();
+
     expect(detail).toMatchObject({
       path: [{ id: "l0", kind: "site", name: "HQ" }],
       locations: 2,
@@ -215,6 +217,7 @@ describe("createAssets", () => {
     });
 
     expect(await assets.locations().orThrow()).toHaveLength(2);
+
     await assets
       .locations({ parentId: "l0", includeArchived: true, pageSize: 10 })
       .orThrow();
@@ -347,6 +350,7 @@ describe("createAssets", () => {
     expect(retired.retiredAt?.toString()).toBe(AT);
 
     expect((await assets.page().orThrow()).items).toHaveLength(2);
+
     await assets
       .page({
         q: "mbp",
@@ -356,6 +360,7 @@ describe("createAssets", () => {
       .orThrow();
 
     const detail = await assets.asset("a1").orThrow();
+
     expect(detail).toMatchObject({
       locationPath: [{ id: "l1", kind: "building", name: "B1" }],
       links: {
@@ -610,6 +615,7 @@ describe("createAssets", () => {
       .orThrow();
 
     const history = await assets.assignments({ assetId: "a1" }).orThrow();
+
     expect(history[0]).toMatchObject({
       assignee: { type: "member", id: "u2" },
       note: "for travel",
@@ -617,6 +623,7 @@ describe("createAssets", () => {
     });
     expect(history[1]?.note).toBeUndefined();
     expect(history[1]?.releasedAt).toBeUndefined();
+
     await assets.assignments({ assetId: "a1", pageSize: 3 }).orThrow();
 
     expect(fake.calls.map(([fn, args]) => [fn, args])).toEqual([
@@ -743,6 +750,7 @@ describe("createAssets", () => {
         .link({ target: { type: "task", id: "w1" }, assetId: "a1" })
         .orThrow(),
     ).toEqual({ type: "task", id: "w1", assetId: "a1" });
+
     await assets
       .link({ target: { type: "booking_resource", id: "r1" }, assetId: null })
       .orThrow();

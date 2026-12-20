@@ -382,7 +382,9 @@ describe("stripePayments", () => {
       .orThrow();
 
     expect(refund.amount).toEqual(money(600n, "EUR"));
+
     const read = await provider.get?.(payment.id).orThrow();
+
     expect(read?.refunded).toEqual(money(600n, "EUR"));
   });
 
@@ -409,6 +411,7 @@ describe("stripePayments", () => {
     for (const [stripe, ours] of Object.entries(statuses)) {
       intent.status = stripe;
       const read = await provider.get?.(payment.id).orThrow();
+
       expect(read?.status).toBe(ours);
       expect(read?.redirectUrl).toBe("https://bank.test/pay");
     }
@@ -429,12 +432,15 @@ describe("stripePayments", () => {
     });
 
     expect(made).toBe(0);
+
     await provider.createPayment({ amount: money(1n, "EUR"), reference: "r" });
+
     expect(made).toBe(1);
   });
 
   it("checks its apiVersion and refuses older versions", () => {
     const { provider } = setup();
+
     expect(paymentProviderOf(provider)).toBe(provider);
 
     for (const badVersion of [0, 1, 2]) {
@@ -558,6 +564,7 @@ describe("stripePayments webhooks", () => {
 describe("Stripe errors", () => {
   it("map to DbError kinds", () => {
     const raw = { message: "m" };
+
     expect(stripeError(new Stripe.errors.StripeCardError(raw))).toMatchObject({
       kind: "raised",
       hint: "PAYMENT_DECLINED",

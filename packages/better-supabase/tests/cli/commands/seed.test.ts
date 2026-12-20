@@ -41,6 +41,7 @@ describe("seed", () => {
 
   it("rejects a module without a seed", async () => {
     await write("supabase/seed.mjs", "export const seed = 1;\n");
+
     expect(await seed(["--entry", "supabase/seed.mjs"])).toEqual({
       code: 1,
       errorCode: "invalid_input",
@@ -92,6 +93,7 @@ describe("seed", () => {
     ]);
 
     const open = fakeConnect(db.pg);
+
     await expect(
       seed(["--entry", "supabase/seed.mjs", "--yes"], open),
     ).rejects.toThrow("duplicate key");
@@ -141,13 +143,16 @@ describe("seed", () => {
       '[db.seed]\nsql_paths = ["./seed.sql"]\n',
     );
     const asked = await seed(["--entry", "supabase/seed.mjs"]);
+
     expect(asked.output).toContain(
       '  sql_paths = ["./seed.sql", "./seeds/000_better_supabase.sql"]',
     );
+
     await write(
       "supabase/config.toml",
       '[db.seed]\nsql_paths = ["./seeds/*"]\n',
     );
+
     expect((await seed(["--entry", "supabase/seed.mjs"])).output).toBe(
       "Unchanged supabase/seeds/000_better_supabase.sql (2 tables)",
     );
@@ -335,6 +340,7 @@ describe("seed", () => {
       });
 
       await run(argv, open, withOrganizations(), remote, requests);
+
       expect(requests).toEqual([
         {
           effect: "database-write",

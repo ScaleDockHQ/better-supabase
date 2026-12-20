@@ -135,7 +135,9 @@ describe("useCommandSearch", () => {
     expect(press({ metaKey: true, shiftKey: true })).not.toHaveBeenCalled();
     expect(press({ metaKey: true })).toHaveBeenCalledWith();
     expect(view.result.open).toBe(true);
+
     await settle();
+
     expect(view.result.groups.map((group) => group.key)).toEqual([
       "favorites",
       "recents",
@@ -144,9 +146,13 @@ describe("useCommandSearch", () => {
       { max_results: 3, types: ["note"] },
       { max_results: 3, types: ["note"] },
     ]);
+
     press({ key: "K", ctrlKey: true });
+
     expect(view.result.open).toBe(false);
+
     view.unmount();
+
     expect(keyWindow.removeEventListener).toHaveBeenCalledWith(
       "keydown",
       expect.any(Function),
@@ -160,9 +166,12 @@ describe("useCommandSearch", () => {
 
     view.result.setOpen(true);
     view.result.setQuery("  rev ");
+
     expect(view.result.loading).toBe(true);
     expect(rpc.calls.some((call) => call.fn === "search")).toBe(false);
+
     await settle();
+
     expect(view.result.loading).toBe(false);
     expect(view.result.results).toHaveLength(2);
     expect(view.result.groups.map((group) => group.key)).toEqual([
@@ -175,8 +184,11 @@ describe("useCommandSearch", () => {
       tenant: "org",
       max_results: 5,
     });
+
     view.result.setQuery("");
+
     expect(view.result.results).toEqual([]);
+
     view.unmount();
   });
 
@@ -186,6 +198,7 @@ describe("useCommandSearch", () => {
     );
 
     expect(keydown).toBeUndefined();
+
     rpc.handler = (fn, args) =>
       fn === "search" ? [hit("note", String(args["q"]))] : [];
     view.result.setOpen(true);
@@ -193,10 +206,12 @@ describe("useCommandSearch", () => {
     await vi.advanceTimersByTimeAsync(0);
     view.result.setQuery("second");
     await settle();
+
     expect(view.result.results.map((found) => found.subjectId)).toEqual([
       "second",
     ]);
     expect(view.result.groups).toHaveLength(1);
+
     view.unmount();
   });
 
@@ -215,9 +230,11 @@ describe("useCommandSearch", () => {
 
     view.result.setQuery("revenue");
     await settle();
+
     expect(view.result.error?.message).toBe("boom");
     expect(view.result.loading).toBe(false);
     expect(view.result.results).toHaveLength(2);
+
     view.unmount();
   });
 
@@ -233,8 +250,10 @@ describe("useCommandSearch", () => {
     const recents = renderHook(() => useCommandSearch());
     recents.result.setOpen(true);
     await settle();
+
     expect(recents.result.error?.message).toBe("no recents");
     expect(recents.result.favorites).toHaveLength(1);
+
     recents.unmount();
 
     rpc.handler = (fn) => {
@@ -248,8 +267,10 @@ describe("useCommandSearch", () => {
     const favorites = renderHook(() => useCommandSearch());
     favorites.result.setOpen(true);
     await settle();
+
     expect(favorites.result.error?.message).toBe("no favorites");
     expect(favorites.result.recents).toHaveLength(1);
+
     favorites.unmount();
   });
 
@@ -259,10 +280,13 @@ describe("useCommandSearch", () => {
     view.result.setQuery("rev");
     await settle();
     await view.result.select({ ...item("n1"), score: 1 } as never);
+
     expect(view.result.open).toBe(false);
     expect(view.result.query).toBe("");
+
     await view.result.star({ item: item("n1") });
     await view.result.star({ item: item("n1"), starred: false });
+
     expect(
       rpc.calls
         .filter(
@@ -280,9 +304,13 @@ describe("useCommandSearch", () => {
     };
 
     await view.result.select(item("n1"));
+
     expect(view.result.error?.message).toBe("denied");
+
     await view.result.star({ item: item("n2") });
+
     expect(view.result.error?.message).toBe("denied");
+
     view.unmount();
   });
 });

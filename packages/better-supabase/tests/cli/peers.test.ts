@@ -56,17 +56,21 @@ describe("installed versions", () => {
     );
     const app = join(root, "apps", "web");
     await mkdir(app, { recursive: true });
+
     expect(await installedVersion("@scope/lib", app)).toBe("1.2.3");
     expect(await installedVersion("missing", app)).toBeUndefined();
 
     await mkdir(join(pkg, "dist"), { recursive: true });
+
     expect(await versionAt(join(pkg, "dist", "index.js"))).toBe("1.2.3");
   });
 
   it("reads the declared peers and their installed versions", async () => {
     // The workspace manifest says `catalog:peers`; the published one has the ranges.
     const peers = await declaredPeers();
+
     expect(peers).toHaveProperty("@supabase/supabase-js");
+
     const versions = await peerVersions(import.meta.dirname);
 
     const supabase = versions.find(

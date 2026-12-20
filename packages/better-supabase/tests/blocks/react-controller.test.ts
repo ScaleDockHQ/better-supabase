@@ -42,6 +42,7 @@ describe("useBlockEnv", () => {
 
     expect(view.result.ports.topic).toBe(topic.port);
     expect(view.result.auth).toBe(own.auth);
+
     view.unmount();
 
     const bare = renderHook(useBlockEnv, undefined, () => {
@@ -49,6 +50,7 @@ describe("useBlockEnv", () => {
     });
 
     expect(typeof bare.result.ports.topic).toBe("function");
+
     bare.unmount();
   });
 });
@@ -77,11 +79,17 @@ describe("useController", () => {
     );
 
     view.result.add();
+
     expect(view.result).toMatchObject({ label: "a", count: 1 });
+
     view.rerender("a");
+
     expect(made).toHaveBeenCalledOnce();
+
     view.rerender("b");
+
     expect(view.result).toMatchObject({ label: "b", count: 0 });
+
     view.unmount();
   });
 });

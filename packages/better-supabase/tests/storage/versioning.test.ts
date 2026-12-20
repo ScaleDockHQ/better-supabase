@@ -182,7 +182,9 @@ describe("bucket drift", () => {
         },
       }),
     ).toEqual([]);
+
     const plain = defineBucket({ id: "plain", path: "{file}" });
+
     expect(plain.versioning).toBe(false);
     expect(
       plain.drift({ public: false, versioning: "SUSPENDED", lifecycle: null }),
@@ -243,6 +245,7 @@ describe("versioned objects", () => {
 
     const db = documents.connect(client);
     const versions = await db.versions({ organizationId: "o1", file: "a.pdf" });
+
     expect(versions.data).toEqual([
       {
         versionId: "v2",
@@ -288,6 +291,7 @@ describe("versioned objects", () => {
     });
 
     const db = documents.connect(client);
+
     expect((await db.versions("o1/a.pdf")).error?.kind).toBe("forbidden");
     expect((await db.versions("not/a/match/x" as "o1/a.pdf")).error?.kind).toBe(
       "invalid_input",
@@ -298,22 +302,29 @@ describe("versioned objects", () => {
     const { api, client } = fileApi();
     const db = documents.connect(client);
     await db.download("o1/a.pdf", { versionId: "v1" });
+
     expect(api.download).toHaveBeenCalledWith(
       "o1/a.pdf",
       { versionId: "v1" },
       {},
     );
+
     await db.download("o1/a.pdf");
+
     expect(api.download).toHaveBeenLastCalledWith("o1/a.pdf", {}, {});
 
     await db.copy("o1/a.pdf", "o1/restored.pdf", { versionId: "v1" });
+
     expect(api.copy).toHaveBeenCalledWith("o1/a.pdf", "o1/restored.pdf", {
       sourceVersionId: "v1",
     });
+
     await db.move("o1/a.pdf", "o1/b.pdf");
+
     expect(api.move).toHaveBeenCalledWith("o1/a.pdf", "o1/b.pdf", undefined);
 
     const removed = await db.removeVersions("o1/a.pdf", ["v1", "v0"]);
+
     expect(removed.data).toEqual(["v1", "v0"]);
     expect((await db.removeVersions("o1/a.pdf", [])).data).toEqual([]);
     expect(api.remove).toHaveBeenCalledExactlyOnceWith([
@@ -322,15 +333,20 @@ describe("versioned objects", () => {
     ]);
 
     await db.signedUrl("o1/a.pdf", { versionId: "v1", cacheNonce: "n" });
+
     expect(api.createSignedUrl).toHaveBeenCalledWith("o1/a.pdf", 3600, {
       cacheNonce: "n",
       versionId: "v1",
     });
+
     await db.signedUrls(["o1/a.pdf"], { cacheNonce: "n" });
+
     expect(api.createSignedUrls).toHaveBeenCalledWith(["o1/a.pdf"], 3600, {
       cacheNonce: "n",
     });
+
     db.publicUrl("o1/a.pdf", { cacheNonce: "n", download: true });
+
     expect(api.getPublicUrl).toHaveBeenCalledWith("o1/a.pdf", {
       download: true,
       cacheNonce: "n",
@@ -344,6 +360,7 @@ describe("versioned objects", () => {
     await db.signedUrl("o1/a.pdf", { cacheNonce: "1" });
     await db.signedUrl("o1/a.pdf", { cacheNonce: "2" });
     await db.signedUrl("o1/a.pdf", { versionId: "v1" });
+
     expect(api.createSignedUrl).toHaveBeenCalledTimes(3);
   });
 
@@ -351,6 +368,7 @@ describe("versioned objects", () => {
     const { api, client } = fileApi();
     const db = documents.connect(client);
     const signal = new AbortController().signal;
+
     expect(
       (await db.purgeCache("o1/a.pdf", { transformations: true, signal })).ok,
     ).toBe(true);

@@ -124,7 +124,9 @@ describe("invalidation targets", () => {
       "tags",
       "customerTags",
     ]);
+
     const fromCustomers = invalidationTargets(betterSupabase.meta, "customers");
+
     expect(fromCustomers[0]).toBe("customers");
     expect(fromCustomers).toContain("notes");
     expect(fromCustomers).toContain("customerTags");
@@ -150,6 +152,7 @@ describe("defineRpc", () => {
         name: string,
       ) => Promise<unknown>
     )("archive_customer");
+
     expect(cache.invalidated).toEqual([
       {
         table: "customers",
@@ -157,11 +160,13 @@ describe("defineRpc", () => {
         ids: [],
       },
     ]);
+
     await (
       withRpc.connect(rpcExecutor).$rpc as unknown as (
         name: string,
       ) => Promise<unknown>
     )("other_function");
+
     expect(cache.invalidated).toHaveLength(1);
   });
 

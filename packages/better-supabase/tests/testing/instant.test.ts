@@ -156,6 +156,7 @@ describe("expectInstant", () => {
 
   it("names a locator missing from the prefetched UI", async () => {
     const fake = fakePage();
+
     await expect(
       expectInstant(fake.page, {
         during: () => Promise.resolve(),
@@ -169,6 +170,7 @@ describe("expectInstant", () => {
 
   it("fails when content that should stream is already there", async () => {
     const fake = fakePage();
+
     await expect(
       expectInstant(fake.page, {
         during: () => Promise.resolve(),
@@ -205,6 +207,7 @@ describe("expectInstant", () => {
       },
       visible: [],
     });
+
     expect(domains).toEqual(["127.0.0.1"]);
   });
 
@@ -243,6 +246,7 @@ describe("expectInstant", () => {
 
   it("fails a budget when no render was measured", async () => {
     const fake = fakePage();
+
     await expect(
       expectInstant(fake.page, {
         during: () => Promise.resolve(),

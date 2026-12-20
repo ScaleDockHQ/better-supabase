@@ -237,6 +237,7 @@ describe("binding loads", () => {
     const count = commentsBlock.record.count;
 
     expect(count).toBeDefined();
+
     await count?.(client as never, [subject]);
 
     expect(calls).toEqual([["counts", [subject]]]);

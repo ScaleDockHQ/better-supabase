@@ -17,6 +17,7 @@ import { fakeSql, pgError } from "../../fixtures/fake-sql.ts";
 describe("purgeAuditLog", () => {
   it("makes one purge call without a retention callback", async () => {
     const fake = fakeSql([["purge_audit_log", [{ n: "4" }]]]);
+
     expect(await purgeAuditLog(fake.sql).orThrow()).toBe(4);
     expect(fake.calls).toEqual([
       {
@@ -54,6 +55,7 @@ describe("purgeAuditLog", () => {
     ]);
 
     const result = await purgeAuditLog(fake.sql);
+
     expect(result.ok).toBe(false);
   });
 });
@@ -85,6 +87,7 @@ describe("setAuditRetention", () => {
     });
 
     await plain("a");
+
     expect(fake.calls.at(-1)?.text).toContain(
       'from "public"."plans" where "tenant_id"',
     );
@@ -343,7 +346,9 @@ describe("auditListQuery", () => {
       "event",
     ]);
     expect(list.pagination).toBe("cursor");
+
     const query = list.parse({ facets: { event: ["api_key.revoked"] } });
+
     expect(query.ok).toBe(true);
     expect(list.args(query.value!)).toMatchObject({
       orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
@@ -401,6 +406,7 @@ describe("purgeAuditLog over a transport", () => {
   it("refuses a single value where it needs the tenant rows", async () => {
     const transport = { call: async () => "a" };
     const result = await purgeAuditLog(transport, { retention: () => 1 });
+
     expect(result.ok).toBe(false);
   });
 });

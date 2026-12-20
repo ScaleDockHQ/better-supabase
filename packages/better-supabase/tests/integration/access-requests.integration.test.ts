@@ -55,6 +55,7 @@ describe.skipIf(!live)("access requests", () => {
         );
 
       await s.asRole(requester);
+
       expect(
         await access
           .request({ organizationId: tenant, role: "owner" })
@@ -88,6 +89,7 @@ describe.skipIf(!live)("access requests", () => {
       ).toBe("ACCESS_REQUEST_PENDING");
 
       await s.asRole(viewer);
+
       expect(
         await access
           .request({ organizationId: tenant, role: "admin" })
@@ -95,6 +97,7 @@ describe.skipIf(!live)("access requests", () => {
       ).toBe("ACCESS_REQUEST_FORBIDDEN");
 
       await s.service();
+
       expect(
         await s.rows<{ user_id: string }>(
           `select r.user_id::text from better_supabase.notification_recipients r
@@ -105,12 +108,15 @@ describe.skipIf(!live)("access requests", () => {
       ).toEqual([{ user_id: owner.id }]);
 
       await s.asRole(requester);
+
       expect(
         await approvals.approve({ id: request.approvalId! }).then(hint),
       ).toBe("APPROVAL_FORBIDDEN");
+
       await s.asRole(owner);
       await approvals.approve({ id: request.approvalId! }).orThrow();
       const granted = await access.get(request.id).orThrow();
+
       expect(granted).toMatchObject({
         status: "granted",
         previousRole: "member",
@@ -120,6 +126,7 @@ describe.skipIf(!live)("access requests", () => {
 
       // The viewer can't read the request, so it answers as missing.
       await s.asRole(viewer);
+
       expect(await access.end(request.id).then(hint)).toBe(
         "ACCESS_REQUEST_NOT_FOUND",
       );
@@ -132,18 +139,21 @@ describe.skipIf(!live)("access requests", () => {
         "update better_supabase.access_requests set expires_at = now() - interval '1 minute' where id = $1",
         [request.id],
       );
+
       expect(
         await s.value<number>("better_supabase.expire_access_grants()"),
       ).toBe(1);
       expect(await roleOf(requester.id)).toBe("member");
 
       await s.asRole(requester);
+
       expect((await access.get(request.id).orThrow()).status).toBe("ended");
       expect(await access.end(request.id).then(hint)).toBe(
         "ACCESS_NOT_GRANTED",
       );
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           `select type from better_supabase.outbox_events
@@ -188,17 +198,21 @@ describe.skipIf(!live)("access requests", () => {
         .orThrow();
 
       await s.asRole(owner);
+
       expect(
         await access
           .list({ organizationId: tenant, status: "pending" })
           .orThrow(),
       ).toHaveLength(2);
+
       await approvals.reject({ id: rejected.approvalId! }).orThrow();
       await approvals.approve({ id: join.approvalId! }).orThrow();
       const ended = await access.end(join.id).orThrow();
+
       expect(ended).toMatchObject({ status: "ended" });
 
       await s.asRole(other);
+
       expect((await access.get(rejected.id).orThrow()).status).toBe("rejected");
       expect(
         (await access.list({ organizationId: tenant }).orThrow()).map(
@@ -207,6 +221,7 @@ describe.skipIf(!live)("access requests", () => {
       ).toEqual([rejected.id]);
 
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.memberships where organization_id = $1 and user_id = $2)",
@@ -242,6 +257,7 @@ describe.skipIf(!live)("access requests", () => {
       });
 
       await s.asRole(requester);
+
       expect(
         await access
           .request({ organizationId: tenant, role: "admin", priority: 0 })
@@ -257,7 +273,9 @@ describe.skipIf(!live)("access requests", () => {
         ticket: "OPS-1",
         priority: null,
       });
+
       const [listed] = await access.list({ organizationId: tenant }).orThrow();
+
       expect(listed).toMatchObject({ id: request.id, ticket: "OPS-1" });
     } finally {
       await s.close();
@@ -345,6 +363,7 @@ describe.skipIf(!live)("access requests", () => {
       };
 
       await s.asRole(requester);
+
       expect(
         await access
           .requestRecord({
@@ -382,14 +401,17 @@ describe.skipIf(!live)("access requests", () => {
 
       await s.asRole(lead);
       await approvals.approve({ id: request.approvalId! }).orThrow();
+
       expect(await canRead(requester)).toBe(true);
 
       await s.asRole(requester);
+
       expect((await access.end(request.id).orThrow()).status).toBe("ended");
       expect(await canRead(requester)).toBe(false);
       expect(await canRead(lead)).toBe(true);
 
       await s.asRole(requester);
+
       expect(
         await access
           .openEmergency({
@@ -401,6 +423,7 @@ describe.skipIf(!live)("access requests", () => {
       ).toBe("ACCESS_REQUEST_FORBIDDEN");
 
       await s.asRole(admin);
+
       expect(
         await access
           .openEmergency({
@@ -430,6 +453,7 @@ describe.skipIf(!live)("access requests", () => {
       ).toEqual([owner.id, lead.id].toSorted());
 
       await s.asRole(admin);
+
       expect(
         await access
           .reviewEmergency({
@@ -440,6 +464,7 @@ describe.skipIf(!live)("access requests", () => {
       ).toBe("ACCESS_REQUEST_REVIEW_INVALID");
 
       await s.asRole(owner);
+
       expect(
         await access.emergencies({ organizationId: tenant }).orThrow(),
       ).toHaveLength(1);

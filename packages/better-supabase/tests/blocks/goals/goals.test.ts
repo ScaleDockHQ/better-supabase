@@ -93,15 +93,19 @@ describe("targets block", () => {
       on_date: "2026-11-01",
       owner: "u1",
     });
+
     await targets.progress({ organizationId: "o" }).orThrow();
+
     expect(t.calls[1]?.[1]).toEqual({
       tenant: "o",
       on_date: null,
       owner: null,
     });
+
     await targets
       .upsert({ organizationId: "o", target: { id: "t1", archived: true } })
       .orThrow();
+
     expect(t.calls[2]?.[1]).toEqual({
       tenant: "o",
       target: "t1",

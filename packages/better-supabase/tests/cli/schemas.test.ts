@@ -209,12 +209,14 @@ describe("shipped JSON Schemas", () => {
 
   it("describe the command tree that --help --json prints", async () => {
     const root = await run(["--help", "--json"]);
+
     expect(root.code).toBe(0);
     expect(
       await errorsFor("cli-commands-v2.json", JSON.parse(root.stdout)),
     ).toEqual([]);
 
     const gen = JSON.parse((await run(["gen", "--help", "--json"])).stdout);
+
     expect(await errorsFor("cli-commands-v2.json", gen)).toEqual([]);
     expect(
       gen.commands.map((command: { name: string }) => command.name),

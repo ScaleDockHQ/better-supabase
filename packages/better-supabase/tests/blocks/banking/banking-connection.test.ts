@@ -108,6 +108,7 @@ describe("bank connections", () => {
     });
 
     expect(await banking.connection("a1").orThrow()).toBeUndefined();
+
     await banking.disconnect("a1").orThrow();
 
     const expiring = await banking.notifyExpiringConsents().orThrow();

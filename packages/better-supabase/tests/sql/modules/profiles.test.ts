@@ -38,6 +38,7 @@ const overApp = (modules: AnyBlocksConfig) =>
 describe("profiles module", () => {
   it("keeps a locale column users may update, on a managed table only", () => {
     const sql = body({});
+
     expect(sql).toContain('  "locale" text,');
     expect(sql).toContain('"locale" text');
     expect(sql).toContain(
@@ -86,6 +87,7 @@ describe("profiles module", () => {
 
   it("keeps an avatar_path column that auth metadata never writes", () => {
     const sql = body({});
+
     expect(sql).toContain('  "avatar_path" text,');
     expect(sql).toContain('"avatar_path" text');
     expect(sql).not.toMatch(/insert into[^;]*"avatar_path"/);
@@ -155,6 +157,7 @@ describe("profiles module", () => {
 
   it("owns its table with grants, a guard and the auth triggers", () => {
     const sql = body({});
+
     expect(sql).toContain('create table "better_supabase"."profiles" (');
     expect(sql).toContain(
       'grant update ("full_name", "first_name", "last_name", "avatar_url", "avatar_path", "locale", "username", "onboarding", "updated_at") on "better_supabase"."profiles" to authenticated;',
@@ -273,6 +276,7 @@ describe("profiles module", () => {
 
   it("calls before_profile_update and after_profile_update around updates", () => {
     const sql = body({});
+
     expect(sql).toContain(
       `to_regprocedure('"public"."before_profile_update"(jsonb, uuid)')`,
     );
@@ -423,6 +427,7 @@ describe("profiles module", () => {
     });
 
     const guard = appTable.slice(appTable.indexOf("guard_profile"));
+
     expect(guard).toContain('new."email" is distinct from old."email"');
     expect(guard).not.toContain('new."updated_at" is distinct from');
     expect(guard).not.toContain(":= now()");

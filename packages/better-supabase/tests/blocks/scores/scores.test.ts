@@ -319,6 +319,7 @@ describe("createScores", () => {
     await scores
       .compute({ modelKey: "lead", subject: lead, fields: {} })
       .orThrow();
+
     expect(await scores.list({ on: lead }).orThrow()).toHaveLength(1);
 
     const [, old] = await scores

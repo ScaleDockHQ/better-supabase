@@ -50,7 +50,9 @@ describe.skipIf(!live)(
         );
 
         expect(sent?.id).toEqual(expect.any(String));
+
         await s.as("service");
+
         expect(
           await s.rows(
             "select channel, status from large_app.notification_deliveries where organization_id = $1 order by channel",

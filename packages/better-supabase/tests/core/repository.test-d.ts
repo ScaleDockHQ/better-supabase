@@ -35,6 +35,7 @@ describe("payload inference", () => {
 
     expectTypeOf(page.items).toEqualTypeOf<{ id: string }[]>();
     expectTypeOf(page.page.total).toEqualTypeOf<number>();
+
     // @ts-expect-error an offset window takes limit, not size
     void db.customers.page({ offset: 0, limit: 10, size: 10 });
   });
@@ -51,6 +52,7 @@ describe("payload inference", () => {
 
   it("returns full rows without a select", async () => {
     const row = await db.customers.get("x").orThrow();
+
     expectTypeOf(row.organizationId).toEqualTypeOf<string>();
     expectTypeOf(row.kvk).toEqualTypeOf<string | null>();
     expectTypeOf(row.metadata).toEqualTypeOf<{
@@ -73,6 +75,7 @@ describe("payload inference", () => {
       .orThrow();
 
     expectTypeOf(row).toEqualTypeOf<{ id: string } | null>();
+
     // @ts-expect-error where is required
     void db.customers.findOnly({ select: ["id"] });
   });
@@ -106,6 +109,7 @@ describe("payload inference", () => {
 
   it("returns a Result that carries a DbError", () => {
     const pending = db.tags.create({ organizationId: "o", name: "n" });
+
     expectTypeOf(pending).resolves.toEqualTypeOf<
       Result<{
         id: string;
@@ -161,9 +165,11 @@ describe("OrderByOf", () => {
     const orderBy: OrderByOf<"customers"> = [byName, tiebreak];
     Object.is(db.customers.list({ orderBy }), undefined);
     Object.is(db.customers.list({ orderBy: tiebreak }), undefined);
+
     expectTypeOf<OrderTermOf<"customers">>().toEqualTypeOf<
       Exclude<OrderByOf<"customers">, readonly unknown[]>
     >();
+
     // @ts-expect-error a list is not one term
     const list: OrderTermOf<"customers"> = [{ name: "asc" }];
     // @ts-expect-error not a column of customers
@@ -204,7 +210,9 @@ describe("$rpc results", () => {
       .orThrow();
 
     expectTypeOf(rows[0]!.organizationId).toEqualTypeOf<string>();
+
     const counts = await db.$rpc("customer_note_counts").orThrow();
+
     expectTypeOf(counts).toEqualTypeOf<
       {
         customerId: string | null;
@@ -338,6 +346,7 @@ describe("argument checking", () => {
       .orThrow();
 
     expectTypeOf(row).toEqualTypeOf<{ id: string } | null>();
+
     db.customers.get({ id: "c" }, { optional: true });
     // @ts-expect-error a unique key needs all of its columns
     db.customers.get({ kvk: "1" }, { optional: true });
@@ -347,6 +356,7 @@ describe("argument checking", () => {
     expectTypeOf<UniqueConstraint>().toExtend<string>();
     expectTypeOf<"customers_status_check">().toExtend<CheckConstraint>();
     expectTypeOf<"customers_organization_id_fkey">().toExtend<ForeignKeyConstraint>();
+
     const error = {} as DbError;
 
     if (
@@ -369,7 +379,9 @@ describe("argument checking", () => {
     expectTypeOf<InferResult<typeof spec>>().toEqualTypeOf<
       { id: string; status: CustomersStatus }[]
     >();
+
     const rows = await db.$run(spec).orThrow();
+
     expectTypeOf(rows).toEqualTypeOf<
       { id: string; status: CustomersStatus }[]
     >();
@@ -379,6 +391,7 @@ describe("argument checking", () => {
     expectTypeOf<InferResult<typeof page>["nextCursor"]>().toEqualTypeOf<
       string | null
     >();
+
     betterSupabase.spec.customers.list({
       // @ts-expect-error specs never carry a signal
       signal: new AbortController().signal,
@@ -401,6 +414,7 @@ describe("_count, $table and $withoutPlugins", () => {
       notes: number;
       locations: number;
     }>();
+
     // @ts-expect-error organization is a to-one relation
     void db.customers.list({ include: { _count: { organization: true } } });
   });
@@ -419,8 +433,10 @@ describe("_count, $table and $withoutPlugins", () => {
 
   it("types runtime table lookups and the plugin-free connection", () => {
     expectTypeOf(db.$table("tags")).toEqualTypeOf(db.tags);
+
     // @ts-expect-error unknown table
     void db.$table("nope");
+
     expectTypeOf(db.$withoutPlugins().tags).toHaveProperty("list");
     expectTypeOf(db.$withoutPlugins({ keep: ["otel"] }).tags).toHaveProperty(
       "list",

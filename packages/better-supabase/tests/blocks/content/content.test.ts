@@ -288,6 +288,7 @@ describe("createContent", () => {
         before_id: null,
       },
     );
+
     await content.listPublished().orThrow();
   });
 

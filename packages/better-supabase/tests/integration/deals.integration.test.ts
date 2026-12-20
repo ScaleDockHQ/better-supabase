@@ -110,6 +110,7 @@ describe.skipIf(!live)("deals", () => {
         "closed_lost",
       ]);
       expect(deal.stageId).toBe(pipeline?.stages[0]?.id);
+
       const proposal = pipeline?.stages[2]?.id ?? "";
 
       const edits = await deals
@@ -172,6 +173,7 @@ describe.skipIf(!live)("deals", () => {
         taxTotal: eur(52_500n),
         total: eur(4_622_500n),
       });
+
       await deals
         .update({
           changes: [
@@ -189,6 +191,7 @@ describe.skipIf(!live)("deals", () => {
         .orThrow();
 
       const health = await deals.health(pipeline?.id ?? "").orThrow();
+
       expect(health).toEqual([
         expect.objectContaining({
           slipped: true,
@@ -196,6 +199,7 @@ describe.skipIf(!live)("deals", () => {
           overdue: false,
         }),
       ]);
+
       await createActivities({ transport })
         .log({
           organizationId: org,
@@ -207,6 +211,7 @@ describe.skipIf(!live)("deals", () => {
           subjects: [{ type: "deal", id: deal.id }],
         })
         .orThrow();
+
       expect(
         (await deals.health(pipeline?.id ?? "").orThrow())[0]?.noNextStep,
       ).toBe(false);
@@ -260,7 +265,9 @@ describe.skipIf(!live)("deals", () => {
         .orThrow();
 
       expect(wonForecast.won).toEqual(eur(1_000_000n));
+
       const reopened = await deals.reopen({ dealId: deal.id }).orThrow();
+
       expect(reopened).toMatchObject({
         outcome: "open",
         stageId: pipeline?.stages[0]?.id,
@@ -323,11 +330,13 @@ describe.skipIf(!live)("deals", () => {
         .orThrow();
 
       await s.asRole(peer);
+
       expect(
         await s.rows("select 1 from better_supabase.deals where id = $1", [
           deal.id,
         ]),
       ).toHaveLength(0);
+
       await s.as(rep);
       await deals
         .setMembers({
@@ -336,6 +345,7 @@ describe.skipIf(!live)("deals", () => {
         })
         .orThrow();
       await s.asRole(peer);
+
       expect(
         await s.rows("select 1 from better_supabase.deals where id = $1", [
           deal.id,
@@ -414,6 +424,7 @@ describe.skipIf(!live)("deals", () => {
           target: { previous: second.id, group: discovery },
         })
         .orThrow();
+
       expect(
         (
           await s.rows<{ id: string }>(
@@ -435,9 +446,13 @@ describe.skipIf(!live)("deals", () => {
           }),
         ),
       ).toBe("DEAL_COMPANY_FORBIDDEN");
+
       await s.as(peer);
+
       expect(await deals.purge(deal.id).orThrow()).toBe(false);
+
       await s.as(owner);
+
       expect(await deals.purge(deal.id).orThrow()).toBe(true);
     } finally {
       await s.close();

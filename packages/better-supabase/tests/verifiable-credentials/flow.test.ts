@@ -337,6 +337,7 @@ describe("OpenID4VCI pre-authorized code flow", () => {
     )[PRE_AUTHORIZED_GRANT]!["pre-authorized_code"];
 
     advance(3600);
+
     expect(
       (
         await issuer.token({

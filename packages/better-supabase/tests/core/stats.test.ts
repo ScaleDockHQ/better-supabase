@@ -38,6 +38,7 @@ const executor: Executor = {
 describe("db.$stats()", () => {
   it("counts calls, waves and tables", async () => {
     const db = createSupabase(schema).connect(executor);
+
     expect(db.$stats()).toEqual(EMPTY_STATS);
 
     await Promise.all([db.customers.list(), db.notes.list()]);
@@ -46,6 +47,7 @@ describe("db.$stats()", () => {
     await db.$rpc("customer_stats" as never, {} as never);
 
     const stats = db.$stats();
+
     expect(stats).toMatchObject({
       calls: 5,
       waves: 4,
@@ -65,6 +67,7 @@ describe("db.$stats()", () => {
     await db.customers.count();
 
     const trace = request.snapshot().trace ?? [];
+
     expect(trace.map((call) => [call.name, call.wave, call.phase])).toEqual([
       ["customers", 1, "render"],
       ["notes", 1, "render"],
@@ -82,6 +85,7 @@ describe("db.$stats()", () => {
     const two = betterSupabase.connect(executor, {}, { stats: request });
     await Promise.all([one.customers.list(), two.customers.list()]);
     await two.notes.list();
+
     expect(one.$stats()).toMatchObject({ calls: 1, waves: 1 });
     expect(request.snapshot()).toMatchObject({
       calls: 3,
@@ -96,6 +100,7 @@ describe("db.$stats()", () => {
     end();
     end();
     recorder.begin("customers")();
+
     expect(recorder.snapshot()).toMatchObject({ calls: 2, waves: 2 });
   });
 });

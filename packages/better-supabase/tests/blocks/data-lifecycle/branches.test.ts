@@ -315,6 +315,7 @@ describe("data subject requests", () => {
     expect(fulfilled).toMatchObject({ exportId: "x1", resolution: "sent" });
 
     await lifecycle.fulfilDataSubjectRequest({ requestId: "r1" }).orThrow();
+
     expect(calls[3]?.[1]["resolution"]).toBeNull();
 
     const refused = await lifecycle

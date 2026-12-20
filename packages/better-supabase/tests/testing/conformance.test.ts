@@ -186,11 +186,13 @@ describe("testEventSink", () => {
     };
 
     const report = await testEventSink(sink, { received: () => delivered });
+
     expect(report.checks).toHaveLength(3);
   });
 
   it("fails a sink that drops or mutates events", async () => {
     const dropping: EventSink = { send: () => {} };
+
     expect(
       await failures(testEventSink(dropping, { received: () => [] })),
     ).toEqual(["delivers every event"]);
@@ -315,6 +317,7 @@ function memoryQueue(options: { leases?: boolean } = {}): QueueProvider {
 describe("testQueueProvider", () => {
   it("passes a backend that keeps the contract", async () => {
     const report = await testQueueProvider(memoryQueue(), { queue: "q" });
+
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(report.checks).toHaveLength(8);
 
@@ -353,6 +356,7 @@ describe("testSupportSessionStore", () => {
 
   it("passes a store that keeps the contract", async () => {
     const report = await testSupportSessionStore(memorySupportStore(), options);
+
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(report.checks).toHaveLength(6);
   });
@@ -623,7 +627,9 @@ describe("testPlugin", () => {
         table: "nope",
       }),
     ).toThrow('better-supabase: unknown table "nope"');
+
     const old = { ...definePlugin({ name: "old" }), apiVersion: 0 as 1 };
+
     // betterSupabase.use() refuses the plugin too, so installing fails as well.
     expect(await failures(testPlugin(old, { betterSupabase }))).toEqual([
       "targets plugin API v1",
@@ -864,6 +870,7 @@ describe("testExecutor optional contracts", () => {
 
   it("fails executors that break the optional contracts", async () => {
     const create = { organizationId: ACME, name: "fresh" };
+
     expect(
       await failures(
         testExecutor(
@@ -993,6 +1000,7 @@ describe("testGeneratorPlugin imports", () => {
     };
 
     await testGeneratorPlugin(generator, { meta: schema.meta });
+
     expect(seen.slice(0, 3)).toEqual([
       "./schema.ts",
       "../gen/types.ts",
@@ -1087,17 +1095,20 @@ describe("testGeneratorPlugin imports", () => {
     };
 
     await testGeneratorPlugin(reader, { meta: schema.meta });
+
     expect(model?.tables.map((table) => table.key)).toEqual(
       Object.keys(schema.meta.tables),
     );
     expect(Object.isFrozen(model?.tables[0]?.columns[0])).toBe(true);
 
     const future = { ...reader, apiVersion: 4 } as unknown as Generator;
+
     expect(
       await failures(testGeneratorPlugin(future, { meta: schema.meta })),
     ).toEqual(["targets generator API 3 and declares a version"]);
 
     const old = { name: "old", generate: () => [] } as unknown as Generator;
+
     expect(
       await failures(testGeneratorPlugin(old, { meta: schema.meta })),
     ).toEqual(["targets generator API 3 and declares a version"]);

@@ -54,6 +54,7 @@ describe("function search paths", () => {
 
     for (const layout of layouts) {
       const files = renderBlocks(names, layout);
+
       expect(files.some((file) => file.module === "pgtap")).toBe(true);
 
       const found = files.flatMap((file) =>

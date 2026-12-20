@@ -40,6 +40,7 @@ describe("time-entries module", () => {
 
   it("keeps one running timer and no overlaps per member", () => {
     const sql = sqlOf(BASE);
+
     expect(unnamedChecks(sql)).toContain(
       "create extension if not exists btree_gist with schema extensions;",
     );
@@ -53,6 +54,7 @@ describe("time-entries module", () => {
 
   it("locks submitted and approved weeks with a trigger", () => {
     const sql = sqlOf(BASE);
+
     expect(unnamedChecks(sql)).toContain(
       "before insert or update or delete on",
     );
@@ -133,14 +135,18 @@ describe("time-entries module", () => {
 
   it("lets approvals lock the week and read timesheet requests", () => {
     const approvals = sqlOf(BASE, {}, "approvals");
+
     expect(approvals).toContain(`"better_supabase"."approve_timesheet"(`);
     expect(approvals).toContain(`= 'timesheet'`);
+
     const alone = sqlOf(["approvals"], {}, "approvals");
+
     expect(alone).not.toContain("approve_timesheet");
   });
 
   it("stores the rate as minor units per hour with its currency", () => {
     const sql = sqlOf(BASE);
+
     expect(unnamedChecks(sql)).toContain(
       `"rate" bigint check ("rate" is null or "rate" >= 0),\n  "rate_currency" text,`,
     );
@@ -158,6 +164,7 @@ describe("time-entries module", () => {
 
   it("takes the rate as an amount and a currency", () => {
     const sql = sqlOf(BASE);
+
     expect(unnamedChecks(sql)).toContain(
       "rate bigint default null, rate_currency text default null, note text default null",
     );
@@ -184,6 +191,7 @@ describe("time-entries module", () => {
 
   it("totals billable amounts per currency in minor units", () => {
     const sql = sqlOf(BASE);
+
     expect(unnamedChecks(sql)).toContain(
       `jsonb_build_object('amount', q.amount::text, 'currency', q.currency) order by q.currency`,
     );
@@ -201,8 +209,11 @@ describe("time-entries module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { "time-entries": { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     const [contract] = customContracts(["time-entries"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "start_timer",
       "stop_timer",

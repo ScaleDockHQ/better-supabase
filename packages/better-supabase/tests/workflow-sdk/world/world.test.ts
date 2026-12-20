@@ -130,6 +130,7 @@ describe("delivery signatures", () => {
   it("verifies its own signature within five minutes", async () => {
     const now = 1_760_000_000_000;
     const header = await signDelivery("s", "q:1:1", "{}", now);
+
     expect(header).toMatch(/^t=1760000000,v1=[0-9a-f]{64}$/);
     expect(await verifyDelivery("s", header, "q:1:1", "{}", now)).toBe(true);
     expect(
@@ -148,6 +149,7 @@ describe("delivery signatures", () => {
   it("matches the database's hmac over t.job.body", async () => {
     // hmac-sha256('1.j.b', 'k'), as extensions.hmac computes it.
     const header = await signDelivery("k", "j", "b", 1000);
+
     expect(header).toBe(
       `t=1,v1=${Buffer.from(
         await crypto.subtle.sign(
@@ -169,6 +171,7 @@ describe("delivery signatures", () => {
 describe("encryption keys", () => {
   it("parses base64 and hex master keys of at least 32 bytes", () => {
     const hex = "ab".repeat(32);
+
     expect(parseMasterKey(hex)).toHaveLength(32);
     expect(parseMasterKey(Buffer.alloc(32, 1).toString("base64"))).toHaveLength(
       32,
@@ -180,6 +183,7 @@ describe("encryption keys", () => {
     const master = new Uint8Array(32).fill(7);
     const a = await deriveRunKey(master, "wrun_a");
     const b = await deriveRunKey(master, "wrun_b");
+
     expect(a).toHaveLength(32);
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(false);
     expect(
@@ -196,15 +200,21 @@ describe("options", () => {
     expect(resolveFlowUrl()).toBe(
       "http://localhost:3000/.well-known/workflow/v1/flow",
     );
+
     vi.stubEnv("PORT", "4100");
+
     expect(resolveFlowUrl()).toBe(
       "http://localhost:4100/.well-known/workflow/v1/flow",
     );
+
     vi.stubEnv("WORKFLOW_LOCAL_BASE_URL", "https://app.test/base/?x=1#h");
+
     expect(resolveFlowUrl()).toBe(
       "https://app.test/base/.well-known/workflow/v1/flow",
     );
+
     vi.stubEnv("WORKFLOW_FLOW_URL", "https://env.test/flow");
+
     expect(resolveFlowUrl()).toBe("https://env.test/flow");
   });
 
@@ -320,10 +330,12 @@ describe("options", () => {
     }) as Pool;
 
     const world = createSupabaseWorld({ pool: watched, logger });
+
     expect(() => listener?.(new Error("Connection terminated"))).not.toThrow();
     expect(errors).toEqual([
       expect.objectContaining({ message: "Connection terminated" }),
     ]);
+
     await world.close();
   });
 
@@ -335,9 +347,12 @@ describe("options", () => {
     );
 
     expect(manifest).toMatchObject({ version: WORKFLOW_WORLD_PROTOCOL });
+
     const world = createWorld();
+
     expect(typeof world.queue).toBe("function");
     expect(world.queueAuthMode).toBe("skip");
+
     await world.close();
   });
 });
@@ -386,13 +401,19 @@ describe("createSupabaseWorld", () => {
     );
 
     expect(messageId).toMatch(/^msg_/);
+
     const enqueue = queries.find((query) => query.fn === "enqueue_job");
+
     expect(enqueue?.params.slice(2)).toEqual([2, 73, "k1", false]);
 
     expect(await world.deliverOnce()).toBe(1);
+
     const [url, init] = fetch.mock.calls[0]!;
+
     expect(url).toBe("https://app.test/flow");
+
     const headers = new Headers(init.headers);
+
     expect(headers.get("x-vqs-queue-name")).toBe("__wkf_workflow_test");
     expect(headers.get("x-vqs-message-attempt")).toBe("1");
     expect(headers.get("x-h")).toBe("v");
@@ -470,6 +491,7 @@ describe("createSupabaseWorld", () => {
     await world.queue("__agent_wkf_workflow_a", { runId: "r1" });
     await world.queue("__jobs_wkf_workflow_b", { runId: "r2" });
     await world.queue("__wkf_workflow_c", { runId: "r3" });
+
     expect(await world.deliverOnce()).toBe(3);
 
     expect(handler).toHaveBeenCalledOnce();
@@ -528,8 +550,10 @@ describe("createSupabaseWorld", () => {
     await vi.waitFor(() => {
       expect(queries.map((query) => query.fn)).toContain("complete_job");
     });
+
     expect(fetch).toHaveBeenCalledOnce();
     expect(claims).toBeGreaterThan(1);
+
     await world.close();
   });
 
@@ -548,14 +572,18 @@ describe("createSupabaseWorld", () => {
       vi.fn(async () => new Response("boom", { status: 500 })),
     );
     const world = createSupabaseWorld({ pool, flowUrl: "https://app.test/f" });
+
     expect(await world.deliverOnce()).toBe(2);
+
     const fails = queries.filter((query) => query.fn === "fail_job");
+
     expect(fails.map((query) => query.params[3])).toEqual(
       expect.arrayContaining([
         "Flow route answered 500: boom",
         "Not a workflow message",
       ]),
     );
+
     await world.close();
   });
 
@@ -576,9 +604,11 @@ describe("createSupabaseWorld", () => {
     );
     const world = createSupabaseWorld({ pool, flowUrl: "https://app.test/f" });
     await world.deliverOnce();
+
     expect(queries.find((query) => query.fn === "fail_job")?.params[3]).toBe(
       "refused",
     );
+
     await world.close();
   });
 
@@ -634,6 +664,7 @@ describe("createSupabaseWorld", () => {
         { message: { a: 1 } as never },
       ]),
     ).toEqual([{ messageId: null, error: "full", retryable: true }]);
+
     await broken.close();
     await world.close();
   });
@@ -663,10 +694,12 @@ describe("createSupabaseWorld", () => {
     await world.deliverOnce();
     const first = new Headers(fetch.mock.calls[0]![1].headers);
     const second = new Headers(fetch.mock.calls[1]![1].headers);
+
     expect(first.get("x-vqs-message-delivery-count")).toBe("3");
     expect(first.get("x-vqs-message-attempt")).toBe("3");
     expect(first.get("x-vqs-message-created-at")).toBe(created);
     expect(second.get("x-vqs-message-created-at")).toBeNull();
+
     await world.close();
   });
 
@@ -706,6 +739,7 @@ describe("createSupabaseWorld", () => {
     });
 
     await world.deliverOnce();
+
     expect(seen).toEqual([
       {
         jobId: "9",
@@ -720,6 +754,7 @@ describe("createSupabaseWorld", () => {
       "A workflow message was dead-lettered",
       "onDeadLetter threw",
     ]);
+
     await world.close();
   });
 
@@ -763,11 +798,13 @@ describe("createSupabaseWorld", () => {
     });
 
     await world.deliverOnce();
+
     expect(seen.map((info) => info.runId)).toEqual([
       undefined,
       undefined,
       undefined,
     ]);
+
     await world.close();
   });
 
@@ -800,6 +837,7 @@ describe("createSupabaseWorld", () => {
       enableInvoke: true,
       streamFlushIntervalMs: 0,
     });
+
     await world.close();
 
     const session = createSupabaseWorld({
@@ -811,10 +849,12 @@ describe("createSupabaseWorld", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("LISTEN");
     expect(created.at(-1)).toMatchObject({ streamFlushIntervalMs: 20 });
+
     await session.close();
 
     const { pool } = fakePool({});
     createSupabaseWorld({ pool, logger });
+
     expect(warnings).toHaveLength(1);
   });
 
@@ -839,6 +879,7 @@ describe("createSupabaseWorld", () => {
 
   it("detects the connection kind and the serverless pool size", () => {
     vi.stubEnv("WORKFLOW_POSTGRES_CONNECTION", "transaction");
+
     expect(
       worldOptionsFromEnv({ WORKFLOW_POSTGRES_CONNECTION: "session" }),
     ).toMatchObject({ connection: "session" });
@@ -868,6 +909,7 @@ describe("createSupabaseWorld", () => {
     expect(warnings.some((message) => message.includes("unencrypted"))).toBe(
       true,
     );
+
     warnings.length = 0;
 
     const keyed = createSupabaseWorld({
@@ -881,6 +923,7 @@ describe("createSupabaseWorld", () => {
     expect(warnings.some((message) => message.includes("unencrypted"))).toBe(
       false,
     );
+
     vi.stubEnv("NODE_ENV", "test");
     const quiet = createSupabaseWorld({ pool, logger });
     await quiet.start().catch(() => undefined);
@@ -910,6 +953,7 @@ describe("createSupabaseWorld", () => {
     expect(await world.getEncryptionKeyForRun!(fresh)).toEqual(
       await deriveRunKey(Buffer.alloc(32, 2), fresh),
     );
+
     await world.close();
   });
 
@@ -941,22 +985,27 @@ describe("createSupabaseWorld", () => {
     expect(seen.filter((text) => text.includes("attributes->>"))).toHaveLength(
       1,
     );
+
     await world.close();
   });
 
   it("shares one World per connection and namespace, and forgets it on close", async () => {
     vi.stubEnv("WORKFLOW_POSTGRES_URL", "postgres://u:p@h:5432/one");
     const first = createWorld();
+
     expect(createWorld()).toBe(first);
 
     vi.stubEnv("WORKFLOW_QUEUE_NAMESPACE", "other");
     const other = createWorld();
+
     expect(other).not.toBe(first);
 
     await first.close();
     vi.stubEnv("WORKFLOW_QUEUE_NAMESPACE", "");
     const again = createWorld();
+
     expect(again).not.toBe(first);
+
     await again.close();
     await other.close();
   });
@@ -964,7 +1013,9 @@ describe("createSupabaseWorld", () => {
   it("fails start() when the installed migrations differ from the DDL", async () => {
     const { pool } = fakePool({ claim_jobs: () => [] });
     const world = createSupabaseWorld({ pool });
+
     await expect(world.start()).resolves.toBeUndefined();
+
     await world.close();
   });
 
@@ -995,7 +1046,9 @@ describe("createSupabaseWorld", () => {
     );
 
     expect(ok.status).toBe(200);
+
     const forwarded = inner.mock.calls[0]![0];
+
     expect(forwarded.headers.get("x-vqs-message-id")).toBe("msg_1");
     expect(forwarded.headers.get("x-bsb-job")).toBeNull();
     expect(await forwarded.text()).toBe(JSON.stringify({ runId: "wrun_1" }));
@@ -1010,7 +1063,9 @@ describe("createSupabaseWorld", () => {
         )
       ).status,
     ).toBe(401);
+
     const badJob = "other:x:1";
+
     expect(
       (
         await handler(
@@ -1030,6 +1085,7 @@ describe("createSupabaseWorld", () => {
     expect(plain.status).toBe(200);
 
     inner.mockRejectedValueOnce(new Error("crash"));
+
     await expect(
       handler(
         request({
@@ -1039,6 +1095,7 @@ describe("createSupabaseWorld", () => {
       ),
     ).rejects.toThrow("crash");
     expect(queries.filter((query) => query.fn === "fail_job")).toHaveLength(1);
+
     await world.close();
   });
 
@@ -1051,7 +1108,9 @@ describe("createSupabaseWorld", () => {
       const { pool } = fakePool({ vault: () => [] });
       const world = createSupabaseWorld({ pool });
       const handler = world.createQueueHandler("__wkf_step_", async () => {});
+
       expect((await handler(unsigned())).status).toBe(200);
+
       await world.close();
     }
 
@@ -1062,6 +1121,7 @@ describe("createSupabaseWorld", () => {
       const world = createSupabaseWorld({ pool });
       const handler = world.createQueueHandler("__wkf_step_", async () => {});
       const response = await handler(unsigned());
+
       expect(response.status).toBe(401);
       expect(response.headers.get("content-type")).toBe(
         "application/problem+json",
@@ -1071,6 +1131,7 @@ describe("createSupabaseWorld", () => {
         detail: expect.stringContaining("WORKFLOW_DELIVERY_SECRET"),
       });
       expect(inner).not.toHaveBeenCalled();
+
       await world.close();
     }
   });
@@ -1086,18 +1147,25 @@ describe("createSupabaseWorld", () => {
 
     const world = createSupabaseWorld({ pool, pollInterval: 10 });
     const key = await world.getEncryptionKeyForRun!("wrun_1");
+
     expect(key).toEqual(await deriveRunKey(parseMasterKey(master), "wrun_1"));
     expect(
       await world.getEncryptionKeyForRun!({ runId: "wrun_1" } as never),
     ).toEqual(key);
+
     await world.start();
+
     expect(reenqueue).toHaveBeenCalledOnce();
+
     await world.close();
+
     expect(baseClose).toHaveBeenCalledWith();
 
     const { pool: plain } = fakePool({ vault: () => [] });
     const open = createSupabaseWorld({ pool: plain });
+
     expect(await open.getEncryptionKeyForRun!("wrun_1")).toBeUndefined();
+
     await open.close();
   });
 
@@ -1124,6 +1192,7 @@ describe("createSupabaseWorld", () => {
     expect(reenqueue).not.toHaveBeenCalled();
     expect(queries.map((query) => query.fn)).not.toContain("claim_jobs");
     expect(queries.map((query) => query.fn)).toContain("enqueue_job");
+
     await world.close();
 
     expect(
@@ -1153,16 +1222,20 @@ describe("createSupabaseWorld", () => {
     expect(process.env["GRAPHILE_WORKER_SCHEMA"]).toBe("workflow");
 
     await world.deliverOnce();
+
     expect(queries.map((query) => query.fn)).toContain(
       "workflow_purge_backstops",
     );
+
     await world.close();
 
     vi.stubEnv("GRAPHILE_WORKER_SCHEMA", "graphile_worker");
     const other = createSupabaseWorld({ pool, logger });
+
     expect(warnings).toEqual([
       expect.stringContaining("GRAPHILE_WORKER_SCHEMA"),
     ]);
+
     await other.close();
   });
 
@@ -1187,27 +1260,34 @@ describe("createSupabaseWorld", () => {
     });
 
     const world = createSupabaseWorld({ pool });
+
     await expect(world.getEncryptionKeyForRun!("wrun_1")).rejects.toThrow(
       "permission denied",
     );
+
     const handler = world.createQueueHandler("__wkf_step_", async () => {});
 
     const unsigned = () =>
       new Request("https://app.test/flow", { method: "POST", body: "{}" });
 
     const response = await handler(unsigned());
+
     expect(response.status).toBe(503);
     expect(inner).not.toHaveBeenCalled();
 
     broken = false;
+
     expect(await world.getEncryptionKeyForRun!("wrun_1")).toEqual(
       await deriveRunKey(parseMasterKey(master), "wrun_1"),
     );
     expect((await handler(unsigned())).status).toBe(401);
+
     const reads = queries.filter((query) => query.fn === "vault").length;
     await world.getEncryptionKeyForRun!("wrun_2");
     await handler(unsigned());
+
     expect(queries.filter((query) => query.fn === "vault")).toHaveLength(reads);
+
     await world.close();
   });
 
@@ -1226,10 +1306,12 @@ describe("createSupabaseWorld", () => {
     vi.stubGlobal("fetch", fetch);
     const world = createSupabaseWorld({ pool, flowUrl: "https://app.test/f" });
     await world.deliverOnce();
+
     expect(fetch).not.toHaveBeenCalled();
     expect(queries.find((query) => query.fn === "fail_job")?.params[3]).toBe(
       "vault down",
     );
+
     await world.close();
   });
 
@@ -1269,6 +1351,7 @@ describe("createSupabaseWorld", () => {
 
       const delivered = world.deliverOnce();
       await vi.advanceTimersByTimeAsync(19_000);
+
       expect(seen?.aborted).toBe(false);
 
       const extended = queries.filter(
@@ -1276,16 +1359,21 @@ describe("createSupabaseWorld", () => {
       ).length;
 
       expect(extended).toBeGreaterThan(0);
+
       await vi.advanceTimersByTimeAsync(1000);
       await delivered;
+
       expect(seen?.aborted).toBe(true);
       expect(queries.find((query) => query.fn === "fail_job")?.params[3]).toBe(
         "timed out",
       );
+
       await vi.advanceTimersByTimeAsync(60_000);
+
       expect(
         queries.filter((query) => query.fn === "extend_job_lease"),
       ).toHaveLength(extended);
+
       await world.close();
     } finally {
       vi.useRealTimers();
@@ -1371,6 +1459,7 @@ describe("delivery in poll and pg_net mode", () => {
     await world.deliverOnce();
 
     const headers = new Headers(fetch.mock.calls[0]![1].headers);
+
     expect(headers.get("x-vercel-protection-bypass")).toBe("bypass");
     expect(headers.get("x-vqs-queue-name")).toBe("__wkf_workflow_c");
   });
@@ -1416,6 +1505,7 @@ describe("delivery in poll and pg_net mode", () => {
     expect(
       queries.filter((query) => query.fn === "dispatch_workflow_deliveries"),
     ).toHaveLength(1);
+
     await world.close();
   });
 
@@ -1431,6 +1521,7 @@ describe("delivery in poll and pg_net mode", () => {
     await expect(
       world.queue("__wkf_workflow_c", { runId: "r" }),
     ).resolves.toMatchObject({ messageId: expect.any(String) });
+
     await world.close();
   });
 
@@ -1517,6 +1608,7 @@ describe("delivery in poll and pg_net mode", () => {
     await world.deliverOnce();
 
     const enqueued = queries.filter((query) => query.fn === "enqueue_job");
+
     expect(enqueued).toHaveLength(1);
     expect(String(enqueued[0]!.params[0])).toBe("workflow_deliveries");
 
@@ -1572,6 +1664,7 @@ describe("run key stamps", () => {
     expect(stamps(queries).map((query) => query.params)).toEqual([
       ["wrun_1", "$bsb.key_id", "a"],
     ]);
+
     await world.close();
   });
 
@@ -1582,6 +1675,7 @@ describe("run key stamps", () => {
     await world.events.create("wrun_1", { eventType: "run_created" } as never);
 
     expect(stamps(queries)).toEqual([]);
+
     await world.close();
   });
 
@@ -1612,6 +1706,7 @@ describe("run key stamps", () => {
       "The run's encryption key id could not be stored",
       expect.anything(),
     );
+
     await world.close();
   });
 });

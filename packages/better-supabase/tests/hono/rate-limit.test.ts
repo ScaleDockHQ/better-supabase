@@ -73,7 +73,9 @@ describe("createHono().rateLimit", () => {
     });
 
     expect(raw.headers.get("ratelimit")).toBe('"api";a=0');
+
     const anonymous = await app.request("/api/ping");
+
     expect(anonymous.status).toBe(200);
     expect(anonymous.headers.has("ratelimit")).toBe(false);
   });

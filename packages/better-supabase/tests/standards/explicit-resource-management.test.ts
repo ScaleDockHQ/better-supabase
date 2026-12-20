@@ -46,7 +46,9 @@ describe("explicit resource management", () => {
     const fake = fakePgPool();
     {
       await using pg = createPostgres({ pool: fake.pool });
+
       expect(typeof pg[Symbol.asyncDispose]).toBe("function");
+
       await pg.admin.queryRaw("select 1");
     }
 
@@ -56,6 +58,7 @@ describe("explicit resource management", () => {
 
   it("`await using` disposes even when the block throws", async () => {
     const fake = fakePgPool();
+
     await expect(
       (async () => {
         await using pg = createPostgres({ pool: fake.pool });
@@ -93,6 +96,7 @@ describe("explicit resource management", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
+
     expect(removed).toHaveLength(2);
   });
 

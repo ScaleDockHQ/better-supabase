@@ -48,6 +48,7 @@ describe("connectors fields", () => {
       .orThrow();
 
     expectTypeOf(created.fields.region).toEqualTypeOf<"eu" | "us">();
+
     expect(created.fields).toEqual({ region: "eu" });
     expect(t.calls[0]?.[1]["fields"]).toEqual({
       region: "eu",
@@ -55,6 +56,7 @@ describe("connectors fields", () => {
       url: "https://mcp.example.com",
       auth_type: "none",
     });
+
     await connectors.servers
       .update({
         organizationId: "o1",
@@ -62,8 +64,11 @@ describe("connectors fields", () => {
         fields: { fields: { region: "us" } },
       })
       .orThrow();
+
     expect(t.calls[1]?.[1]["fields"]).toEqual({ region: "us" });
+
     const list = await connectors.servers.list("o1").orThrow();
+
     expect(list.map((server) => server.fields.region)).toEqual(["eu", "eu"]);
     expect(
       (await connectors.servers.get({ serverId: "s1" }).orThrow()).fields,
@@ -85,7 +90,9 @@ describe("connectors fields", () => {
 
     expect(updated.ok ? undefined : updated.error.kind).toBe("validation");
     expect(t.calls).toEqual([]);
+
     const got = await connectors.servers.get({ serverId: "s1" });
+
     expect(got.ok ? undefined : got.error.kind).toBe("validation");
   });
 });

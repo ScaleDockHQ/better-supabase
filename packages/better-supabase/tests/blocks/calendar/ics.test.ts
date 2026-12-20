@@ -70,6 +70,7 @@ describe("parseIcs", () => {
 
   it("reads a recurring event in its zone with EXDATEs and attendees", () => {
     const [series] = parsed.events;
+
     expect(series).toMatchObject({
       uid: "standup@example.test",
       title: "Stand-up, daily",
@@ -100,6 +101,7 @@ describe("parseIcs", () => {
 
   it("reads an override's RECURRENCE-ID and DURATION", () => {
     const override = parsed.events[1];
+
     expect(override?.originalStart?.toString()).toBe("2026-03-11T08:00:00Z");
     expect(override?.startsAt.toString()).toBe("2026-03-11T09:00:00Z");
     expect(override?.endsAt.toString()).toBe("2026-03-11T09:30:00Z");
@@ -107,6 +109,7 @@ describe("parseIcs", () => {
 
   it("reads an all-day date in the calendar zone and ends it a day later", () => {
     const holiday = parsed.events[2];
+
     expect(holiday).toMatchObject({ allDay: true, status: "tentative" });
     expect(holiday?.startsAt.toString()).toBe("2026-04-26T22:00:00Z");
     expect(holiday?.endsAt.toString()).toBe("2026-04-27T22:00:00Z");
@@ -192,6 +195,7 @@ describe("toIcs", () => {
   it("ends every line with CRLF and folds at 75 octets", () => {
     expect(text.endsWith("END:VCALENDAR\r\n")).toBe(true);
     expect(text.replaceAll("\r\n", "")).not.toContain("\n");
+
     const encoder = new TextEncoder();
 
     for (const line of lines) {
@@ -218,6 +222,7 @@ describe("toIcs", () => {
 
   it("round-trips through parseIcs", () => {
     const [back] = parseIcs(text).events;
+
     expect(back).toMatchObject({
       uid: event.uid,
       title: event.title,
@@ -282,6 +287,7 @@ describe("TRANSP", () => {
     ]);
 
     const out = toIcs(parsed.events, { now: at("2026-01-01T00:00:00Z") });
+
     expect(out.match(/TRANSP:TRANSPARENT/gu)).toHaveLength(1);
   });
 });

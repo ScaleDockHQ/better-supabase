@@ -173,6 +173,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         ).rows[0]!.n;
 
       claims = { sub: outsider, role: "authenticated" };
+
       expect(
         await hooks.create({ tenant: organization, name: "Nope" }),
       ).toMatchObject({
@@ -212,6 +213,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
 
       const body = '{"type":"invoice.paid"}';
       const headers = await signWebhook(signed.secret!, { id: "s1", body });
+
       expect((await post(signed.token, body, headers)).status).toBe(202);
       expect((await post(signed.token, body)).status).toBe(401);
 
@@ -240,7 +242,9 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       ).toBe(401);
 
       expect((await post(plain.token, "{}")).status).toBe(202);
+
       const limited = await post(plain.token, "{}");
+
       expect(limited.status).toBe(429);
       expect(limited.headers.get("retry-after")).not.toBeNull();
 
@@ -269,12 +273,15 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
           ]);
         },
       });
+
       expect(seen).toHaveLength(4);
       expect(seen.every(([tenant]) => tenant === organization)).toBe(true);
 
       claims = { sub: owner, role: "authenticated" };
       const rotated = await hooks.rotate({ id: plain.id }).orThrow();
+
       expect(rotated.secret).toBeNull();
+
       const before = await vaultCount();
 
       const resigned = await hooks
@@ -291,10 +298,14 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       expect(
         await hooks.setEnabled({ id: signed.id, enabled: false }).orThrow(),
       ).toBe(true);
+
       claims = { role: "service_role" };
+
       expect((await post(plain.token, "{}")).status).toBe(404);
       expect((await post(signed.token, body, headers)).status).toBe(404);
+
       claims = { sub: owner, role: "authenticated" };
+
       expect(await hooks.remove(hmac.id).orThrow()).toBe(true);
       expect(await hooks.remove(hmac.id).orThrow()).toBe(false);
       expect(await vaultCount()).toBe(before - 1);
@@ -345,6 +356,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         .orThrow();
 
       const count = await vaultCount();
+
       expect(
         await hooks
           .update({
@@ -411,6 +423,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       ).toBe("INCOMING_WEBHOOK_VERIFY_UNKNOWN");
 
       await s.as(member);
+
       expect(
         await hooks.update({ id: created.id, input: { name: "Mine" } }),
       ).toMatchObject({
@@ -425,11 +438,14 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       });
 
       await s.as(admin);
+
       expect(
         await hooks.setEnabled({ id: created.id, enabled: false }).orThrow(),
       ).toBe(true);
       expect(await hooks.remove(created.id).orThrow()).toBe(false);
+
       await s.as(owner);
+
       expect(await hooks.remove(created.id).orThrow()).toBe(true);
     } finally {
       await s.close();
@@ -495,6 +511,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         ).status;
 
       await s.service();
+
       expect(await post(created.secret!, "a1")).toBe(202);
       expect(await post(rotated.secret, "a2")).toBe(202);
 
@@ -502,31 +519,40 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         "update better_supabase.incoming_webhooks set previous_secret_expires_at = now() - interval '1 second' where id = $1",
         [created.id],
       );
+
       expect(await post(created.secret!, "a3")).toBe(401);
       expect(await post(rotated.secret, "a4")).toBe(202);
 
       await s.as(owner);
       const again = await hooks.rotateSecret({ id: created.id }).orThrow();
+
       expect(again.previousSecretExpiresAt).toBeNull();
       expect(await vaultCount()).toBe(count);
+
       await s.service();
+
       expect(await post(rotated.secret, "a5")).toBe(401);
       expect(await post(again.secret, "a6")).toBe(202);
 
       await s.as(owner);
+
       expect(await hooks.rotateSecret({ id: plain.id })).toMatchObject({
         ok: false,
         error: { hint: "INCOMING_WEBHOOK_NO_SECRET" },
       });
+
       await s.as(member);
+
       expect(await hooks.rotateSecret({ id: created.id })).toMatchObject({
         ok: false,
         error: { hint: "INCOMING_WEBHOOK_NOT_FOUND" },
       });
+
       await s.as(owner);
       await hooks
         .rotateSecret({ id: created.id, options: { grace: "1 day" } })
         .orThrow();
+
       expect(await vaultCount()).toBe(count + 1);
       expect(await hooks.remove(created.id).orThrow()).toBe(true);
       expect(await vaultCount()).toBe(count - 1);
@@ -589,6 +615,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         ).status;
 
       await s.service();
+
       expect(await post({ "x-api-key": created.secret! })).toBe(202);
       expect(await post({ "x-api-key": "wrong" })).toBe(401);
       expect(await post({ "webhook-secret": created.secret! })).toBe(401);
@@ -606,6 +633,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         .orThrow();
 
       await s.service();
+
       expect(await post({ "x-api-key": created.secret! })).toBe(202);
       expect(await post({ "x-api-key": rotated.secret })).toBe(202);
     } finally {
@@ -666,7 +694,9 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         ok: false,
         error: { hint: "INCOMING_WEBHOOK_SUBJECT_INVALID" },
       });
+
       const listed = await hooks.list({ tenant: organization }).orThrow();
+
       expect(listed.map((hook) => hook.subject?.id)).toEqual([open!.id]);
       expect(
         await hooks
@@ -681,6 +711,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       await s.rows("delete from public.bsb_test_flows where id = $1", [
         open!.id,
       ]);
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.incoming_webhooks where tenant = $1)",
@@ -845,6 +876,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
           seen.push([message.tenant, message.type, message.headers]);
         },
       });
+
       expect(seen).toEqual([[organization, "lead.created", {}]]);
 
       const { rows: stored } = await client.query<{ status: string }>(
@@ -852,6 +884,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       );
 
       expect(stored).toEqual([{ status: "processed" }]);
+
       await testIncomingDestination(inboxDestination(sql), {
         tenant: organization,
         source,
@@ -875,7 +908,9 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
 
       expect((await post(queued, "m2")).status).toBe(202);
       expect((await post(queued, "m2")).status).toBe(200);
+
       const drained: unknown[] = [];
+
       expect(
         await jobs.drain({
           queue,

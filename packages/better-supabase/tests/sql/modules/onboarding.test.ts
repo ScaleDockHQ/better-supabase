@@ -30,6 +30,7 @@ const profile = defineChecklist({
 describe("onboarding module", () => {
   it("runs its functions on enrollments", () => {
     const sql = sqlOf(["onboarding"]);
+
     expect(sql).not.toMatch(
       /create table if not exists \S+onboarding_progress/,
     );

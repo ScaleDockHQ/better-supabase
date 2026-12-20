@@ -178,6 +178,7 @@ describe("expandRule with a window", () => {
     );
 
     const windowed = expandRule({ dtstart, rrule, window: { from, until } });
+
     expect(windowed.map(String)).toEqual(all.map(String));
   });
 

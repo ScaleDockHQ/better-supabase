@@ -69,6 +69,7 @@ const rule = (path: string, operator: string, value?: unknown) => ({
 describe("filter field configs", () => {
   it("keeps descriptions, default operators and option labels", () => {
     const byId = Object.fromEntries(fields.map((field) => [field.id, field]));
+
     expect(byId["title"]?.description).toBe("The item's title");
     expect(byId["qty"]?.defaultOperator).toBe("gt");
     expect(byId["labels"]?.options).toEqual([
@@ -153,6 +154,7 @@ describe("filter values", () => {
     ["a long select value", rule("kind", "is", "abcdef"), /At most 5/],
   ])("rejects %s", (_name, node, message) => {
     const issues = check(node);
+
     expect(issues).toHaveLength(1);
     expect(issues[0]?.message).toMatch(message);
     expect(issues[0]?.path?.at(-1)).toBe("value");

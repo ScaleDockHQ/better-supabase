@@ -836,7 +836,9 @@ describe("createSubscriptions plans and lifecycle", () => {
       .orThrow();
 
     expect(schedule[0]?.amount).toEqual(money(2000n, "EUR"));
+
     await subs.schedule({ subscriptionId: SUB_ID });
+
     expect(calls[3]?.[1]["periods"]).toBeNull();
 
     const none = await subs.metrics().orThrow();
@@ -850,7 +852,9 @@ describe("createSubscriptions plans and lifecycle", () => {
 
     expect(some.retention).toBe(0.75);
     expect(await subs.closeOverdue().orThrow()).toEqual([SUB_ID]);
+
     await subs.closeOverdue({ asOf: Temporal.PlainDate.from("2026-11-01") });
+
     expect(calls.at(-1)?.[1]["as_of"]).toBe("2026-11-01");
 
     const odd = base({ close_overdue_subscriptions: () => ({}) });
@@ -1264,6 +1268,7 @@ describe("createSubscriptions payments", () => {
       kind: "recorded",
       event: "evt_1",
     });
+
     await subs.handlePaymentEvent(event({ amount: money(2000n, "EUR") }));
     await subs.handlePaymentEvent(
       event({

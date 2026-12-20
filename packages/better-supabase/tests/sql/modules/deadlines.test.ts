@@ -127,8 +127,11 @@ describe("deadlines module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { deadlines: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     const [contract] = customContracts(["deadlines"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining(["compute_deadlines", "approve_rule_version"]),
     );

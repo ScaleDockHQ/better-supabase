@@ -123,6 +123,7 @@ describe("importFresh", () => {
         expect(getStagedFile(mtsPath)).toContain("mts");
 
         const loaded = await importFresh(entryPath);
+
         expect(loaded).toMatchObject({
           fromMts: "mts",
           fromMjs: "mjs",
@@ -132,9 +133,11 @@ describe("importFresh", () => {
         });
 
         const cjs = await importFresh(cjsPath);
+
         expect(cjs).toMatchObject({ fromCjs: "cjs" });
 
         const cts = await importFresh(ctsPath);
+
         expect(cts).toMatchObject({ fromCts: "cts" });
       });
     });

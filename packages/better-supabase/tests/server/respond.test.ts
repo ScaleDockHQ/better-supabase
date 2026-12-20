@@ -79,6 +79,7 @@ describe("guard and anonymous users", () => {
   it("keeps anonymous apart from full users and from no session", () => {
     const full = user({});
     const none = { kind: "none", reason: "none" } as unknown as AuthState;
+
     expect(guard(full, ["anonymous"])).toMatchObject({ kind: "forbidden" });
     expect(guard(full, ["user", "anonymous"])).toBeUndefined();
     expect(guard(none, ["anonymous"])).toMatchObject({

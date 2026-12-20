@@ -21,6 +21,7 @@ describe("resource schemas", () => {
 
   it("describes the page counts of an offset page", () => {
     const schema = pageSchema({ type: "object" }, false);
+
     expect(JSON.stringify(schema)).toContain('"pages"');
   });
 });

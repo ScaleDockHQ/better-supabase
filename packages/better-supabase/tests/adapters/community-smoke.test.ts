@@ -195,6 +195,7 @@ const smokes: Record<CommunityAdapter, () => Promise<unknown>> = {
     };
 
     expect(await bsb.middleware.onRequest(event)).toBeUndefined();
+
     current = event;
 
     try {

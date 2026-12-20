@@ -95,6 +95,7 @@ describe("functions()", () => {
     expectTypeOf<Parameters<typeof fns.invoke>[0]>().toEqualTypeOf<
       "send-invite" | "echo" | "ping"
     >();
+
     void fns.invoke("ping");
     // @ts-expect-error -- send-invite needs its input
     void fns.invoke("send-invite");
@@ -108,15 +109,19 @@ describe("functions()", () => {
       .orThrow();
 
     expectTypeOf(invite).toEqualTypeOf<{ email: string; by: string }>();
+
     expect(invite).toEqual({ email: "ada@acme.test", by: USER });
 
     expect(await fns.invoke("echo", "hi", asUser).orThrow()).toBe("HI");
+
     const pinged = await fns.invoke("ping", undefined, asUser);
+
     expect(pinged).toMatchObject({ ok: true, data: undefined });
   });
 
   it("returns the function's Problem Details as its DbError", async () => {
     const result = await fns.invoke("send-invite", { email: "nope" }, asUser);
+
     expect(result.ok).toBe(false);
 
     if (result.ok) {
@@ -126,6 +131,7 @@ describe("functions()", () => {
     expect(result.error).toMatchObject({ kind: "validation", status: 422 });
 
     const anonymous = await fns.invoke("send-invite", { email: "a@b.test" });
+
     expect(anonymous.ok ? undefined : anonymous.error.kind).toBe(
       "unauthorized",
     );
@@ -146,10 +152,13 @@ describe("functions()", () => {
 
     expect(await kind(loose.invoke("relay"))).toBe("network");
     expect(await kind(loose.invoke("plain"))).toBe("unexpected");
+
     const plain = await loose.invoke("plain");
+
     expect(plain.ok ? undefined : plain.error.status).toBe(500);
 
     const offline = functions<Contracts>(client(new TypeError("offline")));
+
     expect(await kind(offline.invoke("ping"))).toBe("network");
 
     const aborted = functions<Contracts>(

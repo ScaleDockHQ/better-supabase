@@ -13,6 +13,7 @@ describe("createVersionCache", () => {
 
     await cache.seed("a", 1);
     await cache.seed("b", 2);
+
     expect(await cache.get("a")).toBe(1);
 
     await cache.seed("c", 3);
@@ -40,6 +41,7 @@ describe("createVersionCache", () => {
     vi.advanceTimersByTime(101);
 
     expect(await cache.get("u")).toBeUndefined();
+
     vi.useRealTimers();
   });
 
@@ -130,6 +132,7 @@ describe("createVersionCache", () => {
     expect(await reader.get("u")).toBeUndefined();
     expect(await reader.get("u")).toBeUndefined();
     expect(data.get("u")?.version).toBe(1);
+
     vi.useRealTimers();
   });
 
@@ -154,6 +157,7 @@ describe("createVersionCache", () => {
     await cache.seed("u", 6);
 
     expect(data.get("u")).toEqual({ version: 6, at: first + 200 });
+
     vi.useRealTimers();
   });
 

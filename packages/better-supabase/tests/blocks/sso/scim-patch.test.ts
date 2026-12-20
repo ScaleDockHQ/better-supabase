@@ -32,6 +32,7 @@ const patchUser = (...operations: unknown[]) =>
 describe("applyPatch", () => {
   it("leaves the input untouched", () => {
     patchUser({ op: "replace", path: "userName", value: "x" });
+
     expect(user.userName).toBe("bjensen");
   });
 

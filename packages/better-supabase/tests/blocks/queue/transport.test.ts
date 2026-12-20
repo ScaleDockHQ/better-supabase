@@ -63,10 +63,12 @@ function wrapperArgs(module: string): Map<string, readonly string[]> {
 
 function expectWrapped(module: string, calls: readonly Call[]): void {
   const wrappers = wrapperArgs(module);
+
   expect(wrappers.size).toBeGreaterThan(3);
 
   for (const call of calls) {
     const declared = wrappers.get(call.fn);
+
     expect({ fn: call.fn, wrapped: declared !== undefined }).toEqual({
       fn: call.fn,
       wrapped: true,
@@ -150,6 +152,7 @@ describe("transportQueueProvider", () => {
     });
 
     const backend = transportQueueProvider(transport, { schema: "api" });
+
     expect(
       await backend.send("emails", { to: "x" }, 0, 3, "k", "waiting"),
     ).toBe(7);
@@ -158,7 +161,9 @@ describe("transportQueueProvider", () => {
       duplicate: true,
     });
     expect(await backend.readyQueues!(["emails", "sms"])).toEqual(["emails"]);
+
     const [row] = await backend.read("emails", 30, 1);
+
     expect(row?.id).toBe(7);
 
     const job = {
@@ -186,6 +191,7 @@ describe("transportQueueProvider", () => {
     });
     expect(await backend.listDead!("emails", 10, undefined)).toHaveLength(1);
     expect(await backend.retryDead!("emails", [1, 2], 10)).toBe(2);
+
     await backend.schedule(
       "nightly",
       "0 3 * * *",
@@ -195,11 +201,16 @@ describe("transportQueueProvider", () => {
       Temporal.Instant.from("2026-01-02T03:00:00Z"),
       "acme",
     );
+
     expect(await backend.unschedule("nightly")).toBe(true);
+
     const [info] = await backend.listSchedules!({ prefix: "n" });
+
     expect(info?.nextRun?.toString()).toBe("2026-01-02T03:00:00Z");
     expect(await backend.unscheduleTenant!("acme")).toBe(1);
+
     const due = await backend.dueSchedules!(60, 10);
+
     expect(due.map((entry) => entry.name)).toEqual(["nightly"]);
     expect(
       await backend.advanceSchedule!(
@@ -221,6 +232,7 @@ describe("transportQueueProvider", () => {
     expect(
       calls.find((call) => call.fn === "advance_schedule")!.args,
     ).toMatchObject({ job_name: "later", ran: null });
+
     expectWrapped("queue", calls);
   });
 
@@ -237,6 +249,7 @@ describe("transportQueueProvider", () => {
     });
 
     const jobs = createQueue({ transport, queues: { emails: v.object({}) } });
+
     expect((await jobs.stats(["emails"]).orThrow()).emails.dead).toBe(1);
     expect(await jobs.listDead({ queue: "emails" }).orThrow()).toEqual([]);
     expect(calls.map((call) => [call.schema, call.fn])).toEqual([
@@ -247,14 +260,19 @@ describe("transportQueueProvider", () => {
 
   it("refuses a composite value it can't read as rows", async () => {
     const { transport } = fakeTransport({ claim_jobs: "(1,2)" });
+
     await expect(
       transportQueueProvider(transport).read("emails", 30, 1),
     ).rejects.toThrow(/pass a SqlClient/);
+
     const { transport: empty } = fakeTransport({ enqueue_job: null });
+
     await expect(
       transportQueueProvider(empty).send("emails", {}, 0, 1, undefined),
     ).rejects.toThrow(/no id/);
+
     const { transport: none } = fakeTransport({ enqueue_job_once: [] });
+
     await expect(
       transportQueueProvider(none).sendOnce!("emails", {}, 0, 1, "once"),
     ).rejects.toThrow(/no row/);
@@ -310,6 +328,7 @@ describe("idempotency and leases over a transport", () => {
     expect(calls[1]!.args).toMatchObject({ holder: "h-1", status_code: 201 });
 
     const { transport: none } = fakeTransport({ begin_idempotent: [] });
+
     expect(
       (
         await createIdempotency({ transport: none }).begin({
@@ -318,6 +337,7 @@ describe("idempotency and leases over a transport", () => {
         })
       ).ok,
     ).toBe(false);
+
     expectWrapped("idempotency", calls);
   });
 
@@ -351,9 +371,11 @@ describe("idempotency and leases over a transport", () => {
       seconds: 120,
       scope: "acme",
     });
+
     expectWrapped("idempotency", calls);
 
     const { transport: taken } = fakeTransport({ acquire_lease: null });
+
     expect(await withLease(taken, "nightly", () => 1).orThrow()).toEqual({
       acquired: false,
     });
@@ -394,6 +416,7 @@ describe("purge", () => {
       },
       { queue: "emails" },
     ]);
+
     expectWrapped("queue", calls);
   });
 
@@ -451,6 +474,7 @@ describe("purge", () => {
         },
       ],
     ]);
+
     expectWrapped("idempotency", calls.slice(0, 1));
   });
 

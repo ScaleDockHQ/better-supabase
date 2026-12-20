@@ -22,7 +22,9 @@ describe("StatusList", () => {
     expect([...list.bytes]).toEqual([0b0000_0001, 0b0000_0010]);
     expect(list.get(0)).toBe(1);
     expect(list.get(1)).toBe(0);
+
     list.set(0, 0);
+
     expect(list.get(0)).toBe(0);
   });
 

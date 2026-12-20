@@ -11,6 +11,7 @@ describe("driveSettings", () => {
 
   it("declares drive.sharing with its default and JSON Schema", () => {
     const entry = driveSettings.schemas.organization["drive.sharing"];
+
     expect(entry.default).toEqual({ guests: true, links: "anyone" });
     expect(driveSharingSchema["~standard"].jsonSchema.input()).toMatchObject({
       type: "object",

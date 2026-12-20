@@ -72,6 +72,7 @@ describe.skipIf(!live)("reactions", () => {
       )[0]!.id;
 
       await s.asRole(member);
+
       expect(
         await reactions
           .react({ subject: { type: "doc", id: doc }, emoji: "👍" })
@@ -79,6 +80,7 @@ describe.skipIf(!live)("reactions", () => {
       ).toEqual([
         { emoji: "👍", count: 1, reacted: true, actors: [member.id] },
       ]);
+
       await s.asRole(owner);
       await reactions
         .react({ subject: { type: "doc", id: doc }, emoji: "👍" })
@@ -100,6 +102,7 @@ describe.skipIf(!live)("reactions", () => {
           .react({ subject: { type: "doc", id: doc }, emoji: ":ship-it:" })
           .then((r) => !r.ok && r.error.hint),
       ).toBe("REACTION_INVALID");
+
       await reactions
         .saveCustomEmoji({
           shortcode: "ship-it",
@@ -111,6 +114,7 @@ describe.skipIf(!live)("reactions", () => {
         .orThrow();
 
       await s.asRole(member);
+
       expect(
         await reactions
           .saveCustomEmoji({
@@ -164,6 +168,7 @@ describe.skipIf(!live)("reactions", () => {
       );
 
       await s.asRole(stranger);
+
       expect(
         await reactions
           .react({ subject: { type: "doc", id: doc }, emoji: "👍" })
@@ -177,6 +182,7 @@ describe.skipIf(!live)("reactions", () => {
 
       await s.asRole(owner);
       const [emoji] = await reactions.customEmoji().orThrow();
+
       expect(emoji).toMatchObject({ shortcode: "ship-it" });
       expect(await reactions.deleteCustomEmoji(emoji!.id).orThrow()).toBe(true);
       expect(
@@ -230,19 +236,24 @@ describe.skipIf(!live)("reactions", () => {
       const other = { type: "doc", id: second!.id };
 
       await s.asRole(member);
+
       expect(
         await reactions.vote({ subject: doc, value: 1 }).orThrow(),
       ).toEqual({ score: 1, up: 1, down: 0, vote: 1 });
       expect(
         await reactions.vote({ subject: doc, value: 1 }).orThrow(),
       ).toMatchObject({ score: 1 });
+
       await reactions.react({ subject: doc, emoji: "👍" }).orThrow();
 
       await s.asRole(owner);
+
       expect(
         await reactions.vote({ subject: doc, value: -1 }).orThrow(),
       ).toEqual({ score: 0, up: 1, down: 1, vote: -1 });
+
       await reactions.vote({ subject: other, value: 1 }).orThrow();
+
       expect(
         (await reactions.summary([doc]).orThrow())[`doc:${doc.id}`]?.map(
           (row) => row.emoji,
@@ -250,6 +261,7 @@ describe.skipIf(!live)("reactions", () => {
       ).toEqual(["👍"]);
 
       await s.asRole(member);
+
       expect(
         await reactions.vote({ subject: doc, value: -1 }).orThrow(),
       ).toEqual({ score: -2, up: 0, down: 2, vote: -1 });
@@ -267,6 +279,7 @@ describe.skipIf(!live)("reactions", () => {
       ).toEqual({ score: -1, up: 0, down: 1, vote: 0 });
 
       await s.asRole(stranger);
+
       expect(
         await reactions
           .vote({ subject: doc, value: 1 })
@@ -279,11 +292,13 @@ describe.skipIf(!live)("reactions", () => {
       ).toBe(0);
 
       await s.service();
+
       expect(
         await reactions
           .vote({ subject: other, value: -1, actor: "importer" })
           .orThrow(),
       ).toMatchObject({ score: 0, up: 1, down: 1 });
+
       await s.asRole(owner);
       await reactions.vote({ subject: other, value: 0 }).orThrow();
 
@@ -369,12 +384,14 @@ describe.skipIf(!live)("reactions", () => {
       expect(missing.ok ? undefined : missing.error).toMatchObject({
         hint: "INBOX_REACTIONS_MISSING",
       });
+
       await s.service();
       await s.install([...modules, "reactions"]);
       await s.asRole(owner);
       await inbox.messages
         .react({ messageId: reply.id, emoji: "👍" })
         .orThrow();
+
       expect(
         await s.rows<{ subject_type: string; actor: string; emoji: string }>(
           "select subject_type, actor, emoji from better_supabase.reactions where subject_id = $1",
@@ -387,6 +404,7 @@ describe.skipIf(!live)("reactions", () => {
         .orThrow();
 
       expect(counts.map((row) => row.emoji).toSorted()).toEqual(["🎉", "👍"]);
+
       await s.service();
 
       const byBot = await inbox.messages
@@ -396,7 +414,9 @@ describe.skipIf(!live)("reactions", () => {
       expect(
         byBot.find((row) => row.emoji === "👍")?.actors.toSorted(),
       ).toEqual([owner.id, "bot"].toSorted());
+
       await s.asRole(owner);
+
       expect(
         (
           await inbox.messages
@@ -417,7 +437,9 @@ describe.skipIf(!live)("reactions", () => {
         ["🎉", 1, true],
         ["👍", 1, false],
       ]);
+
       await s.asRole(visitor);
+
       expect(
         (
           await inbox.messages

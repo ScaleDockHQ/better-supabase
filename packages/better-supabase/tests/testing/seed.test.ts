@@ -23,7 +23,9 @@ describe("defineSeed", () => {
     });
 
     expect(isSeed(seed)).toBe(true);
+
     const [organizations, customers] = seed.statements();
+
     expect(organizations).toBe(
       'insert into "public"."organizations" ("id", "name", "slug") values\n  (\'o1\', \'One\', \'one\')\non conflict do nothing;',
     );
@@ -105,6 +107,7 @@ describe("defineSeed", () => {
 
   it("rejects unknown tables at render time", () => {
     const seed = defineSeed(betterSupabase, { nope: {} } as never);
+
     expect(() => seed.sql()).toThrow('unknown table "nope"');
   });
 });
@@ -219,6 +222,7 @@ describe("defineSeed literals and ordering", () => {
         .map((text) => /"app"\."(\w+)"/.exec(text)?.[1]);
 
     const row = { r: { value: "x" } };
+
     expect(tables({ c: row, a: row, b: row })).toEqual(["b", "a", "c"]);
     expect(tables({ a: row, b: row })).toEqual(["b", "a"]);
   });
@@ -228,6 +232,7 @@ describe("defineSeed literals and ordering", () => {
     await render({ c: { r: { value: "x" } }, a: { r: { value: "y" } } }).insert(
       fake.sql,
     );
+
     expect(fake.texts()).toEqual([
       'insert into "app"."a" ("value") values\n  (\'y\')\non conflict do nothing;',
       'insert into "app"."c" ("value") values\n  (\'x\')\non conflict do nothing;',

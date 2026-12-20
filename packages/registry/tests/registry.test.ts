@@ -184,6 +184,7 @@ describe("apps/marketing/public/r", () => {
         { cwd: ROOT, stdio: "pipe" },
       );
       const built = readdirSync(out).toSorted();
+
       expect(readdirSync(PUBLIC).toSorted()).toEqual(built);
 
       for (const file of built) {

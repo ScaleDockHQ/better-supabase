@@ -123,6 +123,7 @@ describe("supabaseAuth", () => {
 
   it("returns null without a session and rejects an invalid token", async () => {
     const auth = supabaseAuth(options());
+
     expect(await auth(new Request("https://app.test/"))).toBeNull();
 
     const rejected = await auth(bearer("not.a.token")).catch(
@@ -322,7 +323,9 @@ describe("credentialAuth", () => {
     });
 
     expect(auth).toMatchObject({ principalType: "user" });
+
     const callbackUrl = "https://app.test/eve/v1/connections/linear/callback";
+
     expect(
       await auth.startAuthorization?.({ ...request(connected), callbackUrl }),
     ).toEqual({ challenge: { url: "https://linear.app/oauth" } });
@@ -481,6 +484,7 @@ describe("supabaseDocumentBackend", () => {
     });
 
     const report = await testEveDocumentBackend(backend);
+
     expect(report.checks.every((check) => check.ok)).toBe(true);
   });
 
@@ -574,7 +578,9 @@ describe("supabaseMemory", () => {
     });
 
     expect("tools" in provider).toBe(false);
+
     const first = await provider.recall["turn.started"](memoryCtx(user, "op1"));
+
     expect(first?.messages.map((message) => message.id)).toEqual([
       "core",
       "memory:m1",
@@ -627,6 +633,7 @@ describe("supabaseMemory", () => {
         ),
     };
     const provider = supabaseMemory({ memory: memory as unknown as Memory });
+
     expect(
       await provider.recall["turn.started"](memoryCtx(user, "race")),
     ).toEqual(stored);
@@ -636,6 +643,7 @@ describe("supabaseMemory", () => {
       read: () => AsyncResult.ok(undefined),
       write: () => AsyncResult.err(dbError("network", "down")),
     };
+
     await expect(
       provider.recall["turn.started"](memoryCtx(user, "down")),
     ).rejects.toBeInstanceOf(DbException);
@@ -644,10 +652,13 @@ describe("supabaseMemory", () => {
   it("recalls nothing without a user or a tenant", async () => {
     const { memory } = fakeMemory();
     const provider = supabaseMemory({ memory: memory as unknown as Memory });
+
     expect(
       await provider.recall["turn.started"](memoryCtx(null, "op2")),
     ).toBeNull();
+
     const noTenant = { ...user, attributes: {} };
+
     expect(
       await provider.recall["turn.started"](memoryCtx(noTenant, "op3")),
     ).toBeNull();
@@ -664,6 +675,7 @@ describe("supabaseMemory", () => {
     });
 
     const ctx = { ...memoryCtx(user, "op5"), turn: null };
+
     expect(await provider.recall["turn.started"](ctx)).toEqual({
       messages: [{ id: "core", content: "# Core\nprefers metric units" }],
     });
@@ -684,6 +696,7 @@ describe("supabaseMemory", () => {
     await capture?.(memoryCtx(user, "op6"));
     await capture?.(memoryCtx(user, "op6"));
     await capture?.(memoryCtx(null, "op7"));
+
     expect(extract).toHaveBeenCalledOnce();
     expect(memory.saveExtracted).toHaveBeenCalledWith({
       organizationId: ORG,
@@ -742,6 +755,7 @@ describe("supabaseMemory", () => {
     const { memory } = fakeMemory();
     const provider = supabaseMemory({ memory: memory as unknown as Memory });
     const tools = await provider.tools?.(memoryCtx(user, "op10"));
+
     expect(Object.keys(tools ?? {})).toEqual(["remember", "forget"]);
   });
 
@@ -791,6 +805,7 @@ describe("supabaseMemory", () => {
       });
 
       await provider.recall["turn.started"](memoryCtx(user, "scopes2"));
+
       expect(memory.archival.search).toHaveBeenCalledOnce();
     });
 
@@ -814,6 +829,7 @@ describe("supabaseMemory", () => {
 
       await readOnly.tools?.(memoryCtx(user, "scopes3"));
       await readOnly.tools?.(memoryCtx(user, "scopes3"));
+
       expect(memory.archival.upsert).not.toHaveBeenCalled();
 
       const writable = supabaseMemory({
@@ -830,6 +846,7 @@ describe("supabaseMemory", () => {
         fact: "office closes at six",
         scope: "organization",
       });
+
       expect(saved).toEqual(["office closes at six"]);
       expect(memory.archival.upsert).toHaveBeenLastCalledWith(
         expect.objectContaining({ ns: { scope: "organization" } }),
@@ -892,6 +909,7 @@ describe("routeInbox", () => {
     const subscribe = vi.fn(() => Promise.resolve());
     const thread = { id: "inbox:conv_1", subscribe };
     await b.handlers.mention?.(thread, { text: "hi" });
+
     expect(subscribe).toHaveBeenCalledWith();
     expect(b.send).toHaveBeenCalledWith("hi", {
       thread,
@@ -918,6 +936,7 @@ describe("routeInbox", () => {
       { id: "slack:C1:1", subscribe },
       { text: "hi" },
     );
+
     expect(b.send).not.toHaveBeenCalled();
     expect(get).toHaveBeenCalledOnce();
   });
@@ -926,6 +945,7 @@ describe("routeInbox", () => {
 describe("stableUuid", () => {
   it("returns the same version 8 UUID for the same input", async () => {
     const id = await stableUuid("a");
+
     expect(id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );

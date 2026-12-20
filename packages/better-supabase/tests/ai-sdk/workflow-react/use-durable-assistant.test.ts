@@ -103,6 +103,7 @@ describe("durableTransport", () => {
         abortSignal: undefined,
       }),
     );
+
     expect(calls[0]?.url).toBe("/api/chat");
     expect(new Headers(calls[0]?.init?.headers).get("x-test")).toBe("1");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
@@ -126,6 +127,7 @@ describe("durableTransport", () => {
         abortSignal: new AbortController().signal,
       }),
     );
+
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
       projectId: "p",
       id: "c1",
@@ -141,6 +143,7 @@ describe("durableTransport", () => {
     const transport = durableTransport({ ...config, headers: undefined });
     const stream = await transport.reconnectToStream({ chatId: "c 1" });
     await drain(stream!);
+
     expect(calls[0]?.url).toBe("/api/chat/c%201/stream?startIndex=0");
   });
 });
@@ -286,6 +289,7 @@ describe("useDurableAssistant", () => {
   it("keeps the caller's resume", () => {
     chatHook.mockReturnValue({ messages: [], stop: vi.fn() });
     useDurableAssistant({ id: "c1", resume: true });
+
     expect(chatHook.mock.lastCall?.[0]).toMatchObject({ resume: true });
   });
 

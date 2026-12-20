@@ -9,7 +9,9 @@ afterEach(() => {
 describe("pageDocument", () => {
   it("is undefined outside a browser and for a document-like value", () => {
     expect(pageDocument()).toBeUndefined();
+
     vi.stubGlobal("document", { visibilityState: "visible" });
+
     expect(pageDocument()).toBeUndefined();
   });
 
@@ -19,6 +21,7 @@ describe("pageDocument", () => {
     });
 
     vi.stubGlobal("document", doc);
+
     expect(pageDocument()).toBe(doc);
   });
 });

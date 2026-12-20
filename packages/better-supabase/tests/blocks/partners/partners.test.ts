@@ -26,6 +26,7 @@ describe("partners block client", () => {
     await partners.detach("t").orThrow();
     await partners.disable("p").orThrow();
     await partners.disableMember({ partner: "p", user: "u" }).orThrow();
+
     expect(calls).toEqual([
       { fn: "assign_tenant_partner", args: { tenant: "t", partner: "p" } },
       { fn: "detach_tenant_partner", args: { tenant: "t" } },

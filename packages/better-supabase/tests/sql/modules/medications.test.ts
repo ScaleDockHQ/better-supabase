@@ -32,6 +32,7 @@ const sqlOf = (
 describe("medications module", () => {
   it("indexes every foreign key and keeps one dose per order and time", () => {
     const sql = sqlOf();
+
     expect(sql).toContain('"medication_orders_item_idx"');
     expect(sql).toContain('"medication_administrations_order_idx"');
     expect(sql).toMatch(/unique \("order_id", "scheduled_at"\)/);
@@ -42,12 +43,14 @@ describe("medications module", () => {
 
   it("reads orders and doses only for records the member may read", () => {
     const sql = sqlOf();
+
     expect(sql).toContain('"better_supabase"."can_subject"(');
     expect(sql).toContain("medications.read");
   });
 
   it("checks high-risk doses with a second member who may administer", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("MEDICATION_DOUBLE_CHECK_REQUIRED");
     expect(sql).toContain("MEDICATION_DOUBLE_CHECK_SELF");
     expect(sql).toContain("MEDICATION_MAX_DOSE_EXCEEDED");
@@ -134,11 +137,13 @@ describe("medications module", () => {
 
   it("signs doses and approves orders only with the signatures module", () => {
     const without = sqlOf();
+
     expect(without).toContain(
       "signing a medication record needs the signatures module",
     );
 
     const sql = sqlOf([...BASE, "signatures"]);
+
     expect(sql).toContain(`from "better_supabase"."signatures" sg`);
     expect(sql).toContain("approve_medication_order");
     expect(sql).toContain("signature_id uuid default null");
@@ -176,11 +181,16 @@ describe("medications module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { medications: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(MEDICATIONS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["medications"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "prescribe_medication",
