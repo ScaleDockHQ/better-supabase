@@ -1152,9 +1152,6 @@ ${indent}end if;`;
     "23505",
   );
 
-  // The managed table's pending index is the arbiter, so another unique error
-  // still raises. An app's own table may have no such index, so the function
-  // looks for the pending request first and lets the insert raise the rest.
   const pendingConflict = ctx.manages
     ? `on conflict (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending' do nothing\n  `
     : "";

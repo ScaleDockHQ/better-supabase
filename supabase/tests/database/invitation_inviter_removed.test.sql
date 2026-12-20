@@ -1,6 +1,3 @@
--- Deleting the inviter's account sets invited_by to null, and accepting only
--- re-checks a named inviter's authority, so the open invitations of a deleted
--- inviter are revoked. Closed invitations keep their state.
 begin;
 insert into auth.users (id, email, email_confirmed_at, aud, role, instance_id) values
   ('00000000-0000-4000-8000-0000000071a1', 'inviter-removed@example.test', now(), 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');

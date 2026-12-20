@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:d37a1821728c742eaba10c78debc0b26a08dc8b2b075bdbb8e73f34da1ce8951
+-- @bsb-hash sha256:4ab4f6a784a5684d62cbf829be05bd768758e423ee9d94be682fbf6762dbb370
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30,8 +30,6 @@ create index invitations_invited_by_idx on "better_supabase"."invitations" ("inv
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql
@@ -95,8 +93,6 @@ create index platform_invitations_invited_by_idx on "better_supabase"."platform_
 create index platform_invitations_accepted_by_idx on "better_supabase"."platform_invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_platform_invitation"()
 returns trigger
 language plpgsql

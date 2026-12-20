@@ -1,6 +1,3 @@
--- open_approval names the pending index as its conflict target: a second
--- pending request for the same subject and action is APPROVAL_PENDING, and any
--- other unique violation raises as itself instead of reading as one.
 begin;
 insert into public.organizations (id, name, slug)
 values ('00000000-0000-4000-8000-000000f50002', 'Other', 'other-approval-conflict');

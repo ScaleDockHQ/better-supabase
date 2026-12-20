@@ -106,10 +106,6 @@ function settingsCheck(
   end if;`;
 }
 
-/**
- * The key a template change checks, as a SQL literal: `permissions.create`,
- * `update` or `delete` when the app names it, else the manage key.
- */
 export function templateKey(
   ctx: BlockSqlContext,
   action: "create" | "update" | "delete",
@@ -120,19 +116,12 @@ export function templateKey(
   );
 }
 
-/** Who may change templates, by key, as SQL conditions. */
 export interface TemplateAccess {
   readonly create: string;
   readonly update: string;
   readonly remove: string;
-  /**
-   * A system template only the service role changes; a tenant's needs `key`
-   * there, the manage key by default.
-   */
   readonly may: (tenant: string, key?: string) => string;
-  /** `may` with the update key. */
   readonly mayUpdate: (tenant: string) => string;
-  /** Upsert_template's check: create for a new template, update otherwise. */
   readonly save: string;
 }
 

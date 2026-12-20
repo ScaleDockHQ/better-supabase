@@ -3,13 +3,6 @@ import type { InviteTable } from "./invitations-tables.ts";
 
 import { triggerGrant } from "../shared.ts";
 
-/**
- * Revokes the open invitations of an inviter whose account is deleted. The
- * foreign key sets `invited_by` to null, and accepting re-checks only a named
- * inviter's authority, so the invitee would join without that check. With
- * `revokedAt` mapped to null the invitation expires instead. `""` when the
- * table has no inviter column.
- */
 export function inviterRemovedSql(
   ctx: BlockSqlContext,
   t: InviteTable,
@@ -33,8 +26,6 @@ export function inviterRemovedSql(
     : `new.${c("expiresAt")} := least(new.${c("expiresAt")}, now());`;
 
   return `
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function ${fn}()
 returns trigger
 language plpgsql

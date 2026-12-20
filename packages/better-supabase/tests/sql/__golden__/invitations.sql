@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:2e448b9c694945fdc8b52a526500b021328af863915e13b2ade6ab59ca9c88eb
+-- @bsb-hash sha256:e32deaac615aa2d9f61cb3ff07d286179a93ccb56e2ad43f99f44a7ce15d1bfe
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,8 +32,6 @@ create index invitations_invited_by_idx on "better_supabase"."invitations" ("inv
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql
@@ -789,7 +787,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:1843704cee5a5128e83d1d419f231eea085043a29c1c7ce35207dd32b03afab2
+-- @bsb-hash sha256:72af6512044fc3ad452c81f3df22c3202dac9bc376f2b985e41efae062060b88
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -820,8 +818,6 @@ create index invitations_invited_by_idx on "better_supabase"."invitations" ("inv
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql
@@ -1700,7 +1696,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:947125c3a913da87f5455e2962ac175ea346b5c553ab6d553ee232f4d8de95fa
+-- @bsb-hash sha256:b3250f1295c4bc5eda15d77b170b4628203961b69dc7ab531a57c2f537c73a51
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1737,8 +1733,6 @@ create index invitations_invited_by_idx on "app_private"."invitations" ("invited
 create index invitations_accepted_by_idx on "app_private"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "app_private"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql
@@ -2494,7 +2488,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:637134e10ca8ce25e76d856bdcc60fb9869b3cc88f5d14c363673ce09fc5dfe4
+-- @bsb-hash sha256:36e035d0e065c504e76f4cfbc6db0cc63bb548232d3733aaa96b4b31f31c6fd1
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2525,8 +2519,6 @@ create index invitations_invited_by_idx on "better_supabase"."invitations" ("inv
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql
@@ -3418,7 +3410,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:9f0c328a964504f1b8db421ab4c5ca1be2fd8dfcbbe0b32e4b3af31c8fbc8d43
+-- @bsb-hash sha256:87edaf155f144f80b2ac97b4d51dfc622a8c2aac9915bbc5741889f5865abfb1
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3450,8 +3442,6 @@ create index if not exists invitations_invited_by_idx on "better_supabase"."invi
 create index if not exists invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql
@@ -4210,7 +4200,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:8168c1c8464adf077460e82afce4317bd8a4db03d541def6bb1347ffa1a8e021
+-- @bsb-hash sha256:1eef43523414c70d56d1967656574ed07c4024ce452f5c33bba9cfd3764d3de3
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4241,8 +4231,6 @@ create index invitations_invited_by_idx on "better_supabase"."invitations" ("inv
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
 
--- An open invitation whose inviter's account is deleted is revoked, so the
--- accept-time re-check of the inviter's authority is never skipped.
 create or replace function "better_supabase"."revoke_orphaned_invitation"()
 returns trigger
 language plpgsql

@@ -95,12 +95,6 @@ describe.each(CASES)(
   },
 );
 
-/**
- * User-callable definers without their own check: the first two call a function
- * that checks, `invitation_preview` answers before sign-in, and
- * `invitation_tenant_ids` only feeds the select policy, which the restrictive
- * session policy already guards.
- */
 const UNCHECKED = new Set([
   "subjects_tags",
   "expense_self_decides",
@@ -120,7 +114,6 @@ const COVERAGE = [
   },
 ] as const;
 
-/** The `security definer` functions of `sql` granted to `authenticated`. */
 function userDefiners(sql: string): Map<string, string> {
   const found = new Map<string, string>();
 

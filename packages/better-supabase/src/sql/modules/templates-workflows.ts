@@ -23,7 +23,6 @@ export function workflowParts(
   shared: {
     readonly builder: BlockSqlContext;
     readonly schemas: boolean;
-    /** Whether the caller may change the template of a tenant. */
     readonly mayUpdate: (tenant: string) => string;
     /** Whether the caller may read the template at `prefix`. */
     readonly seen: (prefix: string) => string;
