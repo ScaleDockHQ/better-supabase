@@ -252,6 +252,32 @@ export function rootHelp(
   return `${lines.join("\n")}\n`;
 }
 
+async function loadHelpMeta(
+  node: CommandNode,
+): Promise<{
+  readonly runnable: boolean;
+  readonly args: ArgsDef;
+  readonly lists: ReadonlySet<string>;
+}> {
+  if (node.loadHelp) {
+    const help = await node.loadHelp();
+
+    return {
+      runnable: node.load !== undefined,
+      args: ownArgs(help.args),
+      lists: new Set(help.lists),
+    };
+  }
+
+  const command = node.load ? await node.load() : undefined;
+
+  return {
+    runnable: command !== undefined,
+    args: command ? ownArgs(await commandArgs(command)) : {},
+    lists: new Set(command ? listArgs(command) : undefined),
+  };
+}
+
 /**
  * One command's usage: its arguments, options, the global options, examples and
  * the docs link.
@@ -262,9 +288,7 @@ export async function commandHelp(
 ): Promise<string> {
   const { bin, paint } = options;
   const name = [bin, ...node.path].join(" ");
-  const command = node.load ? await node.load() : undefined;
-  const args = command ? ownArgs(await commandArgs(command)) : {};
-  const lists = new Set(command ? listArgs(command) : []);
+  const { runnable, args, lists } = await loadHelpMeta(node);
 
   const positionals = Object.entries(args).filter(
     ([, definition]) => definition.type === "positional",
@@ -274,7 +298,7 @@ export async function commandHelp(
 
   const usage = [
     name,
-    ...(subcommands.length > 0 ? [command ? "[command]" : "<command>"] : []),
+    ...(subcommands.length > 0 ? [runnable ? "[command]" : "<command>"] : []),
     "[options]",
     ...positionals.map(([arg, definition]) => positionalName(arg, definition)),
   ].join(" ");
@@ -306,7 +330,7 @@ export async function commandHelp(
   ];
 
   const footer = [
-    ...(command && node.spec.effects
+    ...(runnable && node.spec.effects
       ? [`Side effects: ${effectsLine(node.spec.effects)}`]
       : []),
     ...(node.spec.docs ? [`Docs: ${docsUrl(node.spec.docs)}`] : []),
@@ -402,9 +426,7 @@ function optionsJson(args: ArgsDef, lists: ReadonlySet<string>): OptionJson[] {
  * Loads every leaf.
  */
 async function commandJson(node: CommandNode): Promise<CommandJson> {
-  const command = node.load ? await node.load() : undefined;
-  const args = command ? ownArgs(await commandArgs(command)) : {};
-  const lists = new Set(command ? listArgs(command) : []);
+  const { args, lists } = await loadHelpMeta(node);
 
   const children = await Promise.all(
     [...node.children.values()].map(commandJson),

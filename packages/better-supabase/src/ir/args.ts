@@ -412,7 +412,9 @@ export type AggregateOrderByArg<M extends AnyModels, T extends keyof M> =
 type SelectPart<M extends AnyModels, T extends keyof M, A> = A extends {
   readonly select: readonly (infer K)[];
 }
-  ? Pick<Row<M, T>, Extract<K, keyof Row<M, T>>>
+  ? [Extract<K, keyof Row<M, T>>] extends [never]
+    ? Record<never, never>
+    : Pick<Row<M, T>, Extract<K, keyof Row<M, T>>>
   : Row<M, T>;
 
 /**
@@ -420,29 +422,32 @@ type SelectPart<M extends AnyModels, T extends keyof M, A> = A extends {
  * `null`.
  */
 type RelationPayload<M extends AnyModels, R, V> = R extends RelationTypes
-  ? R["kind"] extends "many"
-    ? Payload<M, Extract<R["table"], keyof M>, V extends true ? unknown : V>[]
-    : R["nullable"] extends true
-      ? V extends { readonly required: true }
-        ? Payload<M, Extract<R["table"], keyof M>, V>
-        : Payload<
-            M,
-            Extract<R["table"], keyof M>,
-            V extends true ? unknown : V
-          > | null
-      : Payload<M, Extract<R["table"], keyof M>, V extends true ? unknown : V>
+  ? Extract<R["table"], keyof M> extends infer Target extends keyof M
+    ? [Target] extends [never]
+      ? never
+      : R["kind"] extends "many"
+        ? Payload<M, Target, V extends true ? unknown : V>[]
+        : R["nullable"] extends true
+          ? V extends { readonly required: true }
+            ? Payload<M, Target, V>
+            : Payload<M, Target, V extends true ? unknown : V> | null
+          : Payload<M, Target, V extends true ? unknown : V>
+    : never
   : never;
 
 type IncludePart<M extends AnyModels, T extends keyof M, A> = A extends {
   readonly include: infer I;
 }
-  ? {
-      -readonly [R in keyof I & keyof Relations<M, T>]: RelationPayload<
-        M,
-        Relations<M, T>[R],
-        I[R]
-      >;
-    } & CountPart<I> &
+  ? ([keyof I & keyof Relations<M, T>] extends [never]
+      ? unknown
+      : {
+          -readonly [R in keyof I & keyof Relations<M, T>]: RelationPayload<
+            M,
+            Relations<M, T>[R],
+            I[R]
+          >;
+        }) &
+      CountPart<I> &
       ([keyof I & MeasureKey] extends [never]
         ? unknown
         : RelationMeasures<M, T, I>)
@@ -517,10 +522,12 @@ export type AggregateResult<
   : AggregateRow<M, T, A>;
 
 /** The row type returned for read arguments `A` on table `T`. */
-export type Payload<M extends AnyModels, T extends keyof M, A> = A extends {
-  readonly include: unknown;
-}
-  ? Simplify<SelectPart<M, T, A> & IncludePart<M, T, A>>
-  : A extends { readonly select: readonly unknown[] }
-    ? Simplify<SelectPart<M, T, A>>
-    : Row<M, T>;
+export type Payload<M extends AnyModels, T extends keyof M, A> = [T] extends [
+  never,
+]
+  ? never
+  : A extends { readonly include: unknown }
+    ? Simplify<SelectPart<M, T, A> & IncludePart<M, T, A>>
+    : A extends { readonly select: readonly unknown[] }
+      ? Simplify<SelectPart<M, T, A>>
+      : Row<M, T>;

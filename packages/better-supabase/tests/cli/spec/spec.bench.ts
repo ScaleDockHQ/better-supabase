@@ -37,7 +37,7 @@ const targetsFor = (versions: readonly string[]): readonly SpecTarget[] =>
     versions.map((version) => ({
       format: "openapi",
       version,
-      output: `openapi-${version}.json`,
+      file: `openapi-${version}.json`,
     })),
     registry,
     {},

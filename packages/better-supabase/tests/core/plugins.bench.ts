@@ -10,11 +10,14 @@ import { createdByExtension } from "../../src/blocks/created-by/index.ts";
 import { membershipsExtension } from "../../src/blocks/memberships/index.ts";
 import { trashExtension } from "../../src/blocks/trash/index.ts";
 import { updatedAtExtension } from "../../src/blocks/updated-at/index.ts";
+import { provideConnectionRuntime } from "../../src/core/define-runtime-full.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { definePlugin } from "../../src/core/plugin.ts";
 import { ok } from "../../src/core/result.ts";
 import { recommendedGuards, guards } from "../../src/lint/index.ts";
 import { schema } from "../fixtures/generated-camel.ts";
+
+provideConnectionRuntime();
 
 const ORG = "00000000-0000-4000-8000-000000000001";
 const RUNS = 20_000;

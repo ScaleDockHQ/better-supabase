@@ -1,4 +1,4 @@
-import type { Loader } from "./core/parse.ts";
+import type { HelpLoader, Loader } from "./core/parse.ts";
 import type { CommandTreeInit } from "./core/run.ts";
 
 import { COMMANDS } from "./core/manifest.ts";
@@ -211,7 +211,23 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
   ],
 ];
 
+/**
+ * Lightweight help-metadata modules for commands whose implementation pulls in
+ * SQL templates or native parsers, so `<cmd> --help` stays near startup speed.
+ */
+const HELP_LOADERS: readonly (readonly [string, HelpLoader])[] = [
+  ["gen", () => import("./commands/gen-help.ts").then((m) => m.genHelp)],
+  [
+    "doctor",
+    () => import("./commands/doctor-help.ts").then((m) => m.doctorHelp),
+  ],
+];
+
 /** The built-in commands, for `createCli`. */
 export function builtinCommands(): CommandTreeInit {
-  return { commands: COMMANDS, loaders: new Map(LOADERS) };
+  return {
+    commands: COMMANDS,
+    loaders: new Map(LOADERS),
+    helpLoaders: new Map(HELP_LOADERS),
+  };
 }

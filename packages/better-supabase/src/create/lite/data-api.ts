@@ -6,7 +6,6 @@ import type { RawCatalog, RawColumn, RawTable } from "./catalog.ts";
 import type { SandboxOptions } from "./sandbox.ts";
 
 import { defineApi } from "../../spec/api.ts";
-import { getProject } from "../project.ts";
 import { openSandbox } from "./sandbox.ts";
 
 const JSON_TYPES = new Set(["json", "jsonb"]);
@@ -118,6 +117,10 @@ export async function designDataApi(
   design: CreateDesign = {},
   options: DesignDataApiOptions = {},
 ): Promise<DesignDataApi> {
+  // Lazy: `../project.ts` pulls in the full SQL block template registry, which
+  // every other `./create/lite` helper (`validateDesign`, `openSandbox`,
+  // `verifyDesign`) never needs because they take already-rendered files.
+  const { getProject } = await import("../project.ts");
   const loaded = await getProject(design, { preset });
 
   if (!loaded.ok) {
