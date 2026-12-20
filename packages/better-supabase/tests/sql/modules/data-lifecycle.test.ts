@@ -198,9 +198,22 @@ describe("data-lifecycle module", () => {
     });
 
     expect(sql).toContain(
-      `update "public"."teams" set "archived_at" = coalesce("archived_at", now()) where "id" = request_organization_deletion.tenant;`,
+      `update "public"."teams" set "archived_at" = coalesce("archived_at", now()) where "id" = request_organization_deletion.tenant
+  returning "archived_at" into v_disabled_at;`,
     );
     expect(sql).toContain(`update "public"."teams" set "archived_at" = null`);
+  });
+
+  it("lifts only the disable its own request wrote when a deletion is cancelled", () => {
+    const sql = sqlOf(["data-lifecycle"], undefined, {
+      permissions: { disabled: { tenant: "public.teams.archived_at" } },
+    });
+
+    expect(sql).toContain(`"disabled_at" timestamptz`);
+    expect(sql).toContain(
+      `update "public"."teams" set "archived_at" = null where "id" = cancel_organization_deletion.tenant
+      and (v_row."disabled_at" is null or "archived_at" = v_row."disabled_at");`,
+    );
   });
 
   it.each([

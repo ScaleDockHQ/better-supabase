@@ -17,7 +17,7 @@ better-supabase add data-lifecycle   # adds tenant and access as well
 | Table                    | Holds                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `data_exports`           | `subject` (`user`, `organization` or `record`), `status`, the object paths in `files`, and `expires_at` |
-| `organization_deletions` | `requested_by`, `requested_at`, `purge_at`, `cancelled_at` and `purged_at`                              |
+| `organization_deletions` | `requested_by`, `requested_at`, `purge_at`, `cancelled_at`, `purged_at` and `disabled_at`               |
 
 | Permission              | Lets a member                       | Default roles    |
 | ----------------------- | ----------------------------------- | ---------------- |
@@ -400,6 +400,12 @@ organizations module, or the `blocks.permissions.disabled.tenant` column.
 Disabled tenants get no permissions and no membership claims, so members
 lose access at once. `grace` takes an interval or a `Temporal.Duration`
 and defaults to the `grace` option.
+
+The request keeps the value it wrote in `organization_deletions.disabled_at`.
+A cancel enables the tenant again only when it was not disabled before the
+request and still holds that value, so a suspension written during the grace
+period stays. Write a suspension with its own timestamp (`disabled_at =
+now()`). Map `disabledAt` on your own deletions table to get the same check.
 
 With `blocks.data-lifecycle.permissions.deletePlatform` set to a
 platform permission (`is_platform`), platform staff can request and cancel a
