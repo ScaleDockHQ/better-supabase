@@ -449,9 +449,13 @@ async function commitPlan(
       );
     }
   } catch (error) {
-    await Promise.all(
-      temporary.map((path) => rm(path, { force: true }).catch(() => undefined)),
-    );
+    for (const path of temporary) {
+      try {
+        await rm(path, { force: true });
+      } catch {
+        // Best-effort cleanup of sibling temp files.
+      }
+    }
 
     throw error;
   }
@@ -498,33 +502,49 @@ async function commitPlan(
       appliedModes.push(entry);
     }
   } catch (error) {
-    await Promise.all(
-      temporary.map((path) => rm(path, { force: true }).catch(() => undefined)),
-    );
+    for (const path of temporary) {
+      try {
+        await rm(path, { force: true });
+      } catch {
+        // Best-effort cleanup of sibling temp files.
+      }
+    }
 
     for (const entry of appliedModes.toReversed()) {
       if (entry.previousMode !== undefined) {
-        await chmod(entry.path, entry.previousMode).catch(() => undefined);
+        try {
+          await chmod(entry.path, entry.previousMode);
+        } catch {
+          // Best-effort rollback of file mode.
+        }
       }
     }
 
     for (const entry of appliedRemovals.toReversed()) {
-      await restoreFile(
-        entry.path,
-        entry.previousContents,
-        entry.previousMode,
-      ).catch(() => undefined);
+      try {
+        await restoreFile(
+          entry.path,
+          entry.previousContents,
+          entry.previousMode,
+        );
+      } catch {
+        // Best-effort rollback of removed file.
+      }
     }
 
     for (const file of appliedWrites.toReversed()) {
-      if (file.previousContents === undefined) {
-        await rm(file.path, { force: true }).catch(() => undefined);
-      } else {
-        await restoreFile(
-          file.path,
-          file.previousContents,
-          file.previousMode,
-        ).catch(() => undefined);
+      try {
+        if (file.previousContents === undefined) {
+          await rm(file.path, { force: true });
+        } else {
+          await restoreFile(
+            file.path,
+            file.previousContents,
+            file.previousMode,
+          );
+        }
+      } catch {
+        // Best-effort rollback of published file.
       }
     }
 

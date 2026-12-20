@@ -422,12 +422,20 @@ async function publishMigrationFiles(
       await rm(from, { force: true });
     }
   } catch (error) {
-    await Promise.all(
-      temporary.map((path) => rm(path, { force: true }).catch(() => undefined)),
-    );
+    for (const path of temporary) {
+      try {
+        await rm(path, { force: true });
+      } catch {
+        // Best-effort cleanup of sibling temp files.
+      }
+    }
 
     for (const path of created.toReversed()) {
-      await rm(path, { force: true }).catch(() => undefined);
+      try {
+        await rm(path, { force: true });
+      } catch {
+        // Best-effort rollback of created migration segments.
+      }
     }
 
     throw error;
