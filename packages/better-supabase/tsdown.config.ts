@@ -626,7 +626,6 @@ const cli = defineConfig({
       "fast-string-width",
       "fast-uri",
       "fast-wrap-ansi",
-      "fastest-levenshtein",
       "json-schema-traverse",
       "jsonc-parser",
       "jsonpath-rfc9535",
