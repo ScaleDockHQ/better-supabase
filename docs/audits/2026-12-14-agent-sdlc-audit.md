@@ -212,4 +212,18 @@ Ordered by effect against effort.
 4. **Add `fast-check` with keyset, permission bitset and emitter properties.** Medium. First generated inputs in the repository, on code with more than 470 fixes behind it.
 5. **Build `pnpm block:prove` with the generated block map.** Larger. Gives every SQL change one command and one evidence folder.
 
-Which slice should start first?
+## Reconciliation (20 December 2026)
+
+Reconciled against `origin/main` at `76c3246c68`:
+
+- **Shipped (all five shortlist items):**
+  1. `pnpm supabase:start` now calls `prepareLocalStack()` (`scripts/supabase-prepare.ts`) to build the CLI and create the signing key when missing.
+  2. `pnpm regen` (`scripts/regen.ts`, `scripts/artifact-registry.ts`) and path-selected freshness checks, `squawk`, and `check-migration-order` run inside `scripts/check-changed.ts`.
+  3. Generated lists replaced hand-kept ones: `CLIENT_FUNCTIONS` (`scripts/build-client-functions.ts`), `error-codes.generated.ts` (`scripts/build-error-codes.ts`), and `docs/decisions/README.md` (`scripts/build-adr-index.ts`).
+  4. `fast-check` 4.11.0 ships as a library dev dependency with property tests for keyset, cursor, permission bitset, templates, SQL rendering, policies, and doctor metamorphic checks.
+  5. `pnpm block:prove` (`scripts/block-prove.ts`) reads `docs/agents/block-map.generated.json` (`scripts/build-block-map.ts`), `recordGuard` and `loadRecord` are adopted across 300+ SQL files, and CI owns `next-build` baselines (`scripts/fetch-ci-baselines.ts`).
+- **Remaining items addressed by the agent-ready codebase workstream:**
+  - Shrinking root `AGENTS.md` authored text to 6,144 bytes, scoping `.agents/rules/reui.mdc` to `apps/**`, and stopping vendored skill `AGENTS.md` files from auto-loading on every session.
+  - Resolving CI scope wording contradictions across `AGENTS.md`, `docs/agents/commands.md`, and `.agents/rules/git-workflow.mdc`.
+  - Reconciling `check:example-generated` between root `package.json` `verify` and `.github/workflows/verify.yml`.
+  - Adding `pnpm agent:check` planning, a suppression budget ratchet (`suppressions:check`), block-owned permission registry generation, SQL builder decomposition, `src/next/types.ts` consolidation, repeatable agent tasks (`scripts/agent-tasks/`), and a weekly correction loop (`scripts/report-corrections.ts`).

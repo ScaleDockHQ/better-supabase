@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   AGENTS_BUDGET_BYTES,
+  alwaysLoadedSummary,
+  authoredAgentsText,
+  isAlwaysApplyRule,
   localLinks,
   pnpmCommands,
   pnpmScripts,
@@ -18,30 +21,99 @@ describe("pnpmScripts", () => {
 });
 
 describe("localLinks", () => {
-  it("skips URLs and anchors", () => {
+  it("skips URLs, anchors and fenced code blocks", () => {
     expect(
-      localLinks("[a](docs/x.md) [b](https://x.dev) [c](#top) [d](y.md#z)"),
+      localLinks(
+        "[a](docs/x.md) [b](https://x.dev) [c](#top) [d](y.md#z)\n```\n[e](nope.md)\n```",
+      ),
     ).toEqual(["docs/x.md", "y.md"]);
   });
 });
 
+describe("authoredAgentsText", () => {
+  it("strips managed blocks before measuring authored text", () => {
+    const raw =
+      "# Guide\n\nBody.\n\n<!-- BEGIN:turborepo-agent-rules -->\nmanaged\n<!-- END:turborepo-agent-rules -->\n";
+
+    expect(authoredAgentsText(raw)).toBe("# Guide\n\nBody.");
+  });
+});
+
+describe("isAlwaysApplyRule", () => {
+  it("reads alwaysApply from YAML frontmatter", () => {
+    expect(
+      isAlwaysApplyRule("---\ndescription: x\nalwaysApply: true\n---\nbody"),
+    ).toBe(true);
+    expect(
+      isAlwaysApplyRule("---\ndescription: x\nalwaysApply: false\n---\nbody"),
+    ).toBe(false);
+  });
+});
+
+describe("alwaysLoadedSummary", () => {
+  it("counts authored AGENTS.md, alwaysApply rules and nested AGENTS.md files", () => {
+    const ruleA = "---\nalwaysApply: true\n---\nhello";
+
+    const summary = alwaysLoadedSummary(
+      {
+        "AGENTS.md":
+          "# Guide\n<!-- BEGIN:reui-agent-rules -->\n1234567890\n<!-- END:reui-agent-rules -->",
+        ".agents/rules/a.mdc": ruleA,
+        ".agents/rules/b.mdc": "---\nalwaysApply: false\n---\nworld",
+      },
+      [{ path: ".agents/skills/x/AGENTS.md", bytes: 100 }],
+    );
+
+    expect(summary.agentsAuthoredBytes).toBe(Buffer.byteLength("# Guide"));
+    expect(summary.alwaysApplyRules).toEqual([
+      { path: ".agents/rules/a.mdc", bytes: Buffer.byteLength(ruleA) },
+    ]);
+    expect(summary.totalAuthoredBytes).toBe(
+      Buffer.byteLength("# Guide") + Buffer.byteLength(ruleA) + 100,
+    );
+  });
+});
+
 describe("problemsFor", () => {
-  it("passes a small, correct document", () => {
+  it("passes a small, correct document with large managed blocks", () => {
+    const managed = `<!-- BEGIN:turborepo-agent-rules -->\n${"m".repeat(AGENTS_BUDGET_BYTES)}\n<!-- END:turborepo-agent-rules -->`;
+
     expect(
       problemsFor(
-        { "AGENTS.md": "`pnpm check` [d](docs/x.md)" },
+        { "AGENTS.md": `# Guide\n\`pnpm check\` [d](docs/x.md)\n${managed}` },
         new Set(["check"]),
         () => true,
       ),
     ).toEqual([]);
   });
 
-  it("reports size, a missing link and a missing script", () => {
+  it("reports authored size, a missing link, a missing script and a nested AGENTS.md", () => {
     const text = `${"x".repeat(AGENTS_BUDGET_BYTES)} \`pnpm gone\` [d](nope.md)`;
 
     expect(
-      problemsFor({ "AGENTS.md": text }, new Set(), () => false),
-    ).toHaveLength(3);
+      problemsFor(
+        { "AGENTS.md": text },
+        new Set(),
+        () => false,
+        new Set(),
+        new Set(),
+        [{ path: ".agents/skills/foo/AGENTS.md", bytes: 500 }],
+      ),
+    ).toHaveLength(4);
+  });
+
+  it("checks links in rules, docs/agents and agent-tasks", () => {
+    const issues = problemsFor(
+      {
+        ".agents/rules/r.mdc": "[missing](nope.md)",
+        "docs/agents/a.md": "[missing](nope.md)",
+        "scripts/agent-tasks/t.md": "[missing](nope.md)",
+      },
+      new Set(),
+      () => false,
+    );
+
+    expect(issues).toHaveLength(3);
   });
 
   it("reports a regen entry the registry lacks", () => {
