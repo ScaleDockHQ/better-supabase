@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { runDbQuery } from "../../../src/cli/commands/db.ts";
 import { runTasks } from "../../../src/cli/commands/gen-tasks.ts";
+import { stagePowerSync } from "../../../src/cli/commands/powersync.ts";
+import { stageSeed } from "../../../src/cli/commands/seed.ts";
 import { runUpgrade } from "../../../src/cli/commands/upgrade.ts";
 import { getManifest, writeManifest } from "../../../src/cli/gen/manifest.ts";
 import { formatRenderedSqlFile } from "../../../src/cli/sql/format.ts";
@@ -505,5 +508,26 @@ describe("SQL formatting and checked layout conversion CLI", () => {
 
     expect(unrelatedChanged).toEqual([]);
     expect(changedFiles.length).toBeGreaterThan(10);
+  });
+
+  it("applies default arguments on upgrade, db query, powersync and seed staging", async () => {
+    const config = resolveConfig(
+      { blocks: ["profiles"], database: { sql: { workflow: "migrations" } } },
+      root,
+    );
+
+    const refused = await runUpgrade(config, { layout: "structured" });
+
+    expect(refused.code).toBe(1);
+
+    await expect(runDbQuery(config, { _: [] }, {})).rejects.toThrow(
+      "Pass at least one SQL file.",
+    );
+
+    const ps = await stagePowerSync(config, {});
+
+    expect(ps.kind).toBe("done");
+
+    await expect(stageSeed(config, {}, {})).rejects.toThrow(/seed/i);
   });
 });

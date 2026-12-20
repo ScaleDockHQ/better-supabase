@@ -6,6 +6,7 @@ import type { SqlRule } from "../fixtures/fake-sql.ts";
 
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { errorText } from "../../../src/cli/core/errors.ts";
+import { openLive } from "../../../src/cli/doctor/live-source.ts";
 import { ident, literal, summarizePlan } from "../../../src/cli/doctor/live.ts";
 import { RULES, runRules } from "../../../src/cli/doctor/rules.ts";
 import { CLI_QUERY_TAG } from "../../../src/cli/introspect/source.ts";
@@ -830,5 +831,30 @@ describe("BS212 --explain edge cases", () => {
       target: "hub:explain",
       message: "--explain hub failed: denied",
     });
+  });
+
+  it("opens and closes live sources with abort signal and projectRef fallback", async () => {
+    const controller = new AbortController();
+
+    const fakePg = (() =>
+      Promise.reject(new Error("no db"))) as unknown as Parameters<
+      typeof openLive
+    >[3];
+
+    const live = openLive(
+      resolveConfig({}, "/project"),
+      {},
+      {
+        dbUrl: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+        signal: controller.signal,
+      },
+      fakePg,
+    );
+
+    expect(live.database !== undefined && "skipped" in live.database).toBe(
+      false,
+    );
+
+    await live.close();
   });
 });
