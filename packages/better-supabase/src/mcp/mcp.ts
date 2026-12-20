@@ -629,6 +629,8 @@ export function createMcp<
       return cached.entries.map((entry) => entry.infoFor(target));
     }
 
+    const started = generation;
+
     const [shown, permitted] = await Promise.all([
       Promise.all(all.map((entry) => isVisible(entry, ctx))),
       permittedTools(
@@ -648,7 +650,7 @@ export function createMcp<
     if (token !== undefined) {
       visibleLists.set(
         token,
-        { entries, generation },
+        { entries, generation: started },
         Date.now() + LIST_TTL_MS,
       );
     }

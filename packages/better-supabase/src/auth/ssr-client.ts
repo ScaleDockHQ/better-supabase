@@ -96,6 +96,7 @@ interface Settled {
 interface RefreshRegistry {
   readonly inflight: Map<string, Promise<Settled>>;
   readonly recent: Map<string, Settled>;
+  generation?: number;
 }
 
 const REGISTRY = Symbol.for("better-supabase.refresh");
@@ -107,15 +108,27 @@ const REGISTRY = Symbol.for("better-supabase.refresh");
 function registry(): RefreshRegistry {
   // SAFETY: REGISTRY is a module symbol, so nothing else writes to that global slot.
   const scope = globalThis as { [REGISTRY]?: RefreshRegistry };
-  const shared = scope[REGISTRY] ?? { inflight: new Map(), recent: new Map() };
+
+  const shared = scope[REGISTRY] ?? {
+    inflight: new Map(),
+    recent: new Map(),
+    generation: 0,
+  };
+
+  shared.generation ??= 0;
   scope[REGISTRY] = shared;
 
   return shared;
 }
 
+function generationOf(shared: RefreshRegistry): number {
+  return shared.generation ?? 0;
+}
+
 /** Forgets every shared token response. For tests. */
 export function clearRefreshes(): void {
   const shared = registry();
+  shared.generation = generationOf(shared) + 1;
   shared.inflight.clear();
   shared.recent.clear();
 }
@@ -242,6 +255,7 @@ function coalescingFetch(
 
     const shared = registry();
     const key = `${url}\n${token}`;
+    const started = generationOf(shared);
     const recent = shared.recent.get(key);
 
     const settle = (settled: Settled): Response => {
@@ -324,7 +338,7 @@ function coalescingFetch(
     try {
       const settled = await request;
 
-      if (!settled.outage) {
+      if (!settled.outage && generationOf(shared) === started) {
         shared.recent.set(key, settled);
 
         if (shared.recent.size > RECENT_MAX) {
@@ -334,7 +348,9 @@ function coalescingFetch(
 
       return settle(settled);
     } finally {
-      shared.inflight.delete(key);
+      if (shared.inflight.get(key) === request) {
+        shared.inflight.delete(key);
+      }
     }
   };
 }

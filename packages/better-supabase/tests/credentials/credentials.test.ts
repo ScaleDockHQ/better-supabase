@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AuthState } from "../../src/auth/resolve.ts";
 import type { BlockTransport } from "../../src/core/block-transport.ts";
@@ -211,6 +211,45 @@ describe("vaultCredentials", () => {
     uncached.secrets.set("bs:cred:vault:slack", "b");
     const next = await live.getToken(tokenRef, { subject: APP }).orThrow();
     expect(next.token).toBe("b");
+  });
+
+  it("does not recache a secret after revoke overtook the read", async () => {
+    const vault = fakeVault();
+    vault.secrets.set("bs:cred:vault:slack", "old-secret");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let gets = 0;
+
+    const provider = vaultCredentials({
+      transport: {
+        async call(schema, fn, args) {
+          if (fn === "credential_get") {
+            gets += 1;
+            const value = await vault.transport.call(schema, fn, args);
+
+            if (gets === 1) {
+              await promise;
+            }
+
+            return value;
+          }
+
+          return vault.transport.call(schema, fn, args);
+        },
+      },
+    });
+
+    const first = provider.getToken(tokenRef, { subject: APP });
+    await vi.waitFor(() => {
+      expect(gets).toBe(1);
+    });
+    await provider.revoke(tokenRef, { subject: APP }).orThrow();
+    vault.secrets.set("bs:cred:vault:slack", "new-secret");
+    resolve();
+    await first;
+
+    expect(
+      (await provider.getToken(tokenRef, { subject: APP }).orThrow()).token,
+    ).toBe("new-secret");
   });
 
   it("refuses malformed refs", async () => {

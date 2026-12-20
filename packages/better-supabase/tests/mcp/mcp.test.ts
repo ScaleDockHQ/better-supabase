@@ -1079,6 +1079,62 @@ describe("createMcp table tool meta", () => {
     });
     expect(await names()).toEqual(["tags_list", "echo"]);
   });
+
+  it("does not keep a visible list that a registration overtook", async () => {
+    const betterSupabase = createSupabase(schema);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let entered = false;
+
+    const mcp = createMcp(betterSupabase, {
+      env,
+      auth: { jwks: signer.jwks },
+      name: "crm",
+      version: "1.0.0",
+      resources: { tags: { operations: ["list"] } },
+      visible: async () => {
+        entered = true;
+        await promise;
+
+        return true;
+      },
+    });
+
+    const token = await signer.sign({ sub: USER });
+
+    const names = async () => {
+      const response = await mcp.fetch(
+        new Request(ENDPOINT, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        }),
+      );
+
+      const { result } = (await response.json()) as {
+        result: { tools: { name: string }[] };
+      };
+
+      return result.tools.map((tool) => tool.name);
+    };
+
+    const first = names();
+    await vi.waitFor(() => {
+      expect(entered).toBe(true);
+    });
+    mcp.tool({
+      name: "echo",
+      description: "Echo.",
+      permission: null,
+      run: () => null,
+    });
+    resolve();
+    await first;
+
+    expect(await names()).toEqual(["tags_list", "echo"]);
+  });
 });
 
 describe("createMcp cursor lists", () => {
