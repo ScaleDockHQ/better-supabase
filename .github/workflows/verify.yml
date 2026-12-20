@@ -344,6 +344,19 @@ jobs:
           pnpm exec vitest --merge-reports --coverage --silent=passed-only \
             --reporter=default --reporter="$TIMES_REPORTER"
 
+      - name: Report coverage deficits and uncovered changed locations
+        if: ${{ (success() || failure()) && hashFiles('packages/better-supabase/coverage/coverage-summary.json') != '' }}
+        env:
+          COVERAGE_BASE: ${{ inputs.base }}
+        run: |
+          set -o pipefail
+          args=(--coverage-dir packages/better-supabase/coverage)
+          if [ -n "$COVERAGE_BASE" ]; then
+            args+=(--base "$COVERAGE_BASE")
+          fi
+          node scripts/coverage-report.ts "${args[@]}" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Check the time budget
         if: ${{ !cancelled() && hashFiles('packages/better-supabase/unit-times.json') != '' }}
         run: |

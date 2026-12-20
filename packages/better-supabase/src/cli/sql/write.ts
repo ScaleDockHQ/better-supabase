@@ -136,6 +136,8 @@ export interface SqlWrite {
   readonly lines: readonly string[];
   /** Set when a hand-edited block file was left alone. */
   readonly error?: string;
+  /** Replaceable files staged by the SQL plan (never migrations). */
+  readonly staged?: ReadonlyMap<string, string>;
 }
 
 export async function write(
@@ -237,6 +239,7 @@ export async function write(
 
     return {
       lines,
+      staged: applied.staged,
       ...(edited.length === 0 ? {} : { error: handEditedError(edited) }),
     };
   }
@@ -253,6 +256,7 @@ export async function write(
 
   return {
     lines,
+    staged: applied.staged,
     ...(edited.length === 0 ? {} : { error: handEditedError(edited) }),
   };
 }

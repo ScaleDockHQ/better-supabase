@@ -252,6 +252,26 @@ function rethrow(cause: unknown): never {
 const invalid = (message: string): DbException =>
   new DbException(dbError("invalid_request", message));
 
+function isSchedulePayload(value: unknown): value is { json(): unknown } {
+  return isRecord(value) && typeof value["json"] === "function";
+}
+
+async function decodeScheduleBody(
+  raw: unknown,
+): Promise<Record<string, unknown> | undefined> {
+  let decoded: unknown = raw;
+
+  if (isSchedulePayload(raw)) {
+    try {
+      decoded = await raw.json();
+    } catch {
+      return undefined;
+    }
+  }
+
+  return isRecord(decoded) ? decoded : undefined;
+}
+
 /**
  * Vercel Schedules as the scheduler of `createQueue`: each queue schedule is a
  * dynamic schedule whose payload is the job body. Pass `Schedules` from
@@ -260,9 +280,10 @@ const invalid = (message: string): DbException =>
  * publish to the job's topic, so the queue must be Vercel Queues and a schedule
  * can't name a probe; with `bridge` they publish to that topic, for
  * `vercelScheduleBridgeRoute`. When the client provides `getPayload`,
- * `listSchedules` and `getSchedule` fetch the stored body for each matched
- * dynamic schedule so `queue`, `probe` and `payload` are populated and
- * `ensureSchedules` makes zero writes when nothing changed.
+ * `listSchedules` and `getSchedule` fetch and decode the stored body
+ * (`SchedulePayload.json()` or a raw object) for each matched dynamic schedule
+ * so `queue`, `probe` and `payload` are populated and `ensureSchedules` makes
+ * zero writes when nothing changed.
  */
 export function vercelScheduler(
   client: VercelSchedulesClient,
@@ -353,9 +374,10 @@ export function vercelScheduler(
     }
 
     try {
-      const body = await client.getPayload({ name: encodedName, namespace });
+      const raw = await client.getPayload({ name: encodedName, namespace });
+      const body = await decodeScheduleBody(raw);
 
-      if (!isRecord(body)) {
+      if (body === undefined) {
         return undefined;
       }
 
@@ -365,7 +387,9 @@ export function vercelScheduler(
         ...(typeof body["probe"] === "string" ? { probe: body["probe"] } : {}),
       };
     } catch (cause) {
-      if (codeOf(cause) === "not_found") {
+      const code = codeOf(cause);
+
+      if (code === "not_found" || code === "payload_not_found") {
         return undefined;
       }
 

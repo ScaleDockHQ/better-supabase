@@ -61,8 +61,12 @@ class DurationSequencer extends BaseSequencer {
 }
 
 // A CI shard covers part of the code, so only `vitest --merge-reports --coverage` checks the
-// thresholds.
+// thresholds and writes machine-readable JSON reports for coverage diagnostics.
 const none = { statements: 0, lines: 0, functions: 0, branches: 0 };
+
+const mergeReports = argv.some(
+  (arg) => arg === "--merge-reports" || arg.startsWith("--merge-reports="),
+);
 
 const shard = argv.some((arg) => arg.startsWith("--shard"))
   ? {
@@ -145,9 +149,12 @@ export default mergeConfig(
         provider: "v8",
         include: ["src/**/*.ts"],
         exclude: ["src/cli/bin.ts"],
-        // Nothing in CI reads the report files.
+        // Individual CI shards only emit text-summary; the merged coverage job
+        // also writes json-summary and json for exact deficit diagnostics.
         reporter: env.CI
-          ? ["text-summary"]
+          ? mergeReports
+            ? ["text-summary", "json-summary", "json"]
+            : ["text-summary"]
           : ["text-summary", "json-summary", "json", "html"],
         // Unit tests alone must hold these; the floor is 90/90/90/80.
         // The numbers are ceilings. Coverage that grows does not rewrite

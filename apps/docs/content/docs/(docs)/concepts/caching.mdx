@@ -207,6 +207,14 @@ entry also fills once, at 87.2 ms p50 against 70.9 ms for the Postgres lease.
 An entry over 2 MB, with more than 128 tags or a tag over 256 bytes is not
 stored: the call still returns the value and `durableCache.onSkip` gets the reason. A
 store that fails never fails the call; it reads through and logs a warning.
+`memoryDurableCacheStore` and `postgresDurableCacheStore` compare each tag's
+expiry timestamp against the envelope's `storedAt` (when the fill started).
+`vercelRuntimeCacheAdapter` enforces that same check within one adapter
+instance without adding backend cache reads, while cross-instance expiry on
+the Runtime Cache remains best-effort because `@vercel/functions` swallows
+`expireTag` failures and the backend does not check tag epochs on `set()`; pair
+it with a bounded `expire` TTL, or use `postgresDurableCacheStore` for
+cross-instance ordering.
 
 Inside `"use cache: private"` the entry's tags and life also apply to the
 enclosing entry, so a write expires both. In a scope that can't read the

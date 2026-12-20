@@ -39,6 +39,7 @@ export async function syncModules(
   args: SqlFlags,
   paint: Paint,
   now: Now,
+  staged?: Map<string, string>,
 ): Promise<CommandResult> {
   const blocks = config.blockNames;
 
@@ -70,6 +71,12 @@ export async function syncModules(
 
     const written = await write(config, args, blocks, sqlLayout, now);
 
+    if (staged !== undefined && written.staged !== undefined) {
+      for (const [path, contents] of written.staged) {
+        staged.set(path, contents);
+      }
+    }
+
     return {
       code: written.error === undefined ? 0 : 1,
       output: written.lines.join("\n"),
@@ -88,21 +95,31 @@ export async function syncModules(
       ? await write(config, args, blocks, sqlLayout, now)
       : { lines: [] };
 
+    if (staged !== undefined && written.staged !== undefined) {
+      for (const [path, contents] of written.staged) {
+        staged.set(path, contents);
+      }
+    }
+
     const lines = [...written.lines];
 
     if (topics !== undefined) {
-      lines.push(
-        ...changeLines(
-          await applyPlan(
-            {
-              root: config.root,
-              regenerate: "better-supabase upgrade",
-              files: topicsFile,
-            },
-            { "dry-run": args["dry-run"] },
-          ),
-        ),
+      const topicsApplied = await applyPlan(
+        {
+          root: config.root,
+          regenerate: "better-supabase upgrade",
+          files: topicsFile,
+        },
+        { "dry-run": args["dry-run"] },
       );
+
+      if (staged !== undefined) {
+        for (const [path, contents] of topicsApplied.staged) {
+          staged.set(path, contents);
+        }
+      }
+
+      lines.push(...changeLines(topicsApplied));
     }
 
     return {
