@@ -1146,6 +1146,26 @@ ${indent}end if;`;
       : `
   null;`;
 
+  const pending = fail(
+    "APPROVAL_PENDING",
+    "this record already has a pending request for that action",
+    "23505",
+  );
+
+  // The managed table's pending index is the arbiter, so another unique error
+  // still raises. An app's own table may have no such index, so the function
+  // looks for the pending request first and lets the insert raise the rest.
+  const pendingConflict = ctx.manages
+    ? `on conflict (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending' do nothing\n  `
+    : "";
+
+  const pendingCheck = ctx.manages
+    ? ""
+    : `
+  if exists (select 1 from ${requests} p where p.${c("tenant")} is not distinct from open_approval.tenant and p.${c("subjectType")} = open_approval.subject_type and p.${c("subjectId")} = open_approval.subject_id and p.${c("action")} = open_approval.action and p.${c("status")} = 'pending') then
+    ${pending}
+  end if;`;
+
   // A column definition, left out when the app maps the column to null.
   const column = (
     table: string,
@@ -1485,17 +1505,12 @@ begin
     ["text", "open_approval.subject_type"],
     ["text", "open_approval.subject_id"],
     ["text", "open_approval.action"],
-  ])}${openRefusals}${allHolders}
+  ])}${openRefusals}${allHolders}${pendingCheck}
   ${requireTouched(
     `insert into ${requests} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}${also("requests", "policy")}, ${c("requestedBy")}${also("requests", "reason")}${also("requests", "payload")}${also("requests", "expiresAt")})
   values (open_approval.tenant, open_approval.subject_type, open_approval.subject_id, open_approval.action${alsoValue("requests", "policy", "v_policy")}, v_requester${alsoValue("requests", "reason", "open_approval.reason")}${alsoValue("requests", "payload", "coalesce(open_approval.payload, '{}'::jsonb)")}${has("expiresAt") ? `,\n    case when open_approval.policy ->> 'expiresIn' is not null then now() + (open_approval.policy ->> 'expiresIn')::interval end` : ""})
-  on conflict do nothing
-  returning * into v_req;`,
-    fail(
-      "APPROVAL_PENDING",
-      "this record already has a pending request for that action",
-      "23505",
-    ),
+  ${pendingConflict}returning * into v_req;`,
+    pending,
   )}${filled}
   ${record("approval.requested", "v_req", true)}
   perform ${fn("approval_notify")}(v_req.${c("id")}, 'requested');

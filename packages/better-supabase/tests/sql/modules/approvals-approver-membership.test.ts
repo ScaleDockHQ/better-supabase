@@ -70,3 +70,14 @@ describe("approvers are active members", () => {
     );
   });
 });
+
+describe("open_approval's conflict target", () => {
+  it("names the pending index, so other unique errors still raise", () => {
+    const text = body(render(), "open_approval");
+
+    expect(text).toContain(
+      `on conflict ("tenant_id", "subject_type", "subject_id", "action") where "status" = 'pending' do nothing`,
+    );
+    expect(text).not.toContain("on conflict do nothing");
+  });
+});
