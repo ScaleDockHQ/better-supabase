@@ -1294,7 +1294,10 @@ export const transitionReasonSql = (reason?: string): string =>
  * PL/pgSQL that hands `actor` (a jsonb SQL expression of `id`, `name`, `email`,
  * `ip` and `userAgent`) to the state machine's history trigger for the status
  * changes that follow in the transaction. `id` stands in for the acting user
- * only when there is no signed-in user, as for the service role.
+ * only when there is no signed-in user, as for the service role. Only the
+ * service role names who acted: a signed-in caller's `id`, `name` and `email`
+ * are dropped, so a user can't record a change as someone else, such as a
+ * customer, and only where the request came from (`ip`, `userAgent`) stays.
  */
 export function transitionActorSql(
   actor: string,
@@ -1311,5 +1314,5 @@ ${indent}  exception when invalid_text_representation then
 ${indent}    ${fail(code, "actor.ip must be an IP address and actor.id a user id", "22023")}
 ${indent}  end;
 ${indent}end if;
-${indent}perform set_config('better_supabase.transition_actor', coalesce(${actor}::text, ''), true);`;
+${indent}perform set_config('better_supabase.transition_actor', case when ${SERVICE_CALLER} then coalesce(${actor}::text, '') else coalesce(nullif(${actor} - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);`;
 }

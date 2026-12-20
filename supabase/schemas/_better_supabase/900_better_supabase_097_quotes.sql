@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:847b69b95f030d3f1df3a5d3355f46e404638343f28b113344bb0c18cdda774b
+-- @bsb-hash sha256:27546b60bdd6e1a5bb4cf5dd3bb936a58272c2211908d79b6a4146443cd474d8
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -900,7 +900,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(send_quote.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(send_quote.actor::text, '') else coalesce(nullif(send_quote.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_quote_send"(uuid)');
   begin
@@ -969,7 +969,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(revise_quote.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(revise_quote.actor::text, '') else coalesce(nullif(revise_quote.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   update "better_supabase"."quotes" x set "status" = 'draft', "revision" = x."revision" + 1, "token_hash" = null, "sent_at" = null, "viewed_at" = null,
     "valid_until" = greatest(x."valid_until", current_date + 30),
     "decided_at" = null, "decided_by" = null, "decision_note" = null, "decider_id" = null, "decided_ip" = null, "decided_user_agent" = null, "updated_at" = now()
@@ -1015,7 +1015,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(withdraw_quote.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(withdraw_quote.actor::text, '') else coalesce(nullif(withdraw_quote.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(withdraw_quote.reason), ''), ''), true);
   update "better_supabase"."quotes" x set "status" = 'withdrawn', "updated_at" = now()
   where x."id" = v_row."id"
@@ -1089,7 +1089,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(decide_quote.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(decide_quote.actor::text, '') else coalesce(nullif(decide_quote.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   if (decide_quote.actor is not null) and v_row."valid_until" < current_date then
     update "better_supabase"."quotes" x set "status" = 'expired', "updated_at" = now() where x."id" = v_row."id"
     returning * into v_row;
@@ -1370,7 +1370,7 @@ begin
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(portal_quote.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(portal_quote.actor::text, '') else coalesce(nullif(portal_quote.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
   if portal_quote.actor is null then
     begin
       v_ip := left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64)::inet;
