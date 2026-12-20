@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:d8cf3bef84bbdf51b34f0233bdb5be5404a72611e45aab15cb4020b25373e9e7
+-- @bsb-hash sha256:90d381e8f831de586de6b1fd9d75eeb5792d542be6cf76ebc30fea4816d9e59f
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -110,6 +110,8 @@ begin
             else '{}'::text[]
           end) t(scope)
         where t.scope <> ''
+          and (coalesce(auth.jwt() ->> 'client_id', '') = ''
+            or better_supabase.client_may_use(auth.jwt() ->> 'client_id', t.scope))
           and (t.scope = s or exists (
             select 1 from unnest(better_supabase.scope_permissions(t.scope)) k(key)
             where better_supabase.permission_matches(k.key, s)
@@ -878,6 +880,8 @@ begin
             else '{}'::text[]
           end) t(scope)
         where t.scope <> ''
+          and (coalesce(auth.jwt() ->> 'client_id', '') = ''
+            or better_supabase.client_may_use(auth.jwt() ->> 'client_id', t.scope))
           and (t.scope = s or exists (
             select 1 from unnest(better_supabase.scope_permissions(t.scope)) k(key)
             where better_supabase.permission_matches(k.key, s)

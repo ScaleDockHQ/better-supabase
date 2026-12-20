@@ -552,6 +552,13 @@ export interface BlockSqlLayout {
    * (with `blocks.permissions.scopes` merged over it).
    */
   readonly delegationScopes?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * `authorization.delegation.clients`: the scopes each OAuth client may use
+   * (with `blocks.permissions.clients` merged over it).
+   */
+  readonly delegationClients?: Readonly<
+    Record<string, true | readonly string[]>
+  >;
   /** `authorization.delegation.interactiveOnly`. */
   readonly delegationInteractiveOnly?: readonly string[];
   /**

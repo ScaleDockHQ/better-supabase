@@ -885,7 +885,13 @@ function tokenScopeCheck(scopes: string, mapsScopes: boolean): string {
             when 'array' then array(select jsonb_array_elements_text(auth.jwt() -> 'scope'))
             else '{}'::text[]
           end) t(scope)
-        where t.scope <> ''
+        where t.scope <> ''${
+          mapsScopes
+            ? `
+          and (coalesce(auth.jwt() ->> 'client_id', '') = ''
+            or better_supabase.client_may_use(auth.jwt() ->> 'client_id', t.scope))`
+            : ""
+        }
           and (t.scope = s${
             mapsScopes
               ? ` or exists (
