@@ -57,8 +57,9 @@ import {
   contentHash,
   leftoverFiles,
   leftoverRemovals,
+  MANIFEST_FILE,
   manifestPath,
-  writeManifest,
+  renderManifest,
 } from "./manifest.ts";
 import { generationNotices } from "./notices.ts";
 import {
@@ -458,6 +459,20 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
 
   const planRoot = commonAncestor(allowedRoots);
 
+  const manifestPlanFile: PlannedFile | undefined =
+    !options.isolated && options.dryRun !== true
+      ? {
+          path: resolve(config.root, MANIFEST_FILE),
+          contents: await renderManifest(
+            config.root,
+            manifestEntries,
+            new Set(["types"]),
+          ),
+          policy: "generated",
+          owner: "types",
+        }
+      : undefined;
+
   const basePlannedFiles: PlannedFile[] = [
     ...files.map((file) => ({
       path: resolve(config.root, file.path),
@@ -474,6 +489,7 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
           },
         ]
       : []),
+    ...(manifestPlanFile === undefined ? [] : [manifestPlanFile]),
   ];
 
   const resolvedRemovals: Removal[] = removals.map((entry) =>
@@ -509,22 +525,25 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
     }
   }
 
-  const changes: FileChange[] = [...applied.changes, ...unchangedMigrations];
+  const changes: FileChange[] = [
+    ...applied.changes.filter((change) => change.file !== MANIFEST_FILE),
+    ...unchangedMigrations,
+  ];
 
   const summaryPlan = { ...applied, changes };
 
   if (options.staged !== undefined) {
+    const manifestAbs = resolve(config.root, MANIFEST_FILE);
+
     for (const [path, contents] of applied.staged) {
-      options.staged.set(path, contents);
+      if (path !== manifestAbs) {
+        options.staged.set(path, contents);
+      }
     }
   }
 
   const written = changedFiles(summaryPlan);
   const conflicted = hasConflicts(summaryPlan);
-
-  if (!options.isolated && options.dryRun !== true && !conflicted) {
-    await writeManifest(config.root, manifestEntries, new Set(["types"]));
-  }
 
   if (typesModule !== undefined && options.dryRun !== true && !conflicted) {
     const configText = options.configFile

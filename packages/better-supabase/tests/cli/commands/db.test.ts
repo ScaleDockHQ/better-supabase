@@ -880,4 +880,70 @@ describe("db diff", () => {
     expect(missingFile.code).toBe(1);
     expect(missingFile.stderr).toContain("missing.sql");
   });
+
+  it("rolls back the first migration segment when a second segment collides with a concurrent writer", async () => {
+    const migrationsDir = join(root, "supabase/migrations");
+    await mkdir(migrationsDir, { recursive: true });
+    const priorPath = join(migrationsDir, "20261021075959_prior.sql");
+    await writeFile(priorPath, "-- prior migration\nselect 0;\n");
+
+    const segment1Path = join(migrationsDir, "20261021080000_race_1.sql");
+
+    const segment2Path = join(migrationsDir, "20261021080001_race_2.sql");
+
+    const concurrentContents = "-- written by concurrent process\nselect 99;\n";
+
+    let segment1ExistedDuringWrite = false;
+
+    const harness = deps({ code: 0 }, "select 1;\n\nselect 2;\n", {
+      files: [
+        {
+          suffix: "_1",
+          contents: "select 1;\n",
+          transactional: true,
+          actionCount: 1,
+        },
+        {
+          suffix: "_2",
+          contents: "select 2;\n",
+          transactional: false,
+          actionCount: 1,
+        },
+      ],
+    });
+
+    const racingDeps: DbDiffDeps = {
+      ...harness.deps,
+      beforeWriteMigration: async (path) => {
+        if (path === segment2Path) {
+          segment1ExistedDuringWrite =
+            (await readFile(segment1Path, "utf-8").catch(() => undefined)) !==
+            undefined;
+          await writeFile(segment2Path, concurrentContents);
+        }
+      },
+    };
+
+    await expect(
+      runDbDiff(
+        resolveConfig({ database: { sql: { workflow: "pg-delta" } } }, root),
+        parseCommandArgs(dbDiffCommand, ["-f", "race"]),
+        env,
+        racingDeps,
+      ),
+    ).rejects.toMatchObject({
+      code: "check_failed",
+      message: expect.stringContaining("20261021080001_race_2.sql"),
+    });
+
+    expect(segment1ExistedDuringWrite).toBe(true);
+    // Segment 1 was rolled back cleanly.
+    await expect(readFile(segment1Path, "utf-8")).rejects.toThrow(/ENOENT/);
+    // Concurrent writer's segment 2 survives intact.
+    expect(await readFile(segment2Path, "utf-8")).toBe(concurrentContents);
+    // Prior migration survives intact.
+    expect(await readFile(priorPath, "utf-8")).toBe(
+      "-- prior migration\nselect 0;\n",
+    );
+  });
 });

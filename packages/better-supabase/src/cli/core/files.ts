@@ -570,6 +570,11 @@ export async function applyPlan(
     const path = insideRoot(plan.root, file.path, "path");
     const shown = display(base, path);
     const current = await getIfExists(path);
+
+    if (mode === "write" && file.exclusive === true && current !== undefined) {
+      throw new ExclusiveClash(path);
+    }
+
     const decided = outcomeOf(file, current, force);
     let { outcome } = decided;
     let { reason } = decided;
