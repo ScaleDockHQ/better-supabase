@@ -309,28 +309,37 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
-  it("checks the archive key on a direct update of archived_at", async () => {
+  it("checks the archive key on a direct update of archived_at, not in definer code", async () => {
     const MEMBER = "22222222-2222-4222-8222-222222222222";
 
     await expect(
       run(
         `create table public.denied (permission text);
+grant select on public.denied to authenticated;
+grant usage on schema auth to authenticated;
+grant execute on all functions in schema auth to authenticated;
+grant select, update on public.tickets to authenticated;
+create policy app_tickets_member on public.tickets for all to authenticated using (true) with check (true);
+create or replace function better_supabase.member_organization_ids(roles text[] default null)
+returns setof uuid language sql stable as $$ select '${TENANT}'::uuid $$;
+create or replace function better_supabase.tenant_ids_with(permission text)
+returns setof uuid language sql stable as $$ select '${TENANT}'::uuid $$;
 create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
 returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.permission = can.permission) $$;
-create or replace function public.as_member() returns void language plpgsql as $$
-begin
-  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
-  perform set_config('request.jwt.claim.role', 'authenticated', true);
-end;
+create or replace function public.app_archive(v_id uuid, archived boolean) returns void
+language sql security definer set search_path = '' as $$
+  update public.tickets set archived_at = case when archived then now() end where id = v_id
 $$;
-create or replace function public.refused(v_id uuid, archived boolean) returns boolean language plpgsql as $$
+grant execute on function public.app_archive(uuid, boolean) to authenticated;
+create or replace function public.refused(v_id uuid, v_at timestamptz) returns boolean language plpgsql as $$
 begin
-  update public.tickets set archived_at = case when archived then now() end, notes = 'moved' where id = v_id;
+  update public.tickets set archived_at = v_at where id = v_id;
   return false;
 exception when insufficient_privilege then
   return sqlerrm = 'not allowed to archive or restore work items';
 end;
 $$;
+grant execute on function public.refused(uuid, timestamptz) to authenticated;
 do $$
 declare
   v_id uuid;
@@ -338,23 +347,39 @@ begin
   ${SERVICE}
   v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
   insert into public.denied values ('tasks.archive');
-  perform public.as_member();
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
   update public.tickets set notes = 'edited' where id = v_id;
-  if not public.refused(v_id, true) then
+  if not public.refused(v_id, now()) then
     raise exception 'archived by a direct update without the archive key';
   end if;
-  ${SERVICE}
-  update public.tickets set archived_at = now() where id = v_id;
-  perform public.as_member();
-  if not public.refused(v_id, false) then
+  perform public.app_archive(v_id, true);
+  if (select archived_at from public.tickets where id = v_id) is null then
+    raise exception 'definer code did not archive for a member without the key';
+  end if;
+  if not public.refused(v_id, now() - interval '1 day') then
+    raise exception 'rewrote the archive time without the archive key';
+  end if;
+  if not public.refused(v_id, null) then
     raise exception 'restored by a direct update without the archive key';
   end if;
-  delete from public.denied;
-  update public.tickets set archived_at = null where id = v_id;
+  perform public.app_archive(v_id, false);
+  reset role;
+  ${SERVICE}
   update public.tickets set archived_at = now() where id = v_id;
-  if (select archived_at from public.tickets where id = v_id) is null then
-    raise exception 'the archive key did not archive by a direct update';
+  update public.tickets set archived_at = null where id = v_id;
+  delete from public.denied;
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  set local role authenticated;
+  update public.tickets set archived_at = now() where id = v_id;
+  update public.tickets set archived_at = now() - interval '1 day' where id = v_id;
+  update public.tickets set archived_at = null where id = v_id;
+  if (select archived_at from public.tickets where id = v_id) is not null then
+    raise exception 'the archive key did not restore by a direct update';
   end if;
+  reset role;
 end;
 $$;`,
         ARCHIVE_KEY,

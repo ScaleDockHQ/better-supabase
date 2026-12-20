@@ -3,11 +3,17 @@
 -- authenticated in its own transaction: Ann (…a1, Acme owner) holds
 -- tasks.manage, Bob (…a2, Acme member) holds only tasks.write.
 begin;
-select plan(10);
+select plan(14);
 
 grant update on better_supabase.work_items to authenticated;
 create policy pgtap_work_items_update on better_supabase.work_items
   for update to authenticated using (true) with check (true);
+
+create function public.pgtap_app_archive(item uuid, archived boolean) returns boolean
+language sql security definer set search_path = '' as $$
+  update better_supabase.work_items set archived_at = case when archived then now() end where id = item returning true
+$$;
+grant execute on function public.pgtap_app_archive(uuid, boolean) to authenticated;
 
 create function pg_temp.as_user(id text) returns void language sql as $$
   select set_config(
@@ -47,6 +53,21 @@ select ok(
   not api.archive_work_item(current_setting('test.item')::uuid, true),
   'nor does archive_work_item'
 );
+select ok(
+  public.pgtap_app_archive(current_setting('test.item')::uuid, true),
+  'the app''s definer function archives for a member without the key'
+);
+select throws_ok(
+  format($$update better_supabase.work_items set archived_at = now() - interval '1 day' where id = %L$$, current_setting('test.item')),
+  '42501',
+  'not allowed to archive or restore work items',
+  'a direct update does not rewrite the archive time without the archive key'
+);
+select ok(
+  public.pgtap_app_archive(current_setting('test.item')::uuid, false),
+  'and restores it'
+);
+select ok(not pg_temp.archived(), 'so the item is live again');
 
 reset role;
 select pg_temp.as_user('00000000-0000-4000-8000-0000000000a1');

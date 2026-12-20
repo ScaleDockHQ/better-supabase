@@ -811,14 +811,31 @@ function guard(ctx: BlockSqlContext, n: TaskNames): string {
   end if;`
       : "";
 
+  const archiveName = ctx.naming.rename("bsb_task_archive_guard");
+
   const archive =
     n.archive === undefined
       ? ""
       : `
-  if (new.${w("archivedAt")} is null) <> (old.${w("archivedAt")} is null) and not (${SERVICE_CALLER})
+create or replace function better_supabase.${archiveName}()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and not (${SERVICE_CALLER})
     and not ${ctx.scope.can(`new.${w("tenant")}`, n.archive)} then
     ${fail("TASK_FORBIDDEN", "not allowed to archive or restore work items")}
-  end if;`;
+  end if;
+  return new;
+end;
+$$;
+${triggerGrant(`better_supabase.${archiveName}()`)}
+drop trigger if exists ${archiveName} on ${t("items")};
+create trigger ${archiveName} before update on ${t("items")}
+for each row when (old.${w("archivedAt")} is distinct from new.${w("archivedAt")})
+execute function better_supabase.${archiveName}();
+`;
 
   const subject = `'tasks/' || new.${w("id")}::text`;
   const tenant = `new.${w("tenant")}::text`;
@@ -932,7 +949,7 @@ begin
       new.${w("closeReason")} := coalesce(new.${w("closeReason")}, ${reason});
     end if;
     return new;
-  end if;${archive}${started}${holdStage}
+  end if;${started}${holdStage}
   if new.${w("state")} is distinct from old.${w("state")} then
     if ${closed} and ${state(`old.${w("state")}`, ["completed", "canceled"], true)} then
       new.${w("closedAt")} := now();
@@ -959,7 +976,7 @@ ${triggerGrant(`better_supabase.${guardName}()`)}
 drop trigger if exists ${guardName} on ${t("items")};
 create trigger ${guardName} before insert or update on ${t("items")}
 for each row execute function better_supabase.${guardName}();
-${closeHook}`;
+${closeHook}${archive}`;
 }
 
 function build(ctx: BlockSqlContext): string {

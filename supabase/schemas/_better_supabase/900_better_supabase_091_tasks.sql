@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:499b6be348325d076614681209bd9cca3195d887a5ed3467a4608c52b91001dd
+-- @bsb-hash sha256:1f9d715c90bd36e2136cdfa4d31d3bb1370f605780510b50a86263f3928c8a14
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -563,10 +563,6 @@ begin
     end if;
     return new;
   end if;
-  if (new."archived_at" is null) <> (old."archived_at" is null) and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
-    and not coalesce(better_supabase.can('tenant', new."tenant_id", 'tasks.manage'), false) then
-    raise exception 'not allowed to archive or restore work items' using errcode = '42501', hint = 'TASK_FORBIDDEN';
-  end if;
   if new."state" is distinct from old."state" then
     if new."state" in ('completed', 'canceled') and old."state" not in ('completed', 'canceled') then
       new."closed_at" := now();
@@ -630,6 +626,24 @@ revoke execute on function better_supabase.bsb_work_item_close_hook() from publi
 create trigger bsb_work_item_close_hook after update on "better_supabase"."work_items"
 for each row when (old."closed_at" is null and new."closed_at" is not null)
 execute function better_supabase.bsb_work_item_close_hook();
+
+create or replace function better_supabase.bsb_work_item_archive_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
+    and not coalesce(better_supabase.can('tenant', new."tenant_id", 'tasks.manage'), false) then
+    raise exception 'not allowed to archive or restore work items' using errcode = '42501', hint = 'TASK_FORBIDDEN';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function better_supabase.bsb_work_item_archive_guard() from public, anon, authenticated;
+create trigger bsb_work_item_archive_guard before update on "better_supabase"."work_items"
+for each row when (old."archived_at" is distinct from new."archived_at")
+execute function better_supabase.bsb_work_item_archive_guard();
 
 -- The public part of a task's live claim: who holds it and until when. The
 -- token stays out.
