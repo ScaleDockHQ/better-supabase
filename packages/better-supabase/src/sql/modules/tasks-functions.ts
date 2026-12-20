@@ -48,6 +48,8 @@ export interface TaskNames {
   readonly remove: string;
   /** The purge key: `permissions.purge`, else the delete key (ADR 1293). */
   readonly purge: string;
+  /** `permissions.archive`, or undefined to archive and restore with write. */
+  readonly archive: string | undefined;
   readonly authorCanDelete: boolean;
   readonly notify: boolean;
   readonly actionPath: string;
@@ -206,6 +208,11 @@ export function taskFunctions(ctx: BlockSqlContext, n: TaskNames): string {
   // reaches the delete functions.
   const editable = (alias: string): string =>
     `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.write)}${orShared(ctx.scope.shared(`${alias}.${w("tenant")}`, sqlString(n.type), `${alias}.${w("id")}`, "write"))})`;
+
+  const archivable = (alias: string): string =>
+    n.archive === undefined
+      ? editable(alias)
+      : `(${n.service} or ${ctx.scope.can(`${alias}.${w("tenant")}`, n.archive)})`;
 
   const row = (alias: string): string =>
     `${ctx.rowJson("items", alias, { as: { number: (v) => `${v}::text` } })}
@@ -1110,7 +1117,7 @@ declare
 begin
   select x.${w("archivedAt")} into v_was from ${t("items")} x where x.${w("id")} = archive_task.task;
   update ${t("items")} x set ${w("archivedAt")} = case when archive_task.archived then coalesce(x.${w("archivedAt")}, now()) end
-  where x.${w("id")} = archive_task.task and ${editable("x")}
+  where x.${w("id")} = archive_task.task and ${archivable("x")}
   returning * into v_row;
   if v_row.${w("id")} is null then
     return false;
@@ -1144,7 +1151,7 @@ begin
   for v_row in
     with changed as (
       update ${t("items")} x set ${w("archivedAt")} = case when archive_tasks.archived then coalesce(x.${w("archivedAt")}, now()) end
-      where x.${w("id")} = any (coalesce(archive_tasks.ids, '{}')) and ${editable("x")}
+      where x.${w("id")} = any (coalesce(archive_tasks.ids, '{}')) and ${archivable("x")}
       returning x.*
     )
     select * from changed

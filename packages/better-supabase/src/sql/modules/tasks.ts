@@ -967,6 +967,8 @@ function build(ctx: BlockSqlContext): string {
   const removeKey =
     ctx.namedKey("delete") ?? ctx.permissionKey("manage", keys.manage);
 
+  const archiveKey = ctx.namedKey("archive");
+
   const n: TaskNames = {
     co: coordinationOf(ctx, claim, ctx.permissionKey("manage", keys.manage)),
     fn: (name) => ctx.fn(name),
@@ -981,6 +983,7 @@ function build(ctx: BlockSqlContext): string {
     remove: sqlString(removeKey),
     // Purging falls back to the delete key until the app names its own.
     purge: sqlString(ctx.namedKey("purge") ?? removeKey),
+    archive: archiveKey === undefined ? undefined : sqlString(archiveKey),
     authorCanDelete: ctx.flag("authorCanDelete", true),
     notify: ctx.flag("notify", true),
     actionPath: ctx.text("actionPath", ""),
