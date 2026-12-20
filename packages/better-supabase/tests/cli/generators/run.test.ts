@@ -62,6 +62,7 @@ describe("runGenerators", () => {
     expect(second.files).toEqual(first.files);
 
     await runGenerators([generator], input("b"), options());
+
     expect(calls.count).toBe(2);
   });
 
@@ -69,6 +70,7 @@ describe("runGenerators", () => {
     const { generator } = counting();
 
     const base = generatorKey(generator, input());
+
     expect(generatorKey({ ...generator, version: "1.0.1" }, input())).not.toBe(
       base,
     );
@@ -132,6 +134,7 @@ describe("runGenerators", () => {
     });
 
     const run = await runGenerators([generator], input(), options());
+
     expect(run.capabilities.get("validators")).toBe("v");
   });
 
@@ -187,6 +190,7 @@ describe("runGenerators", () => {
 
     for (const [bad, pattern] of invalidCases) {
       called = false;
+
       await expect(
         runGenerators([valid, bad as never], input(), options()),
       ).rejects.toThrow(pattern);

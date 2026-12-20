@@ -160,7 +160,9 @@ describe.skipIf(!live)("manufacturing module in Postgres", () => {
     );
 
     expect(active.status).toBe("active");
+
     bom = saved.id;
+
     expect(await events("bom.activated")).toHaveLength(1);
   });
 
@@ -306,6 +308,7 @@ describe.skipIf(!live)("manufacturing module in Postgres", () => {
 
   it("lets members read and produce but not plan", async () => {
     await session.as(member);
+
     expect(
       await session.hint(
         "better_supabase.create_production_order($1, $2::jsonb)",
@@ -315,11 +318,14 @@ describe.skipIf(!live)("manufacturing module in Postgres", () => {
     expect(await session.hint("better_supabase.activate_bom($1)", [bom])).toBe(
       "MANUFACTURING_FORBIDDEN",
     );
+
     await session.asRole(member);
+
     expect(
       (await session.rows("select 1 from better_supabase.production_orders"))
         .length,
     ).toBeGreaterThan(0);
+
     await session.as(owner);
   });
 });

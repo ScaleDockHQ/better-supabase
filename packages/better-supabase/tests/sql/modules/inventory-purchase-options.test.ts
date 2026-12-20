@@ -264,6 +264,7 @@ describe("purchaseOrderFunctions unchecked, rendered", () => {
     };
 
     const sql = sqlOf([...stock, "orders"], "inventory", layout);
+
     expect(bodyOf(sql, "request_purchase")).toBe("");
     expect(bodyOf(sql, "purchase_order_from_requisitions")).toBe("");
     expect(bodyOf(sql, "receive_purchase_order_unchecked")).not.toContain(
@@ -305,6 +306,7 @@ describe("a permission key per purchase order action, rendered", () => {
     });
 
     const save = bodyOf(sql, "upsert_purchase_order");
+
     expect(save.indexOf("'orders.create'")).toBeGreaterThan(
       save.indexOf("if v_id is null then"),
     );

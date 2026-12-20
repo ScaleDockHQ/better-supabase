@@ -28,6 +28,7 @@ const eur = (amount: bigint) => money(amount, "EUR");
 describe("money", () => {
   it("keeps a bigint of minor units and freezes the value", () => {
     const value = money(1999, "EUR");
+
     expect(value).toEqual({ amount: 1999n, currency: "EUR" });
     expect(Object.isFrozen(value)).toBe(true);
   });
@@ -77,6 +78,7 @@ describe("decimals", () => {
 
   it("keeps every digit of amounts beyond a double", () => {
     const large = money(123_456_789_012_345_678_901n, "EUR");
+
     expect(toDecimal(large)).toBe("1234567890123456789.01");
     expect(formatMoney(large, "en-US")).toBe("€1,234,567,890,123,456,789.01");
   });
@@ -105,6 +107,7 @@ describe("decimals", () => {
 describe("JSON", () => {
   it("writes the amount as a string and reads it back", () => {
     const json = moneyToJson(eur(-1999n));
+
     expect(json).toEqual({ amount: "-1999", currency: "EUR" });
     expect(JSON.parse(JSON.stringify(json))).toEqual(json);
     expect(moneyFromJson(json)).toEqual(eur(-1999n));
@@ -144,6 +147,7 @@ describe("arithmetic", () => {
 
   it("never mixes currencies", () => {
     const usd = money(1n, "USD");
+
     expect(() => addMoney(eur(1n), usd)).toThrow(CurrencyMismatchError);
     expect(() => subtractMoney(eur(1n), usd)).toThrow(TypeError);
     expect(() => compareMoney(eur(1n), usd)).toThrow(/EUR and USD/);

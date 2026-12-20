@@ -69,11 +69,16 @@ describe("periods module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { periods: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(PERIODS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["periods"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining(["create_period", "period_for", "close_period"]),
     );

@@ -68,6 +68,7 @@ describe("request", () => {
       body: "{}",
       fetch: posted.fetch,
     });
+
     expect(posted.calls[0]?.method).toBe("POST");
 
     const failing = fakeFetch(() => {

@@ -7,6 +7,7 @@ describe("clone tenant checks", () => {
     "%s clones check the target tenant before copying",
     (name) => {
       const sql = moduleBody(name, {});
+
       expect(sql).toContain("v_tenant");
       expect(sql).toContain("'tenantId'");
       expect(sql).toMatch(/v_tenant is distinct from v_src\./);

@@ -378,6 +378,7 @@ describe("orders block", () => {
         })
         .orThrow(),
     ).toEqual({ id: "r1" });
+
     await o
       .saveShippingRate({
         organizationId: "org",
@@ -389,6 +390,7 @@ describe("orders block", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]?.args).toEqual({
       tenant: "org",
       rate: null,
@@ -424,9 +426,11 @@ describe("orders block", () => {
         })
         .orThrow(),
     ).toEqual({ id: "c1", currency: "EUR" });
+
     await o
       .createCart({ organizationId: "org", input: { currency: "EUR" } })
       .orThrow();
+
     expect(
       await o
         .addToCart({ cartId: "c1", variantId: "v1", quantity: 2 })
@@ -437,6 +441,7 @@ describe("orders block", () => {
         .setCartLine({ cartId: "c1", variantId: "v1", quantity: 0 })
         .orThrow(),
     ).toEqual({ lineId: null, quantity: 0 });
+
     await o
       .setCartDetails({
         cartId: "c1",
@@ -444,17 +449,22 @@ describe("orders block", () => {
       })
       .orThrow();
     await o.setCartDetails({ cartId: "c1", details: {} }).orThrow();
+
     expect(calls.at(-1)?.args).toEqual({
       cart: "c1",
       email: null,
       shipping_address: null,
       billing_address: null,
     });
+
     await o.setShippingRate({ cartId: "c1", rateId: "r1" }).orThrow();
+
     expect(await o.shippingOptions("c1").orThrow()).toEqual([
       { id: "r1", name: "Standard", kind: "weight", amount: money(695, "EUR") },
     ]);
+
     const priced = await o.priceCart("c1").orThrow();
+
     expect(priced.shippingAddress).toEqual(ADDRESS);
     expect(priced.billingAddress).toBeUndefined();
     expect(priced.lines[0]?.previousUnitAmount).toEqual(money(1900, "EUR"));
@@ -483,6 +493,7 @@ describe("orders block", () => {
     });
 
     const priced = await o.priceCart("c1").orThrow();
+
     expect(priced.email).toBeUndefined();
     expect(priced.shipping).toBeUndefined();
     expect(priced.promotions).toEqual([]);
@@ -556,7 +567,9 @@ describe("orders block", () => {
       "set_order_tax_transaction",
       "get_order",
     ]);
+
     const place = calls[1]?.args;
+
     expect(place?.["expected_total"]).toBe("4095");
     expect(place?.["location"]).toBe("w1");
     expect(place?.["tax"]).toMatchObject({
@@ -689,6 +702,7 @@ describe("orders block", () => {
     );
 
     const result = await o.checkout({ cartId: "c1" }).orThrow();
+
     expect(result.payment).toBeNull();
     expect(quote.mock.calls[0]?.[0]).toMatchObject({
       address: {
@@ -762,6 +776,7 @@ describe("orders block", () => {
     );
 
     const result = await o.checkout({ cartId: "c1" }).orThrow();
+
     expect(result).toMatchObject({ payment: null, order: { id: "o1" } });
     expect(fns()).toEqual(["price_cart", "place_order"]);
   });
@@ -778,6 +793,7 @@ describe("orders block", () => {
     );
 
     const result = await o.checkout({ cartId: "c1" }).orThrow();
+
     expect(result.payment).toBeNull();
     expect(calls[2]?.args).toMatchObject({
       provider: "none",
@@ -795,6 +811,7 @@ describe("orders block", () => {
     });
 
     const base = { price_cart: () => cartRow(), place_order: () => orderRow() };
+
     expect(
       await orders(base, { payments: declined })
         .orders.checkout({ cartId: "c1" })
@@ -858,6 +875,7 @@ describe("orders block", () => {
     );
 
     const result = await o.checkout({ cartId: "c1" }).orThrow();
+
     expect(result.order.taxTransaction).toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(
       "orders: tax commit failed; retry with commitTax",
@@ -878,11 +896,17 @@ describe("orders block", () => {
     );
 
     expect(await o.commitTax("o1").orThrow()).toBeNull();
+
     row = paid();
+
     expect((await o.commitTax("o1").orThrow())?.id).toBe("tx1");
+
     row = paid({ taxTransaction: null, tax: null });
+
     expect(await o.commitTax("o1").orThrow()).toBeNull();
+
     row = paid({ taxTransaction: null });
+
     expect(await o.commitTax("o1").then((r) => !r.ok && r.error.hint)).toBe(
       "ORDERS_FORBIDDEN",
     );
@@ -1027,7 +1051,9 @@ describe("orders block", () => {
       status: "succeeded",
       provider_reference: "re_1",
     });
+
     const lines = reverse.mock.calls[0]?.[0].lines;
+
     // 2000 of 4955: 3600 * 2000 / 4955 = 1453 and 756 * 2000 / 4955 = 305
     expect(lines?.[0]).toEqual({
       lineId: "l1",
@@ -1065,6 +1091,7 @@ describe("orders block", () => {
     await orders(full, { payments: fakePayments(), tax: { ...TAX, reverse } })
       .orders.refund({ orderId: "o1" })
       .orThrow();
+
     expect(reverse.mock.calls[0]?.[0].lines).toBeUndefined();
 
     const broken = orders(full, {
@@ -1247,9 +1274,11 @@ describe("orders block", () => {
       status: "succeeded",
       captured: "4955",
     });
+
     await o
       .handlePaymentEvent(event("payment.failed", { reference: undefined }))
       .orThrow();
+
     expect(calls.at(-1)?.args).toMatchObject({
       order_id: null,
       status: "failed",
@@ -1273,9 +1302,11 @@ describe("orders block", () => {
       status: "succeeded",
       provider_reference: "re_1",
     });
+
     await o
       .handlePaymentEvent(event("refund.failed", { refundId: "re_1" }))
       .orThrow();
+
     expect(calls.at(-2)?.args["status"]).toBe("failed");
     expect(
       await o.handlePaymentEvent(event("refund.failed")).orThrow(),
@@ -1329,6 +1360,7 @@ describe("orders block", () => {
         occurredAt: Temporal.Now.instant(),
       })
       .orThrow();
+
     expect(get).toHaveBeenCalledWith("pi_1");
     expect(calls[0]?.args["order_id"]).toBe("o9");
 
@@ -1376,6 +1408,7 @@ describe("orders block", () => {
     );
 
     const input = { body: "{}", headers: new Headers() } as never;
+
     expect(await o.webhook(input).orThrow()).toHaveLength(1);
     expect(
       await orders({})
@@ -1510,6 +1543,7 @@ describe("orders block", () => {
       tracking_number: null,
       tracking_url: null,
     });
+
     await o
       .createFulfillment({
         orderId: "o1",
@@ -1522,7 +1556,9 @@ describe("orders block", () => {
         },
       })
       .orThrow();
+
     expect(calls[1]?.args["lines"]).toEqual([{ lineId: "l1", quantity: 1 }]);
+
     await o.shipFulfillment({ fulfillmentId: "f1" }).orThrow();
     await o
       .shipFulfillment({
@@ -1530,6 +1566,7 @@ describe("orders block", () => {
         tracking: { carrier: "DHL", trackingNumber: "1", trackingUrl: "u" },
       })
       .orThrow();
+
     expect(calls[3]?.args).toEqual({
       fulfillment: "f1",
       carrier: "DHL",
@@ -1547,30 +1584,40 @@ describe("orders block", () => {
         })
         .orThrow(),
     ).toEqual({ id: "ret1", quantity: 1 });
+
     await o
       .requestReturn({ orderId: "o1", lines: [{ lineId: "l1", quantity: 1 }] })
       .orThrow();
     await o.receiveReturn({ returnId: "ret1" }).orThrow();
+
     expect(calls.at(-1)?.args).toEqual({
       return_id: "ret1",
       restock: true,
       location: null,
     });
+
     await o
       .receiveReturn({ returnId: "ret1", restock: false, locationId: "w1" })
       .orThrow();
+
     expect(await o.rejectReturn("ret1").orThrow()).toBe(true);
+
     const invoice = await o.invoice("o1").orThrow();
+
     expect(invoice.number).toBe("INV-00001");
     expect(invoice.issuedAt.toString()).toBe("2026-10-14T10:05:00Z");
     expect((await o.getOrder("o1").orThrow()).fulfillments[0]?.carrier).toBe(
       "PostNL",
     );
     expect(await o.expireOrders().orThrow()).toBe(2);
+
     await o.job({ maxRows: 5 }, {} as never, new AbortController().signal);
+
     expect(calls.at(-1)?.args).toEqual({ max_rows: 5 });
+
     await o.job(null, {} as never, new AbortController().signal);
     await o.job({ maxRows: "x" }, {} as never, new AbortController().signal);
+
     expect(calls.at(-1)?.args).toEqual({ max_rows: null });
     expect(
       await orders({ get_order: () => orderRow() })
@@ -1581,6 +1628,7 @@ describe("orders block", () => {
 
   it("rejects providers for another API version", () => {
     const transport = router({}).transport;
+
     expect(() =>
       createOrders({
         transport,
@@ -1601,6 +1649,7 @@ describe("orders block", () => {
     );
 
     await o.getOrder("o1").orThrow();
+
     expect(before).toHaveBeenCalledWith(["o1"], {
       block: "orders",
       method: "getOrder",
@@ -1639,8 +1688,11 @@ describe("order fields", () => {
 
     expect(route.calls[1]?.args).toMatchObject({ fields: { channel: "pos" } });
     expect(placed.order.fields).toEqual({ channel: "pos" });
+
     const order = await o.getOrder("o1").orThrow();
+
     expectTypeOf(order.fields.channel).toEqualTypeOf<"web" | "pos">();
+
     expect(order.fields.channel).toBe("web");
   });
 
@@ -1650,6 +1702,7 @@ describe("order fields", () => {
     });
 
     const o = createOrders({ transport: route.transport, fields: schema });
+
     expect(await o.getOrder("o1")).toMatchObject({
       ok: false,
       error: { kind: "validation" },
@@ -1701,6 +1754,7 @@ describe("orders from documents", () => {
     expect(fromLines.order.status).toBe("confirmed");
 
     const fromQuote = await o.fromQuote({ quoteId: "q1" }).orThrow();
+
     expect(fromQuote.created).toBe(false);
     expect(calls).toEqual([
       {

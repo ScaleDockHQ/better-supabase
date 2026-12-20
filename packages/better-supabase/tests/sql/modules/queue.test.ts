@@ -9,6 +9,7 @@ const jobs = (options?: Readonly<Record<string, unknown>>) =>
 describe("queue block", () => {
   it("defaults to pgmq and pg_cron", () => {
     const sql = jobs();
+
     expect(sql).toContain("create extension if not exists pgmq;");
     expect(sql).toContain("to_regprocedure('cron.schedule(text, text, text)')");
     expect(sql).toContain("to_regprocedure('cron.unschedule(text)')");
@@ -22,6 +23,7 @@ describe("queue block", () => {
 
   it("renders the table backend without pgmq", () => {
     const sql = jobs({ backend: "table" });
+
     expect(sql).not.toContain("create extension if not exists pgmq");
     expect(sql).not.toMatch(/pgmq\.\w/);
     expect(sql).toContain('create table "better_supabase"."job_messages"');
@@ -31,6 +33,7 @@ describe("queue block", () => {
 
   it("renders the drain scheduler with a schedules table", () => {
     const sql = jobs({ scheduler: "drain" });
+
     expect(sql).toContain('create table "better_supabase"."job_schedules"');
     expect(sql).toContain("pg_timezone_names");
     expect(sql).not.toContain("cron.schedule(");
@@ -44,6 +47,7 @@ describe("queue block", () => {
         .toSorted((a, b) => a!.localeCompare(b!));
 
     const pgmq = signatures(jobs());
+
     expect(signatures(jobs({ backend: "table", scheduler: "drain" }))).toEqual(
       pgmq,
     );
@@ -94,6 +98,7 @@ describe("queue block", () => {
 
   it("claims table-backend jobs through indexable conditions", () => {
     const sql = jobs({ backend: "table" });
+
     expect(sql).toContain(
       `generated always as (coalesce(("message" ->> 'max_attempts')::integer, 5)) stored;`,
     );
@@ -113,6 +118,7 @@ describe("queue block", () => {
 
   it("keeps a tenant per drain schedule and refuses one under pg_cron", () => {
     const drain = jobs({ scheduler: "drain" });
+
     expect(drain).toContain(
       'alter table "better_supabase"."job_schedules" add column "tenant" text;',
     );
@@ -120,7 +126,9 @@ describe("queue block", () => {
       "create or replace function better_supabase.list_schedules(name_prefix text default null, for_tenant text default null)",
     );
     expect(drain).toContain('where s."tenant" = unschedule_tenant.tenant');
+
     const cron = jobs();
+
     expect(cron).toContain("pg_cron schedules have no tenant");
     expect(cron).toContain("to_regclass('cron.job')");
     expect(cron).toContain("from %s j where $1 is null");
@@ -153,6 +161,7 @@ describe("queue block", () => {
 
   it("archives every lost last attempt of a claim in one call", () => {
     const sql = jobs();
+
     expect(sql).toContain("dead := dead || r.msg_id;");
     expect(sql).toContain("where msg_id = any ($1)");
     expect(sql).toContain("perform pgmq.archive(queue, dead);");
@@ -161,6 +170,7 @@ describe("queue block", () => {
 
   it("indexes vt, dead-letter archive rows and archived_at in index_job_queue", () => {
     const sql = jobs();
+
     expect(sql).toContain(`q_' || queue || '_vt_idx`);
     expect(sql).toContain(`a_' || queue || '_dead_idx`);
     expect(sql).toContain(`where message ? ''dead''`);

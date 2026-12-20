@@ -318,9 +318,11 @@ describe("block SQL extension option branches", () => {
     // Cover optional-block false branches in subjects record_overview and
     // state-machine-actions.ts action variants.
     const minSubjects = renderBlocks(["subjects"], {});
+
     expect(minSubjects.length).toBeGreaterThan(0);
 
     const minStateMachine = renderBlocks(["state-machine"], {});
+
     expect(minStateMachine.length).toBeGreaterThan(0);
 
     const actionStateMachine = renderBlocks(["state-machine"], {

@@ -87,11 +87,13 @@ describe("orders kitchen", () => {
 
     expect(saved.createdAt.toString()).toBe(AT);
     expect(saved.productIds).toEqual(["p1"]);
+
     await kitchen.saveStation({
       organizationId: "o1",
       input: { default: true, active: false },
       stationId: "s1",
     });
+
     expect(
       (await kitchen.stations("o1").orThrow()).map((item) => item.active),
     ).toEqual([true, false]);
@@ -130,6 +132,7 @@ describe("orders kitchen", () => {
         .send({ orderId: "r1", notes: { l1: "no onions" } })
         .orThrow(),
     ).toBe(3);
+
     await kitchen.send({ orderId: "r1" });
 
     const moved = await kitchen
@@ -142,7 +145,9 @@ describe("orders kitchen", () => {
     expect(
       await kitchen.bump({ orderId: "r1", state: "served" }).orThrow(),
     ).toBe(2);
+
     await kitchen.bump({ orderId: "r1", state: "ready", stationId: "s1" });
+
     expect(calls.map((item) => item.args)).toEqual([
       { order_id: "r1", notes: { l1: "no onions" } },
       { order_id: "r1", notes: null },
@@ -189,14 +194,17 @@ describe("orders kitchen", () => {
     });
 
     const [ticket] = await kitchen.queue({ organizationId: "o1" }).orThrow();
+
     expect(ticket!.lines[0]).not.toHaveProperty("stationId");
     expect(ticket!.lines[0]).not.toHaveProperty("note");
+
     await kitchen.queue({
       organizationId: "o1",
       query: { stationId: "s1", states: ["ready"], pageSize: 10 },
     });
 
     const cards = await kitchen.board({ organizationId: "o1" }).orThrow();
+
     expect(cards[0]).toMatchObject({
       state: "preparing",
       counts: { queued: 1, preparing: 2, ready: 0, served: 0 },
@@ -207,6 +215,7 @@ describe("orders kitchen", () => {
       counts: { queued: 0, preparing: 0, ready: 0, served: 0 },
     });
     expect(cards[1]!.servedAt?.toString()).toBe(AT);
+
     await kitchen.board({
       organizationId: "o1",
       query: { since: Temporal.Instant.from(AT), pageSize: 5 },

@@ -185,7 +185,9 @@ describe("createSubjectsController errors", () => {
     );
 
     await flush();
+
     expect(view().error).toBeDefined();
+
     unmount();
   });
 });
@@ -203,9 +205,11 @@ describe("createSubjectsController", () => {
     );
 
     await flush();
+
     expect(view().subjects).toEqual({
       "task:a": { type: "task", id: "a", title: "A" },
     });
+
     unmount();
   });
 
@@ -217,8 +221,10 @@ describe("createSubjectsController", () => {
     );
 
     await flush();
+
     expect(view().subjects).toEqual({});
     expect(client.resolve).not.toHaveBeenCalled();
+
     unmount();
   });
 });

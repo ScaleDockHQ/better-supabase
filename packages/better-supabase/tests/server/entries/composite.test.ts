@@ -65,6 +65,7 @@ describe("withBetterSupabase", () => {
     });
 
     const response = await fetch(request(token));
+
     expect(response.status).toBe(200);
     expect(seen).toEqual({
       keys: [
@@ -94,6 +95,7 @@ describe("withBetterSupabase", () => {
     const handler = vi.fn(() => Promise.resolve(new Response("ran")));
     const fetch = pipeline([withBetterSupabase(server)], handler);
     const response = await fetch(request());
+
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({
       instance: "/notes",
@@ -130,6 +132,7 @@ describe("withBetterSupabase", () => {
     });
 
     const response = await fetch(request(token));
+
     expect(
       response.headers
         .getSetCookie()
@@ -157,7 +160,9 @@ describe("withBetterSupabase", () => {
 
     await fetch(request());
     resolve();
+
     expect(waited).toHaveLength(1);
+
     await Promise.all(waited);
   });
 
@@ -268,9 +273,12 @@ describe("server.context", () => {
   it("runs the entries once per call with the call's options", async () => {
     const token = await signer.sign({ sub: USER });
     const ctx = await server.context(request(token), { tenant: "acme" });
+
     expect(ctx.auth.kind).toBe("user");
     expect(ctx.db.$context.tenant).toBe("acme");
+
     const anon = await server.context(request());
+
     expect(anon.auth.kind).toBe("none");
     expect(anon.db.$context.tenant).toBeUndefined();
   });
@@ -299,6 +307,7 @@ test("seeds like a host would", async () => {
   );
 
   const response = await fetch(request(), seedContext({}));
+
   expect(response.status).toBe(200);
 });
 
@@ -402,6 +411,7 @@ describe("session cookies", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
 
     const none = await fetch(new Request("https://app.test/"));
+
     expect(none.headers.getSetCookie()).toEqual([]);
   });
 });

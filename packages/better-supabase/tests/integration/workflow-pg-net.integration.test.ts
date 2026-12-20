@@ -197,6 +197,7 @@ describe.skipIf(!live)("pg_net delivery", () => {
     );
 
     const id = job.rows[0]?.id;
+
     expect(id).toBeDefined();
 
     // The World already asked the database to dispatch when it enqueued, so this
@@ -249,9 +250,11 @@ describe.skipIf(!live)("pg_net delivery", () => {
     ).toBe(true);
 
     await setSecret(WORKFLOW_VAULT_SECRETS.deliveryHeaders, '"not an object"');
+
     await expect(
       pool.query("select better_supabase.dispatch_workflow_deliveries()"),
     ).rejects.toMatchObject({ hint: "WORKFLOW_DELIVERY_UNCONFIGURED" });
+
     await pool.query("delete from vault.secrets where name = $1", [
       WORKFLOW_VAULT_SECRETS.deliveryHeaders,
     ]);

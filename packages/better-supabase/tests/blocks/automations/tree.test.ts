@@ -72,6 +72,7 @@ describe("rule tree", () => {
 
   it("updates, removes and inserts without touching the input", () => {
     const updated = updateNode(tree, "b", (node) => ({ ...node, id: "b2" }));
+
     expect(findNode(updated, "b2")).toBeDefined();
     expect(findNode(tree, "b2")).toBeUndefined();
 
@@ -79,6 +80,7 @@ describe("rule tree", () => {
     expect(removeNode(tree, "root")).toBe(tree);
 
     const inserted = insertNode(tree, "root", rule("d"), 0);
+
     expect(ids(inserted)).toEqual(["d", "a", "g"]);
     expect(ids(insertNode(tree, "root", rule("e")))).toEqual(["a", "g", "e"]);
     expect(insertNode(tree, "a", rule("x"))).toBe(tree);
@@ -94,6 +96,7 @@ describe("rule tree", () => {
     expect(ids(moveNode(tree, "a", "root", 1))).toEqual(["g", "a"]);
 
     const into = moveNode(tree, "a", "g", 1);
+
     expect(ids(into)).toEqual(["g"]);
     expect(findNode(into, "g")).toMatchObject({
       rules: [{ id: "b" }, { id: "a" }, { id: "c" }],
@@ -133,6 +136,7 @@ describe("rule tree", () => {
     });
 
     const changed = setRuleField(rule("a"), note, amount);
+
     expect(changed).toMatchObject({ path: ["note"], operator: "contains" });
     expect("value" in changed).toBe(false);
   });

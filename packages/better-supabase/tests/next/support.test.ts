@@ -141,7 +141,9 @@ describe("support sessions in Next.js", () => {
     });
 
     expect(started.ok).toBe(true);
+
     const id = started.data!.sessionId;
+
     expect(started.data).toMatchObject({
       targetUserId: TARGET,
       readOnly: true,
@@ -157,14 +159,19 @@ describe("support sessions in Next.js", () => {
 
     mocks.headers.set("cookie", `bsb-support=${id}`);
     const view = await bsb.claims();
+
     expect(view.kind === "user" && view.user.id).toBe(TARGET);
     expect(supportOf(view)).toMatchObject({ sessionId: id, adminId: ADMIN });
+
     const cached = await bsb.cached();
+
     expect(mocks.cacheTag).toHaveBeenCalledWith(
       sessionTag(TARGET),
       supportTag(id),
     );
+
     await cached.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(claims[0]).toMatchObject({ sub: TARGET, act: { sub: ADMIN } });
 
     const action = bsb.action(
@@ -175,6 +182,7 @@ describe("support sessions in Next.js", () => {
     expect((await action(undefined)).data).toBe(TARGET);
 
     const stopped = await bsb.stopSupport();
+
     expect(stopped).toEqual({ ok: true, data: { ended: true }, error: null });
     expect(mocks.deleteCookie).toHaveBeenCalledWith({
       name: "bsb-support",
@@ -186,6 +194,7 @@ describe("support sessions in Next.js", () => {
   it("returns the refusal as an ActionResult", async () => {
     const { bsb } = setup();
     const refused = await bsb.startSupport({ targetUserId: TARGET });
+
     expect(refused.ok).toBe(false);
     expect(refused.error?.code).toBe("IMPERSONATION_REASON_REQUIRED");
     expect(mocks.setCookie).not.toHaveBeenCalled();
@@ -193,14 +202,17 @@ describe("support sessions in Next.js", () => {
 
   it("stops without a cookie, and reports a store failure", async () => {
     const { bsb, store } = setup();
+
     expect(await bsb.stopSupport()).toEqual({
       ok: true,
       data: { ended: false },
       error: null,
     });
+
     store.get = () => Promise.reject(new Error("down"));
     mocks.headers.set("cookie", `bsb-support=${SESSION}`);
     const failed = await bsb.stopSupport();
+
     expect(failed.ok).toBe(false);
   });
 
@@ -208,6 +220,7 @@ describe("support sessions in Next.js", () => {
     const { bsb, store } = setup();
     const get = vi.spyOn(store, "get");
     mocks.headers.set("cookie", "bsb-support=not-a-uuid");
+
     expect(await bsb.stopSupport()).toEqual({
       ok: true,
       data: { ended: false },
@@ -243,6 +256,7 @@ describe("support sessions in Next.js", () => {
     const get = vi.spyOn(store, "get");
     mocks.headers.set("cookie", "bsb-support=not-a-uuid");
     const ctx = await bsb.context();
+
     expect(ctx.support).toBeUndefined();
     expect(get).not.toHaveBeenCalled();
   });

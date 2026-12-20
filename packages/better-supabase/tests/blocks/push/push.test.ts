@@ -75,6 +75,7 @@ describe("createPush", () => {
     });
 
     const devices = createPush({ transport: t, schema: "app" });
+
     expect(
       await devices.register({ token: "a", platform: "ios" }).orThrow(),
     ).toBe("d1");
@@ -112,6 +113,7 @@ describe("createPush", () => {
     );
 
     const devices = createPush({ transport: t });
+
     expect(
       await devices
         .recordTickets({
@@ -294,6 +296,7 @@ describe("createPush", () => {
     await devices
       .checkReceipts({ push: { send: vi.fn(), checkReceipts } })
       .orThrow();
+
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0]?.[2]).toEqual({
       max_items: 1000,
@@ -331,16 +334,21 @@ describe("push fields", () => {
 
     expect(bad).toMatchObject({ ok: false, error: { kind: "validation" } });
     expect(call).not.toHaveBeenCalled();
+
     await devices
       .register({ token: "a", platform: "ios", fields: { channel: "beta" } })
       .orThrow();
+
     expect(call.mock.calls[0]?.[2]).toMatchObject({
       fields: { channel: "beta" },
     });
+
     const [target] = await devices.tokensFor(["u1"]).orThrow();
+
     expectTypeOf(target?.fields.channel).toEqualTypeOf<
       "stable" | "beta" | undefined
     >();
+
     expect(target?.fields).toEqual({ channel: "beta" });
   });
 
@@ -356,6 +364,7 @@ describe("push fields", () => {
     ]);
 
     const devices = createPush({ transport: t, fields: schema });
+
     expect(await devices.tokensFor(["u1"])).toMatchObject({
       ok: false,
       error: { kind: "validation" },
@@ -481,11 +490,13 @@ describe("unregisterOnSignOut", () => {
 
     expect(await signOut()).toEqual({ error: null });
     expect(order).toEqual(["unregister", "signOut"]);
+
     await unregisterOnSignOut({
       signOut: async () => undefined,
       devices,
       token: () => null,
     })();
+
     expect(unregister).toHaveBeenCalledOnce();
   });
 });
@@ -521,6 +532,7 @@ describe("expoPush", () => {
     const push = expoPush({ accessToken: "secret", devices, fetch });
     const tokens = [...Array.from({ length: 100 }, (_, i) => `t${i}`), "gone"];
     const tickets = await push.send(tokens, { title: "Hi" });
+
     expect(calls.map((call) => call.path)).toEqual(["send", "send"]);
     expect(calls[0]?.headers.get("authorization")).toBe("Bearer secret");
     expect((calls[1]?.body as unknown[] | undefined)?.[0]).toEqual({
@@ -830,9 +842,11 @@ describe("expoPushChannel", () => {
         name: "mobile",
       }).send(message),
     ).rejects.toThrow("MessageRateExceeded");
+
     push.send.mockResolvedValueOnce([
       { token: "a", error: "DeviceNotRegistered" },
     ]);
+
     expect(
       await expoPushChannel({
         devices: devicesWith([{ token: "a", provider: "expo" }]),

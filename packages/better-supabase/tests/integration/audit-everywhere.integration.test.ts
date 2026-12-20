@@ -242,6 +242,7 @@ describe.skipIf(!live)("audited module actions", () => {
         Object.fromEntries(rows.map((row) => [row.type, row.count]));
 
       const expected = Object.fromEntries(RECORDED.map((type) => [type, "1"]));
+
       expect(once(audited)).toEqual(expected);
       expect(once(emitted)).toEqual(expected);
 
@@ -258,7 +259,9 @@ describe.skipIf(!live)("audited module actions", () => {
 
     try {
       await s.install(ACTION_MODULES);
+
       await expect(actions(s)).resolves.toBeTypeOf("string");
+
       await s.service();
       // The fixture's audit triggers stay on the tables, so the log may hold the
       // actions; this render only has to run them without its own audit and outbox.

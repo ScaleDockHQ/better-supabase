@@ -118,13 +118,16 @@ describe("dev watch plan", () => {
     expect(guard.shouldIgnore(target)).toBe(false);
 
     guard.beginWrite();
+
     expect(guard.shouldIgnore(target)).toBe(true);
+
     guard.record([target]);
     guard.endWrite();
 
     expect(guard.shouldIgnore(target)).toBe(true);
 
     clock += 250;
+
     expect(guard.shouldIgnore(target)).toBe(false);
   });
 
@@ -150,6 +153,7 @@ describe("dev watch plan", () => {
       await sleep(30, undefined);
       await writeFile(selfFile, "export const self = 1;\n");
       await sleep(160, undefined);
+
       expect(woke).toBe(false);
 
       await waiting;
@@ -159,6 +163,7 @@ describe("dev watch plan", () => {
       await sleep(30, undefined);
       await writeFile(externalFile, "select 1;\n");
       await externalWait;
+
       expect(performance.now() - started).toBeLessThan(2000);
     } finally {
       waker.close();
@@ -204,14 +209,17 @@ describe("dev watch plan", () => {
 
   it("rejects unknown or empty --only task lists and invalid intervals", async () => {
     const unknown = await run(["dev", "--only", "nope", "--cwd", root]);
+
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toMatch(/Unknown gen task/);
 
     const empty = await run(["dev", "--only", "", "--cwd", root]);
+
     expect(empty.code).toBe(2);
     expect(empty.stderr).toMatch(/--only/);
 
     const badInterval = await run(["dev", "--interval", "0", "--cwd", root]);
+
     expect(badInterval.code).toBe(2);
     expect(badInterval.stderr).toMatch(/interval/i);
 

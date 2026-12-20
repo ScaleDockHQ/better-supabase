@@ -51,6 +51,7 @@ describe("stateScheduler", () => {
     });
 
     const later = new Date(Date.now() + 2 * HOUR);
+
     expect(await scheduler.publishDue(chat, { now: later })).toEqual({
       published: 1,
       failed: 0,
@@ -109,6 +110,7 @@ describe("stateScheduler", () => {
     ]);
 
     await middle.cancel();
+
     expect(await scheduler.cancel(middle.scheduledMessageId)).toBe(false);
     expect(
       await scheduler.publishDue(chat, { now: at(4), limit: 1 }),

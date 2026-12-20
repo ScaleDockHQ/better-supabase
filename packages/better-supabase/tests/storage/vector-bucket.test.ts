@@ -91,6 +91,7 @@ describe("defineVectorBucket", () => {
         : { data: null, error: missing },
     );
     const applied = await embeddings.connect(client).apply();
+
     expect(applied.data).toEqual({ created: ["images"] });
     expect(vectors.createBucket).toHaveBeenCalledWith("embeddings");
     expect(scope.createIndex).toHaveBeenCalledWith({
@@ -109,6 +110,7 @@ describe("defineVectorBucket", () => {
       error: null,
     });
     const applied = await embeddings.connect(client).apply();
+
     expect(applied.error).toMatchObject({
       kind: "conflict",
       message:
@@ -128,18 +130,23 @@ describe("defineVectorBucket", () => {
       data: null,
       error: forbidden,
     });
+
     expect((await embeddings.connect(one.client).apply()).error?.kind).toBe(
       "forbidden",
     );
+
     const two = vectorsApi();
     two.scope.getIndex.mockResolvedValueOnce({ data: null, error: forbidden });
+
     expect((await embeddings.connect(two.client).apply()).error?.kind).toBe(
       "forbidden",
     );
+
     const three = vectorsApi();
     three.vectors.getBucket.mockRejectedValueOnce(
       Object.assign(new Error("fetch failed"), { name: "StorageUnknownError" }),
     );
+
     expect((await embeddings.connect(three.client).apply()).error?.kind).toBe(
       "network",
     );
@@ -186,6 +193,7 @@ describe("defineVectorBucket", () => {
     });
 
     const got = await docs.get(["a", "zz"], { vector: true });
+
     expect(got.data).toEqual([{ key: "a", vector: [1, 0, 0] }]);
     expect(index.getVectors).toHaveBeenCalledWith({
       keys: ["a", "zz"],
@@ -219,6 +227,7 @@ describe("defineVectorBucket", () => {
     }) as never);
     const keys = Array.from({ length: 600 }, (_, i) => `k${String(i)}`);
     const got = await embeddings.connect(client).index("documents").get(keys);
+
     expect(got.data?.map((found) => found.key)).toEqual(keys);
     expect(index.getVectors).toHaveBeenCalledTimes(6);
     expect(peak).toBe(4);
@@ -227,6 +236,7 @@ describe("defineVectorBucket", () => {
   it("checks dimensions before Storage does", async () => {
     const { index, client } = vectorsApi();
     const docs = embeddings.connect(client).index("documents");
+
     expect(
       (await docs.put([{ key: "bad", vector: [1, 2] }])).error,
     ).toMatchObject({

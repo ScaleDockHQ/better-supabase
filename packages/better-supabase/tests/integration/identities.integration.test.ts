@@ -56,6 +56,7 @@ describe.skipIf(!live)("identities module", () => {
       ).toBeNull();
 
       await s.asRole(alice);
+
       expect(
         (await identities.list().orThrow()).filter((i) => i.kind === "chat"),
       ).toMatchObject([
@@ -63,6 +64,7 @@ describe.skipIf(!live)("identities module", () => {
       ]);
 
       await s.asRole(bob);
+
       expect(
         await s.rows(
           "select id from better_supabase.identity_links where value = $1",
@@ -72,6 +74,7 @@ describe.skipIf(!live)("identities module", () => {
       expect(await identities.unlink(linked.id).orThrow()).toBe(false);
 
       await s.asRole(alice);
+
       expect(await identities.unlink(linked.id).orThrow()).toBe(true);
     } finally {
       await s.close();
@@ -87,6 +90,7 @@ describe.skipIf(!live)("identities module", () => {
       const bob = await s.user("bob");
 
       await s.asRole(bob);
+
       expect(
         await s.hint(
           "insert into better_supabase.identity_links (kind, provider, value, user_id, source) values ('chat', 'slack', 'U1', $1, 'link')",
@@ -113,6 +117,7 @@ describe.skipIf(!live)("identities module", () => {
       ).toMatch(DENIED);
 
       await s.asRole("anon");
+
       expect(
         await s.hint("select * from better_supabase.identity_links"),
       ).toMatch(DENIED);
@@ -121,10 +126,13 @@ describe.skipIf(!live)("identities module", () => {
       ).toMatch(DENIED);
 
       await s.as("anon");
+
       expect(
         await s.hint("better_supabase.begin_identity_link('chat', 'slack')"),
       ).toBe("IDENTITY_SIGN_IN_REQUIRED");
+
       await s.as(alice);
+
       expect(
         await s.hint("better_supabase.begin_identity_link('fax', null)"),
       ).toBe("IDENTITY_KIND");
@@ -160,6 +168,7 @@ describe.skipIf(!live)("identities module", () => {
 
       const once = await begin(alice);
       await redeem(once, "U-alice").orThrow();
+
       expect(await redeem(once, "U-alice-2")).toMatchObject({
         ok: false,
         error: { hint: "IDENTITY_LINK_INVALID" },
@@ -170,6 +179,7 @@ describe.skipIf(!live)("identities module", () => {
         "update better_supabase.identity_link_codes set expires_at = now() - interval '1 second' where user_id = $1 and used_at is null",
         [alice.id],
       );
+
       expect(await redeem(expired, "U-alice-3")).toMatchObject({
         ok: false,
         error: { hint: "IDENTITY_LINK_INVALID" },
@@ -177,12 +187,14 @@ describe.skipIf(!live)("identities module", () => {
 
       const replaced = await begin(alice);
       await begin(alice);
+
       expect(await redeem(replaced, "U-alice-4")).toMatchObject({
         ok: false,
         error: { hint: "IDENTITY_LINK_INVALID" },
       });
 
       const wrongProvider = await begin(alice);
+
       expect(
         await identities.redeemLink({
           code: wrongProvider,
@@ -194,7 +206,9 @@ describe.skipIf(!live)("identities module", () => {
         ok: false,
         error: { hint: "IDENTITY_TAKEN" },
       });
+
       const again = await begin(alice);
+
       expect((await redeem(again, "U-alice").orThrow()).userId).toBe(alice.id);
     } finally {
       await s.close();
@@ -217,6 +231,7 @@ describe.skipIf(!live)("identities module", () => {
       const resolve = identityResolver(sqlTransport(s.sql));
 
       await s.service();
+
       expect(await resolve({ kind: "email", value: confirmed.email })).toEqual({
         kind: "user",
         userId: confirmed.id,
@@ -237,6 +252,7 @@ describe.skipIf(!live)("identities module", () => {
         "update auth.users set email_confirmed_at = now() where id = $1",
         [id],
       );
+
       expect(
         await resolve({ kind: "email", value: pending.toLowerCase() }),
       ).toEqual({ kind: "user", userId: id });
@@ -246,6 +262,7 @@ describe.skipIf(!live)("identities module", () => {
         id,
         moved,
       ]);
+
       expect(await resolve({ kind: "email", value: pending })).toBeNull();
       expect(await resolve({ kind: "email", value: moved })).toEqual({
         kind: "user",
@@ -255,6 +272,7 @@ describe.skipIf(!live)("identities module", () => {
       const identities = createIdentities({ transport: sqlTransport(s.sql) });
 
       await identities.backfillVerifiedEmails().orThrow();
+
       expect(await identities.backfillVerifiedEmails().orThrow()).toBe(0);
     } finally {
       await s.close();

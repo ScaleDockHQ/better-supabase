@@ -169,6 +169,7 @@ describe("recurring templates", () => {
     });
 
     const listed = await recurring.list({ organizationId: "o" }).orThrow();
+
     expect(listed.map((row) => row.tzid)).toEqual(["UTC", "UTC"]);
     expect(fake.calls[2]).toEqual([
       "template_schedules_list",
@@ -176,6 +177,7 @@ describe("recurring templates", () => {
     ]);
 
     await recurring.list({ organizationId: "o", template: "t1" }).orThrow();
+
     expect(fake.calls[3]?.[1]).toEqual({ tenant: "o", template_id: "t1" });
 
     expect(await recurring.remove("s1").orThrow()).toBe(true);

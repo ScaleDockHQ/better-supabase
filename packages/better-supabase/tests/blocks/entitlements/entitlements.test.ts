@@ -67,6 +67,7 @@ describe("entitlementMembers", () => {
     ]);
 
     const result = await entitlementMembers(fake.sql, event("cus_1"));
+
     expect(result.ok).toBe(false);
     expect(result.error?.message).toBe("function does not exist");
   });

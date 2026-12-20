@@ -125,6 +125,7 @@ describe.skipIf(!live)("party roles and suppliers", () => {
       ).toBe("PARTY_FORBIDDEN");
 
       await s.as(owner);
+
       expect(
         await parties
           // @ts-expect-error a status the database refuses
@@ -154,6 +155,7 @@ describe.skipIf(!live)("party roles and suppliers", () => {
       expect(
         await parties.supplierStatusFromQualifications(acme.id).orThrow(),
       ).toBe("conditional");
+
       await qualifications
         .grant({
           organizationId: org,
@@ -170,6 +172,7 @@ describe.skipIf(!live)("party roles and suppliers", () => {
         .orThrow();
 
       expect(status).toBe("approved");
+
       await parties
         .setSupplierStatus({
           partyId: acme.id,
@@ -191,6 +194,7 @@ describe.skipIf(!live)("party roles and suppliers", () => {
       ).toEqual(["approved"]);
 
       await s.service();
+
       expect(
         await s.rows<{ data: unknown }>(
           "select payload as data from better_supabase.outbox_events where tenant_id = $1 and type = 'company.supplier_status_changed'",

@@ -79,7 +79,9 @@ describe("formScore", () => {
         { capital: "Lyon", planets: ["jupiter", "saturn"] },
       ),
     ).toEqual({ score: 2, maxScore: 4, passed: true });
+
     const { scoring: _, ...unmarked } = QUIZ;
+
     expect(formScore(unmarked, {})).toEqual({ score: 0, maxScore: 4 });
   });
 

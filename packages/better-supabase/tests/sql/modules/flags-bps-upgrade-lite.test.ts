@@ -70,6 +70,7 @@ values ('beta', 1, '${JSON.stringify(old)}'::jsonb);`,
     const step = plan?.steps.find((each) => each.from === 4)?.sql ?? "";
 
     expect(step).toContain("rollout_bps");
+
     await connection?.driver.exec(step);
 
     const result = await connection?.driver.query(

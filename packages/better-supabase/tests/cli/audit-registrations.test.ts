@@ -320,9 +320,11 @@ describe("auditRegistrations over excerpts", () => {
 
       expect(whole.every((each) => mayChangeAudits(each.text))).toBe(true);
       expect(excerpts.every((each) => !each.text.includes("noise"))).toBe(true);
+
       const expected = await auditRegistrationsOf(whole);
 
       found += expected.length;
+
       expect(await auditRegistrationsOf(excerpts)).toEqual(expected);
     }
 

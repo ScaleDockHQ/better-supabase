@@ -9,6 +9,7 @@ const { applyCacheTags } = await import("../../src/next/cache-tags.ts");
 describe("applyCacheTags", () => {
   it("passes a short list in one call", () => {
     applyCacheTags(["a", "b"]);
+
     expect(cacheTag).toHaveBeenCalledExactlyOnceWith("a", "b");
   });
 
@@ -28,6 +29,7 @@ describe("applyCacheTags", () => {
   it("makes no call for an empty list", () => {
     cacheTag.mockClear();
     applyCacheTags([]);
+
     expect(cacheTag).not.toHaveBeenCalled();
   });
 });

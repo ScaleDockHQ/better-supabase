@@ -157,7 +157,9 @@ describe("createCourses", () => {
 
     expect(list[1]).toMatchObject({ summary: "Intro" });
     expect(list[1]).not.toHaveProperty("createdBy");
+
     await courses.list().orThrow();
+
     expect(await courses.purge("c2").orThrow()).toBe(true);
 
     expect(fake.calls).toEqual([
@@ -490,6 +492,7 @@ describe("createCourses", () => {
     expect(started.attempts).toBe(0);
     expect(started).not.toHaveProperty("completedAt");
     expect((await courses.complete("l1").orThrow()).status).toBe("completed");
+
     await courses.reset("l1").orThrow();
 
     const graded = await courses
@@ -512,6 +515,7 @@ describe("createCourses", () => {
       .orThrow();
 
     expect(learners).toHaveLength(1);
+
     await courses.learners({ courseId: "c1" }).orThrow();
 
     expect(fake.calls).toEqual([
@@ -657,6 +661,7 @@ describe("courseLearnersBinding", () => {
       .orThrow();
 
     expect(learners).toHaveLength(1);
+
     await courseLearnersBinding.writes.enroll
       .run(courses, subject, { userId: "u2" })
       .orThrow();

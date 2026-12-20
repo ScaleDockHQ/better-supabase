@@ -166,6 +166,7 @@ describe("createMaintenance", () => {
     expect(await maintenance.generateTasks().orThrow()).toEqual([
       { planId: "p1", taskId: "t1" },
     ]);
+
     await maintenance
       .createMeter({ name: "Press hours", unit: "h", assetId: "a1" })
       .orThrow();

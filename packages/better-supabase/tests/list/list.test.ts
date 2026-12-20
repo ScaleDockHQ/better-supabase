@@ -76,6 +76,7 @@ describe("defineListQuery", () => {
     }).value!;
 
     const params = list.toSearchParams(query);
+
     expect(params.toString()).toBe("q=a%2Cb&sort=name&kvk=__unset__%2C1001");
     expect(list.parse(params).value).toEqual({
       ...query,
@@ -117,7 +118,9 @@ describe("defineListQuery", () => {
         capped: true,
       },
     });
+
     const params = last().params;
+
     expect(params.get("organization_id")).toBe("eq.org-1");
     expect(params.getAll("or")).toEqual([
       '(name.ilike."%o,(x)%",kvk.ilike."%o,(x)%")',
@@ -182,6 +185,7 @@ describe("defineListQuery", () => {
     expect(db.$stats()).toMatchObject({ calls: 3, waves: 1 });
 
     const [pageRequest, statusRequest, kvkRequest] = requests;
+
     expect(pageRequest!.headers.get("prefer")).toContain("count=planned");
     expect(pageRequest!.params.get("status")).toBe("in.(active)");
     expect(statusRequest!.params.get("select")).toBe("status,_count:count()");
@@ -195,6 +199,7 @@ describe("defineListQuery", () => {
     }
 
     await faceted.run(db, query, { count: "estimated" }).orThrow();
+
     expect(requests[3]!.headers.get("prefer")).toContain("count=estimated");
   });
 
@@ -264,7 +269,9 @@ describe("defineListQuery", () => {
 
   it("is a Standard Schema and builds nuqs parsers", async () => {
     const outcome = await list.schema["~standard"].validate({ sort: "name" });
+
     expect(outcome).toMatchObject({ value: { sort: "name" } });
+
     const created: unknown[] = [];
 
     const parsers = list.nuqs((spec) => {
@@ -382,8 +389,11 @@ describe("defineListQuery", () => {
 
   it("builds filters for empty-only, mixed and full-text searches", () => {
     const empty = list.parse({ facets: { kvk: [UNSET] } }).value!;
+
     expect(list.args(empty)).toMatchObject({ where: { kvk: null } });
+
     const mixed = list.parse({ facets: { kvk: ["1", UNSET] } }).value!;
+
     expect(list.args(mixed)).toMatchObject({
       where: { OR: [{ kvk: { in: ["1"] } }, { kvk: null }] },
     });
@@ -597,7 +607,9 @@ describe("defineListQuery", () => {
     expect(list.parse(new URLSearchParams("after=abc")).issues).toEqual([
       { message: "This list pages with `page`, not `after`", path: ["after"] },
     ]);
+
     const first = cursorList.parse(new URLSearchParams()).value!;
+
     expect(cursorList.args(first)).toEqual({
       orderBy: [{ name: "asc" }, { id: "asc" }],
       size: 1,
@@ -626,7 +638,9 @@ describe("defineListQuery", () => {
     ).value!;
 
     expect(next.after).toBe(page.nextCursor);
+
     await cursorList.run(db, next, { select: ["id", "name"] }).orThrow();
+
     expect(last().params.get("or")).toBe(
       '(name.gt."Acme",and(name.eq."Acme",id.gt."c1"))',
     );
@@ -734,6 +748,7 @@ describe("defineListQuery", () => {
     const before = requests.length;
 
     await faceted.run(db, second, { facetCounts: counts }).orThrow();
+
     expect(requests).toHaveLength(before + 1);
   });
 });

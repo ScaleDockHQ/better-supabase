@@ -129,9 +129,12 @@ describe("validateAnswers", () => {
 describe("answersSchema", () => {
   it("is a Standard Schema over the version's schema", async () => {
     const standard = answersSchema(schema)["~standard"];
+
     expect(standard.vendor).toBe("better-supabase");
     expect(await standard.validate(BASE)).toEqual({ value: BASE });
+
     const failed = await standard.validate({});
+
     expect("issues" in failed && failed.issues).toHaveLength(2);
   });
 });

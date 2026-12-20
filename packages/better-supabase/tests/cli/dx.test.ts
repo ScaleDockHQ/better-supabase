@@ -70,6 +70,7 @@ describe("init and add", () => {
       { "src/lib/supabase/generated.ts": "// generated\n" },
     );
     const init = await run(["init", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(init.stdout).toContain("Found next, tanstack-query.");
 
@@ -109,6 +110,7 @@ describe("init and add", () => {
       '{"gen": {"file": "src/db/generated.ts"}}',
     );
     const again = await run(["init", "--cwd", dir]);
+
     expect(again.stderr).not.toMatch(/^! /m);
     expect(again.stdout).toContain(
       "Skipped src/proxy.ts (exists; pass --force to overwrite)",
@@ -121,6 +123,7 @@ describe("init and add", () => {
   it("points --lite at Supabase Lite's CLI and the lite backend", async () => {
     await project({});
     const init = await run(["init", "--lite", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(init.stderr).toContain("pnpm add -D @supabase/lite@0.11");
     expect(init.stderr).not.toContain("pnpm add -D pg");
@@ -144,6 +147,7 @@ describe("init and add", () => {
       },
     );
     const init = await run(["init", "--content-mapper", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(
       await readFile(join(dir, "better-supabase.config.ts"), "utf-8"),
@@ -196,6 +200,7 @@ describe("init and add", () => {
       },
     );
     const refused = await run(["init", "--cwd", dir]);
+
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain(
       "pnpm-workspace.yaml makes this a workspace root. Pass --package with the package that owns the runtime (apps/web, packages/runtime)",
@@ -205,6 +210,7 @@ describe("init and add", () => {
     ).toBe(2);
 
     const init = await run(["init", "--package", "apps/web/", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(init.stdout).toContain("Found next in apps/web.");
     expect(init.stdout).toContain("Created apps/web/better-supabase.config.ts");
@@ -255,6 +261,7 @@ describe("init and add", () => {
   it("turns pg-delta on in supabase/config.toml", async () => {
     await project({}, { "supabase/config.toml": "[api]\nport = 54321\n" });
     const dry = await run(["init", "--dry-run", "--cwd", dir]);
+
     expect(dry.stdout).toContain(
       "Would enable pg-delta in supabase/config.toml",
     );
@@ -263,22 +270,27 @@ describe("init and add", () => {
     );
 
     const init = await run(["init", "--cwd", dir]);
+
     expect(init.stdout).toContain("Enabled pg-delta in supabase/config.toml");
     expect(await readFile(join(dir, "supabase/config.toml"), "utf-8")).toBe(
       "[api]\nport = 54321\n\n[experimental.pgdelta]\nenabled = true\n",
     );
 
     const again = await run(["init", "--cwd", dir]);
+
     expect(again.stdout).not.toContain("pg-delta");
   });
 
   it("writes sql.workflow and leaves config.toml alone for --workflow", async () => {
     const toml = "[api]\nport = 54321\n";
     await project({}, { "supabase/config.toml": toml });
+
     expect((await run(["init", "--workflow", "nope", "--cwd", dir])).code).toBe(
       2,
     );
+
     const init = await run(["init", "--workflow", "migrations", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(init.stdout).not.toContain("pg-delta");
     expect(await readFile(join(dir, "supabase/config.toml"), "utf-8")).toBe(
@@ -293,6 +305,7 @@ describe("init and add", () => {
     const off = "[experimental.pgdelta]\nenabled = false\n";
     await project({}, { "supabase/config.toml": off });
     const init = await run(["init", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(init.stdout).toContain(
       "Skipped supabase/config.toml (pg-delta is off;",
@@ -330,6 +343,7 @@ describe("init and add", () => {
   it("skips the app definition for Edge Function projects", async () => {
     await project({});
     const init = await run(["init", "--integration", "mcp", "--cwd", dir]);
+
     expect(init.code).toBe(0);
     expect(
       existsSync(join(dir, "supabase/functions/_shared/supabase.ts")),
@@ -342,6 +356,7 @@ describe("init and add", () => {
 
   it("prints command help", async () => {
     const help = await run(["add", "--help"]);
+
     expect(help.stdout).toContain("Usage: better-supabase add [options]");
 
     for (const name of INTEGRATIONS) {
@@ -515,14 +530,18 @@ describe("env", () => {
     expect(result.stdout).toContain("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
     expect(result.stdout).not.toContain("sb_secret_test");
     expect(result.stdout).not.toContain("Warning");
+
     const written = await readFile(join(dir, ".env.local"), "utf-8");
+
     expect(written).toMatch(
       /^OTHER=1\nNEXT_PUBLIC_SUPABASE_URL=http:\/\/127\.0\.0\.1:54321\n/,
     );
     expect(written).toContain("SUPABASE_SECRET_KEY=sb_secret_test");
     expect(written).toContain("SUPABASE_JWT_SECRET=jwt-secret-test");
     expect((await stat(join(dir, ".env.local"))).mode & 0o777).toBe(0o600);
+
     await chmod(join(dir, ".env.local"), 0o644);
+
     expect(
       (await run(["dev", "env", "--status-file", "status.json", "--cwd", dir]))
         .stdout,
@@ -615,6 +634,7 @@ describe("env", () => {
     );
 
     expect(result.code).toBe(0);
+
     const written = await readFile(join(dir, ".env.supabase.local"), "utf-8");
 
     for (const line of [
@@ -690,11 +710,16 @@ describe("keys", () => {
   it("writes a private ES256 key that signs, and rotates", async () => {
     await project({}, { "supabase/config.toml": "[auth]\n" });
     const first = await run(["dev", "keys", "--cwd", dir]);
+
     expect(first.code).toBe(0);
     expect(first.stdout).toContain('signing_keys_path = "./signing_keys.json"');
+
     const path = join(dir, "supabase/signing_keys.json");
+
     expect((await stat(path)).mode & 0o777).toBe(0o600);
+
     const [key] = JSON.parse(await readFile(path, "utf-8")) as JsonWebKey[];
+
     expect(first.stdout).not.toContain(key!.d!);
 
     const imported = await crypto.subtle.importKey(
@@ -714,9 +739,13 @@ describe("keys", () => {
     expect(signature.byteLength).toBe(64);
 
     expect((await run(["dev", "keys", "--cwd", dir])).code).toBe(1);
+
     const rotated = await run(["dev", "keys", "--rotate", "--cwd", dir]);
+
     expect(rotated.stdout).toContain("1 older key kept");
+
     const keys = JSON.parse(await readFile(path, "utf-8")) as { kid: string }[];
+
     expect(keys).toHaveLength(2);
     expect(keys[1]!.kid).toBe((key as { kid: string }).kid);
   });
@@ -729,6 +758,7 @@ describe("keys in a monorepo package", () => {
       { "supabase/config.toml": "[auth]\n", "apps/web/package.json": "{}" },
     );
     const result = await run(["dev", "keys", "--cwd", join(dir, "apps/web")]);
+
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Add it to ../../supabase/config.toml");
     expect(result.stdout).toContain(
@@ -760,6 +790,7 @@ export const chrome = defineReadSet(betterSupabase, 'chrome', { params: { organi
       },
     );
     const added = await run(["add", "read-sets", "--cwd", dir]);
+
     expect(added.stderr).not.toMatch(/^! /m);
 
     const path = join(
@@ -768,6 +799,7 @@ export const chrome = defineReadSet(betterSupabase, 'chrome', { params: { organi
     );
 
     const sql = await readFile(path, "utf-8");
+
     expect(sql).toContain(
       "create or replace function public.rs_chrome(p jsonb)",
     );
@@ -777,6 +809,7 @@ export const chrome = defineReadSet(betterSupabase, 'chrome', { params: { organi
 
     await writeFile(path, sql.replace("'active'", "'lead'"));
     const stale = await run(["upgrade", "--check", "--cwd", dir]);
+
     expect(stale.code).toBe(1);
     expect(stale.stderr).toContain("read_sets");
   });
@@ -800,6 +833,7 @@ export const seed = defineSeed(createSupabase(schema), {
       },
     );
     const result = await run(["db", "seed", "--cwd", dir]);
+
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain(
       "Created supabase/seeds/000_better_supabase.sql (2 tables)",
@@ -818,17 +852,21 @@ export const seed = defineSeed(createSupabase(schema), {
     );
     expect(sql).toContain("'Acme''s'");
     expect((await run(["db", "seed", "--check", "--cwd", dir])).code).toBe(0);
+
     await writeFile(
       join(dir, "supabase/seeds/000_better_supabase.sql"),
       "-- hand written\n",
     );
     const drift = await run(["db", "seed", "--check", "--cwd", dir]);
+
     expect(drift.code).toBe(1);
     expect(drift.stdout).toContain(
       "--- supabase/seeds/000_better_supabase.sql",
     );
     expect(drift.stdout).toContain("--- hand written");
+
     const refused = await run(["db", "seed", "--cwd", dir]);
+
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain("not generated by better-supabase");
   });
@@ -873,6 +911,7 @@ describe("spec emit openapi", () => {
         ])
       ).code,
     ).toBe(0);
+
     await writeFile(join(dir, "openapi.json"), "{}\n");
 
     const drift = await run([
@@ -909,6 +948,7 @@ describe("spec emit openapi", () => {
 describe("skills", () => {
   it("ships skills with names that match their folders", async () => {
     const skills = await getSkills();
+
     expect(skills.map((skill) => skill.name)).toEqual([
       "better-supabase",
       "better-supabase-api",
@@ -928,6 +968,7 @@ describe("skills", () => {
   it("installs into detected agent folders and checks them", async () => {
     await project({}, { ".cursor/rules/.keep": "", ".claude/.keep": "" });
     const install = await run(["skills", "install", "--cwd", dir]);
+
     expect(install.stdout).toContain(
       "Created .cursor/skills/better-supabase/SKILL.md",
     );
@@ -941,11 +982,13 @@ describe("skills", () => {
     expect(
       (await run(["skills", "install", "--check", "--cwd", dir])).code,
     ).toBe(0);
+
     await writeFile(
       join(dir, ".cursor/skills/better-supabase/SKILL.md"),
       "old",
     );
     const drift = await run(["skills", "install", "--check", "--cwd", dir]);
+
     expect(drift.code).toBe(1);
     expect(drift.stdout).toContain(
       "--- .cursor/skills/better-supabase/SKILL.md\ton disk",
@@ -987,6 +1030,7 @@ describe("flags from the config", () => {
     await configure({
       tooling: { env: { file: ".env.development.local", prefix: "VITE_" } },
     });
+
     expect(
       (await run(["dev", "env", "--status-file", "status.json", "--cwd", dir]))
         .code,
@@ -995,6 +1039,7 @@ describe("flags from the config", () => {
       await readFile(join(dir, ".env.development.local"), "utf-8"),
     ).toContain("VITE_SUPABASE_URL=http://127.0.0.1:54321");
     expect(existsSync(join(dir, ".env.local"))).toBe(false);
+
     await run([
       "dev",
       "env",
@@ -1005,6 +1050,7 @@ describe("flags from the config", () => {
       "--cwd",
       dir,
     ]);
+
     expect(
       await readFile(join(dir, ".env.development.local"), "utf-8"),
     ).toMatch(/^SUPABASE_URL=/m);
@@ -1015,6 +1061,7 @@ describe("flags from the config", () => {
     await configure({
       tooling: { keys: { file: "supabase/keys/local.json" } },
     });
+
     expect((await run(["dev", "keys", "--cwd", dir])).code).toBe(0);
     expect(existsSync(join(dir, "supabase/keys/local.json"))).toBe(true);
   });
@@ -1023,12 +1070,14 @@ describe("flags from the config", () => {
     await project({}, { ".cursor/rules/.keep": "" });
     await configure({ tooling: { skills: { agents: ["claude"] } } });
     const install = await run(["skills", "install", "--cwd", dir]);
+
     expect(install.stdout).toContain(".claude/skills/better-supabase/SKILL.md");
     expect(install.stdout).not.toContain(".cursor/skills");
   });
 
   it("init lists the integrations; add sets up the configured ones", async () => {
     await project({ hono: "4" });
+
     expect(
       (await run(["init", "--integration", "mcp", "--cwd", dir])).code,
     ).toBe(0);
@@ -1040,6 +1089,7 @@ describe("flags from the config", () => {
     await rm(join(dir, "supabase/functions/mcp"), { recursive: true });
     await configure({ adapters: ["mcp"] });
     const add = await run(["add", "--cwd", dir]);
+
     expect(add.code).toBe(0);
     expect(add.stdout).toContain("supabase/functions/mcp/index.ts");
     expect(add.stdout).not.toContain("adapters: [");

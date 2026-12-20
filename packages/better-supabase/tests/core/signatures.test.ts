@@ -27,8 +27,11 @@ describe("signatures", () => {
     const body = JSON.stringify({ ok: true });
     const headers = await signWebhook(secret, { id: "msg_1", body });
     const good = await verifyWebhook({ headers, body }, secret);
+
     expect(good.ok).toBe(true);
+
     const tampered = await verifyWebhook({ headers, body: `${body} ` }, secret);
+
     expect(tampered.ok).toBe(false);
   });
 

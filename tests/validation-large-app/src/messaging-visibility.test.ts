@@ -178,6 +178,7 @@ describe.skipIf(!live)("conversation visibility on file_node subjects", () => {
           [a2?.id],
         ),
       ).toBe(false);
+
       await s.client.query("reset role");
     });
   });

@@ -159,6 +159,7 @@ describe("createPosts", () => {
     await posts
       .update({ postId: "p1", input: { title: "Dark theme" } })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "update_post", {
       post_id: "p1",
       attrs: { title: "Dark theme" },
@@ -185,11 +186,13 @@ describe("createPosts", () => {
       tenant: "org",
       filter: { sort: "top", boardId: "b1" },
     });
+
     await posts.list().orThrow();
 
     await posts
       .setState({ postId: "p1", input: { status: "planned", locked: true } })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "set_post_state", {
       post_id: "p1",
       attrs: { status: "planned", locked: true },

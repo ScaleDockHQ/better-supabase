@@ -17,6 +17,7 @@ const sqlOf = (
 describe("mail-sync module", () => {
   it("stores, reads and syncs mail without parties or activities", () => {
     const sql = sqlOf();
+
     expect(sql).toContain('function "better_supabase"."ingest_mail"(');
     expect(sql).toContain('function "better_supabase"."record_sent_mail"(');
     expect(sql).not.toContain("match_mail_thread");
@@ -27,6 +28,7 @@ describe("mail-sync module", () => {
 
   it("matches parties by email and by domain", () => {
     const sql = sqlOf({}, ["contacts"]);
+
     expect(sql).toContain('function "better_supabase"."match_mail_thread"(');
     expect(sql).toContain("'person', p.\"id\"::text");
     expect(sql).toContain("split_part(x, '@', 2)");
@@ -37,6 +39,7 @@ describe("mail-sync module", () => {
 
   it("logs threads as activities of the configured type", () => {
     const sql = sqlOf({}, ["activities"]);
+
     expect(sql).toContain('function "better_supabase"."log_mail_thread"(');
     expect(sql).toContain("'type', 'email'");
     expect(sql).toMatch(/activity_id" uuid references .*activities/);

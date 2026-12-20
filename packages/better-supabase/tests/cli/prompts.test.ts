@@ -112,6 +112,7 @@ describe("init prompts", () => {
     ]);
 
     const result = await runWith(["init"], prompts);
+
     expect(result.code).toBe(0);
     expect(prompts.asked).toEqual([
       { kind: "select", message: "Preset", initial: "none" },
@@ -160,6 +161,7 @@ describe("init prompts", () => {
     ]);
 
     const result = await runWith(["init"], prompts);
+
     expect(result.code).toBe(0);
     expect(prompts.asked).toEqual([
       { kind: "select", message: "Preset", initial: "none" },
@@ -185,6 +187,7 @@ describe("init prompts", () => {
 
   it("asks nothing with --yes or when the flags answer", async () => {
     const prompts = fake([]);
+
     expect((await runWith(["init", "--yes", "--dry-run"], prompts)).code).toBe(
       0,
     );
@@ -203,6 +206,7 @@ describe("init prompts", () => {
     await writeFile(join(dir, "better-supabase.config.ts"), "// mine\n");
     const keep = fake(["none", ...DEFAULT_ANSWERS, [], false]);
     const kept = await runWith(["init"], keep);
+
     expect(kept.stdout).toContain(
       "Skipped better-supabase.config.ts (exists; pass --force to overwrite)",
     );
@@ -213,6 +217,7 @@ describe("init prompts", () => {
 
     const replace = fake(["none", ...DEFAULT_ANSWERS, [], true]);
     await runWith(["init"], replace);
+
     expect(
       await readFile(join(dir, "better-supabase.config.ts"), "utf-8"),
     ).not.toBe("// mine\n");
@@ -231,6 +236,7 @@ describe("init prompts", () => {
     }
 
     await writeFile(join(dir, "better-supabase.config.ts"), "// mine\n");
+
     expect(
       (
         await runWith(
@@ -244,6 +250,7 @@ describe("init prompts", () => {
   it("starts from the preset the person picks", async () => {
     const prompts = fake(["minimal"]);
     const result = await runWith(["init", "--dry-run"], prompts);
+
     expect(result.code).toBe(0);
     expect(prompts.asked).toEqual([
       { kind: "select", message: "Preset", initial: "none" },
@@ -257,6 +264,7 @@ describe("add prompts", () => {
   it("asks for integrations when none are named", async () => {
     const prompts = fake([["orpc"]]);
     const result = await runWith(["add", "--dry-run"], prompts);
+
     expect(result.stdout).toContain("Would create router.ts");
     expect(prompts.asked).toEqual([
       { kind: "multiselect", message: "Integrations", initial: [] },
@@ -285,6 +293,7 @@ describe("clackPrompter", () => {
       clack.cancel,
     );
     const cancelled = { code: "cancelled", exitCode: 130 };
+
     expect(await clackPrompter.select("Pick", choices, "a")).toBe("b");
     await expect(
       clackPrompter.select("Pick", choices, "a"),
@@ -301,8 +310,11 @@ describe("clackPrompter", () => {
 
   it("clears the spinner when stopped", () => {
     const stop = clackSpinner(process.stderr, "Loading");
+
     expect(clack.spinner.start).toHaveBeenCalledWith("Loading");
+
     stop();
+
     expect(clack.spinner.clear).toHaveBeenCalledWith();
   });
 });

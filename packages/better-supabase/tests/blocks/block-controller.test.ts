@@ -66,14 +66,18 @@ describe("createBlockQuery", () => {
     const mounted = mount(query);
 
     expect(mounted.view().status).toBe("loading");
+
     await flush();
+
     expect(mounted.view()).toMatchObject({
       status: "success",
       data: [{ id: "t1", title: "open" }],
     });
+
     expectTypeOf(mounted.view().data).toEqualTypeOf<
       readonly Task[] | undefined
     >();
+
     mounted.unmount();
   });
 
@@ -95,11 +99,14 @@ describe("createBlockQuery", () => {
       invitationId: "i1",
     });
     await flush();
+
     expect(calls).toEqual(["list:open", "list:open"]);
+
     mounted.unmount();
     emitBlockEvent<OrganizationsEvents>(events, "invitation.accepted", {
       invitationId: "i1",
     });
+
     expect(calls).toHaveLength(2);
   });
 
@@ -112,6 +119,7 @@ describe("createBlockQuery", () => {
     mounted.unmount();
     pending.release();
     await flush();
+
     expect(query.getSnapshot().status).not.toBe("success");
   });
 
@@ -140,10 +148,14 @@ describe("createBlockMutation", () => {
     });
 
     await mounted.view().mutate({ title: "" });
+
     expect(mounted.view().status).toBe("error");
     expect(mounted.view().error?.kind).toBe("not_found");
+
     mounted.view().reset();
+
     expect(mounted.view().status).toBe("idle");
+
     mounted.unmount();
   });
 });
@@ -186,6 +198,7 @@ describe("helpers", () => {
     emitBlockEvent<OrganizationsEvents>(events, "invitation.accepted", {
       invitationId: "i1",
     });
+
     expect(seen).toEqual([
       "first:invitation.accepted",
       "second:invitation.revoked",
@@ -216,6 +229,7 @@ describe("offline block controllers", () => {
 
     expect(calls).toEqual(["list:open"]);
     expect(view.view()).toMatchObject({ status: "success", offline: false });
+
     view.unmount();
   });
 
@@ -228,11 +242,14 @@ describe("offline block controllers", () => {
     query.actions.setOffline(true);
     query.actions.refetch();
     await flush();
+
     expect(calls).toEqual(["list:open"]);
 
     query.actions.setOffline(false);
     await flush();
+
     expect(calls).toEqual(["list:open", "list:open"]);
+
     view.unmount();
   });
 
@@ -274,10 +291,14 @@ describe("offline block controllers", () => {
 
     query.actions.setOffline(false);
     await flush();
+
     expect(view.view().status).toBe("loading");
+
     settle(ok(["b"]));
     await flush();
+
     expect(view.view()).toMatchObject({ data: ["b"], status: "success" });
+
     view.unmount();
   });
 
@@ -304,6 +325,7 @@ describe("offline block controllers", () => {
     expect(result.ok).toBe(true);
     expect(calls).toEqual(["create:b"]);
     expect(view.view()).toMatchObject({ status: "success" });
+
     view.unmount();
   });
 
@@ -320,6 +342,7 @@ describe("offline block controllers", () => {
     mutation.actions.setOffline(false);
 
     const result = await queued;
+
     expect(result.ok).toBe(false);
     expect(calls).toEqual([]);
   });
@@ -349,6 +372,7 @@ describe("offline block controllers in a data engine", () => {
 
     const view = mount(query);
     await flush();
+
     expect(view.view()).toMatchObject({ offline: true });
 
     query.actions.refetch();
@@ -366,6 +390,7 @@ describe("offline block controllers in a data engine", () => {
 
     expect(view.view()).toMatchObject({ offline: false });
     expect(calls.length).toBeGreaterThanOrEqual(held);
+
     view.unmount();
   });
 
@@ -386,7 +411,9 @@ describe("offline block controllers in a data engine", () => {
     });
 
     await flush();
+
     expect(calls).toHaveLength(before + 1);
+
     view.unmount();
   });
 
@@ -410,7 +437,9 @@ describe("offline block controllers in a data engine", () => {
     });
 
     await flush();
+
     expect(calls.length).toBeGreaterThan(before);
+
     view.unmount();
   });
 });
@@ -503,6 +532,7 @@ describe("createBlockMutation with optimistic", () => {
 
     expect(result.ok).toBe(false);
     expect(list.view().data?.[0]?.title).toBe("one");
+
     list.unmount();
   });
 });

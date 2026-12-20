@@ -10,17 +10,23 @@ describe("deadline", () => {
   it("returns the caller's signal unchanged without a timeout", () => {
     const controller = new AbortController();
     const limit = deadline(controller.signal, undefined);
+
     expect(limit.signal).toBe(controller.signal);
     expect(limit.timedOut()).toBe(false);
+
     limit.clear();
+
     expect(deadline(undefined, undefined).signal).toBeUndefined();
   });
 
   it("aborts after the timeout and reports it", () => {
     vi.useFakeTimers();
     const limit = deadline(undefined, 50);
+
     expect(limit.signal?.aborted).toBe(false);
+
     vi.advanceTimersByTime(50);
+
     expect(limit.signal?.aborted).toBe(true);
     expect(limit.timedOut()).toBe(true);
   });
@@ -29,8 +35,10 @@ describe("deadline", () => {
     const controller = new AbortController();
     const limit = deadline(controller.signal, 10_000);
     controller.abort();
+
     expect(limit.signal?.aborted).toBe(true);
     expect(limit.timedOut()).toBe(false);
+
     limit.clear();
   });
 
@@ -39,6 +47,7 @@ describe("deadline", () => {
     const limit = deadline(new AbortController().signal, 50);
     limit.clear();
     vi.advanceTimersByTime(100);
+
     expect(limit.signal?.aborted).toBe(false);
   });
 
@@ -53,18 +62,23 @@ describe("deadline", () => {
       const caller = new AbortController();
       const first = deadline(caller.signal, 50);
       caller.abort();
+
       expect(first.signal?.aborted).toBe(true);
       expect(first.timedOut()).toBe(false);
+
       first.clear();
 
       const second = deadline(new AbortController().signal, 50);
       vi.advanceTimersByTime(50);
+
       expect(second.signal?.aborted).toBe(true);
       expect(second.timedOut()).toBe(true);
+
       second.clear();
 
       const gone = new AbortController();
       gone.abort();
+
       expect(deadline(gone.signal, 50).signal?.aborted).toBe(true);
     } finally {
       statics.any = any;

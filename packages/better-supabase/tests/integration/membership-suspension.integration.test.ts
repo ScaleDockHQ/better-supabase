@@ -71,6 +71,7 @@ describe.skipIf(!live)("membership suspension", () => {
       );
 
       await s.as(admin);
+
       expect(
         await s.value<boolean>(`${schema}.suspend_member($1, $2)`, [
           organization,
@@ -91,10 +92,12 @@ describe.skipIf(!live)("membership suspension", () => {
       }>(`select * from ${schema}.list_members($1)`, [organization]);
 
       const suspended = listed.find((row) => row.user_id === member.id);
+
       expect(suspended?.role).toBe("member");
       expect(suspended?.disabled_at).toBeInstanceOf(Date);
 
       await s.as(member);
+
       expect(
         await s.value<boolean>(
           "better_supabase.member_can($1::uuid, $2::uuid, 'organization.read')",
@@ -118,13 +121,16 @@ describe.skipIf(!live)("membership suspension", () => {
       expect(mine[0]?.disabled_at).toBeInstanceOf(Date);
 
       await s.as(admin);
+
       expect(
         await s.value<boolean>(`${schema}.resume_member($1, $2)`, [
           organization,
           member.id,
         ]),
       ).toBe(true);
+
       await s.as(member);
+
       expect(
         await s.value<boolean>(
           "better_supabase.member_can($1::uuid, $2::uuid, 'organization.read')",
@@ -159,20 +165,25 @@ describe.skipIf(!live)("membership suspension", () => {
       );
 
       await s.as(owner);
+
       expect(
         await s.hint(`${schema}.suspend_member($1, $2)`, [
           organization,
           owner.id,
         ]),
       ).toBe("ORGANIZATION_SELF");
+
       await s.as(admin);
+
       expect(
         await s.hint(`${schema}.suspend_member($1, $2)`, [
           organization,
           owner.id,
         ]),
       ).toBe("ORGANIZATION_ROLE_CEILING");
+
       await s.as(member);
+
       expect(
         await s.hint(`${schema}.suspend_member($1, $2)`, [
           organization,
@@ -181,6 +192,7 @@ describe.skipIf(!live)("membership suspension", () => {
       ).toBe("ORGANIZATION_FORBIDDEN");
 
       await s.service();
+
       expect(
         await s.hint(`${schema}.suspend_member($1, $2)`, [
           organization,
@@ -193,6 +205,7 @@ describe.skipIf(!live)("membership suspension", () => {
         member.id,
       ]);
       await s.as(owner);
+
       expect(
         await s.hint(`${schema}.transfer_ownership($1, $2)`, [
           organization,
@@ -219,6 +232,7 @@ describe.skipIf(!live)("membership suspension", () => {
         );
 
       await s.client.query("rollback to savepoint deferred");
+
       expect(failure).toBe("ORGANIZATION_OWNER_REQUIRED");
     } finally {
       await s.close();

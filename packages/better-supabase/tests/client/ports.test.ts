@@ -25,10 +25,15 @@ function fakeStorage(answer: { data?: { path: string }; error?: unknown }) {
 describe("memoryStorage", () => {
   it("gets, sets and removes values", async () => {
     const storage = memoryStorage({ a: "1" });
+
     expect(await storage.get("a")).toBe("1");
+
     await storage.set("b", "2");
+
     expect(await storage.get("b")).toBe("2");
+
     await storage.remove("a");
+
     expect(await storage.get("a")).toBeNull();
   });
 });

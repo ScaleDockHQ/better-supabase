@@ -41,6 +41,7 @@ describe("createWorkflowEditorController", () => {
     );
 
     await flush();
+
     expect(list).toHaveBeenCalledWith({ tenant: "org-1" });
     expect(view()).toMatchObject({ error: undefined });
     expect(view().definitions).toHaveLength(1);
@@ -48,11 +49,15 @@ describe("createWorkflowEditorController", () => {
 
     steps.mockReturnValue(failed("no steps"));
     await view().refresh();
+
     expect(view().error?.message).toBe("no steps");
     expect(view().steps).toHaveLength(1);
+
     list.mockReturnValue(failed("no definitions"));
     await view().refresh();
+
     expect(view().error?.message).toBe("no definitions");
+
     unmount();
   });
 
@@ -67,10 +72,13 @@ describe("createWorkflowEditorController", () => {
 
     const mounted = mount(controller);
     await flush();
+
     expect(list).toHaveBeenCalledWith({ tenant: undefined });
+
     mounted.unmount();
     answer.release();
     await flush();
+
     expect(controller.getSnapshot().definitions).toBeUndefined();
   });
 });
@@ -91,19 +99,26 @@ describe("createWorkflowCanvasRunController", () => {
     );
 
     await flush();
+
     expect(view().run?.id).toBe("r1");
     expect(Object.keys(view().nodes)).toEqual(["a", "b"]);
     expect(topic.open()).toEqual(["workflow-run:r1"]);
+
     topic.emit("workflow-run:r1", "node.completed");
     await flush();
+
     expect(nodes).toHaveBeenCalledTimes(2);
 
     nodes.mockReturnValue(failed("no nodes"));
     await view().refresh();
+
     expect(view().error?.message).toBe("no nodes");
+
     get.mockReturnValue(failed("gone"));
     await view().refresh();
+
     expect(view().error?.message).toBe("gone");
+
     unmount();
   });
 
@@ -121,6 +136,7 @@ describe("createWorkflowCanvasRunController", () => {
 
     await mounted.view().refresh();
     mounted.unmount();
+
     expect(get).not.toHaveBeenCalled();
   });
 });

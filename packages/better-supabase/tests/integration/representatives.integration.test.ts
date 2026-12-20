@@ -114,6 +114,7 @@ describe.skipIf(!live)("representatives", () => {
           })
           .then((r) => (r.ok ? "ok" : r.error.hint)),
       ).toBe("RELATION_DATA_INVALID");
+
       await relations
         .link({
           source: person,
@@ -143,6 +144,7 @@ describe.skipIf(!live)("representatives", () => {
 
       await s.asRole(guardian);
       await guests.accept(invite.token!).orThrow();
+
       expect(await guests.can({ subject: client }).orThrow()).toBe(true);
       expect(
         await guests.can({ subject: client, action: "comment" }).orThrow(),
@@ -168,9 +170,11 @@ describe.skipIf(!live)("representatives", () => {
         })
         .orThrow();
       await s.asRole(guardian);
+
       expect(
         await guests.can({ subject: client, action: "comment" }).orThrow(),
       ).toBe(true);
+
       await comments
         .create({ subject: client, comment: { body: "Signed for her" } })
         .orThrow();
@@ -190,12 +194,15 @@ describe.skipIf(!live)("representatives", () => {
           },
         })
         .orThrow();
+
       expect(
         await contacts
           .representativesOf({ subjectType: "client", subjectId: client.id })
           .orThrow(),
       ).toEqual([expect.objectContaining({ active: false })]);
+
       await s.asRole(guardian);
+
       expect(await guests.can({ subject: client }).orThrow()).toBe(false);
       expect(await contacts.representedByMe(tenant).orThrow()).toEqual([]);
 
@@ -218,6 +225,7 @@ describe.skipIf(!live)("representatives", () => {
         })
         .orThrow();
       await s.asRole(guardian);
+
       expect(await guests.can({ subject: client }).orThrow()).toBe(false);
     } finally {
       await s.close();

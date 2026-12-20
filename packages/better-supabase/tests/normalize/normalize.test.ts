@@ -56,14 +56,17 @@ describe("normalize", () => {
 
   it("is idempotent for names, phones and postal codes", () => {
     const name = normalizeName("T. LOMAN sr.");
+
     expect(normalizeName(name)).toBe(name);
     expect(name).toBe("T. Loman sr.");
 
     const phone = normalizePhone("06 12345678", { defaultRegion: "NL" });
+
     expect(normalizePhone(phone, { defaultRegion: "NL" })).toBe(phone);
     expect(phone).toBe("+31612345678");
 
     const postal = normalizePostalCode("1012ab", { country: "NL" });
+
     expect(normalizePostalCode(postal, { country: "NL" })).toBe(postal);
     expect(postal).toBe("1012 AB");
   });
@@ -91,6 +94,7 @@ describe("normalize", () => {
     for (const [, pack] of Object.entries(TEXT_PACKS)) {
       for (const repair of pack) {
         const once = sanitizeText(repair.pattern, { repairs: pack });
+
         expect(sanitizeText(once, { repairs: pack })).toBe(once);
         expect(once.length).toBeLessThanOrEqual(repair.pattern.length);
         expect(once).not.toContain(repair.pattern);

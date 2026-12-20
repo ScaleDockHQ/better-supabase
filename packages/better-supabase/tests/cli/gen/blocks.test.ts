@@ -51,6 +51,7 @@ describe("blocks.generated.ts", () => {
     );
 
     const entries = blockConfigEntries(config);
+
     expect(entries["attachments"]).toEqual({
       schema: "better_supabase",
       api: "api",
@@ -139,6 +140,7 @@ describe("blocks.generated.ts", () => {
     );
 
     const entries = blockConfigEntries(config);
+
     expect(entries["organizations"]?.names).toEqual({ tenant: "workspace" });
     expect(entries["tags"]?.names).toEqual({
       tenant: "workspace",
@@ -390,6 +392,7 @@ describe("blocks.generated.ts", () => {
     );
 
     const entries = blockConfigEntries(config);
+
     expect(entries["tickets"]).toMatchObject({
       block: "tasks",
       names: {
@@ -402,6 +405,7 @@ describe("blocks.generated.ts", () => {
     expect(entries["tickets"]?.uses).toBeUndefined();
 
     const contents = emitBlockConfig(config)?.contents ?? "";
+
     expect(contents).toContain(
       'export const todosBlock = renameBlock(defaultTasksBlock, blockConfig["tasks"].names);',
     );
@@ -570,6 +574,7 @@ describe("blocks.generated.ts", () => {
     );
 
     const file = emitBlockConfig(config, { runtimeImport: "better-supabase" });
+
     expect(file?.path).toBe("app/lib/db/blocks.generated.ts");
     expect(blockConfigPath(config)).toBe("app/lib/db/blocks.generated.ts");
     expect(file?.contents).toContain(
@@ -605,6 +610,7 @@ describe("blocks.generated.ts", () => {
 
     const file = emitBlockConfig(config, { runtimeImport: "better-supabase" });
     const module = emitBlockConfigModule(config)?.contents;
+
     expect(module).toContain("offline: true");
     expect(module).not.toContain("requireScan");
     expect(file?.contents).toContain('from "./blocks.config.ts"');

@@ -30,6 +30,7 @@ const sqlOf = (layout?: BlockSqlLayout, names?: readonly string[]) =>
 describe("search module", () => {
   it("indexes each searched subject through a trigger on its columns", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `after update of "id", "organization_id", "name", "description", "notes", "deleted_at", "board_id" on "app"."tasks"`,
     );
@@ -103,6 +104,7 @@ describe("search module", () => {
 
   it("searches as the caller with websearch, prefixes and trigrams", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("security invoker");
     expect(sql).toContain("websearch_to_tsquery('simple', v_norm)");
     expect(sql).toContain("quote_literal(w) || ':*'");
@@ -116,7 +118,9 @@ describe("search module", () => {
     expect(sqlOf()).toContain(
       "select null::text, null::text, null::timestamptz, null::timestamptz where false",
     );
+
     const sql = sqlOf({ subjects }, ["share-links", "search"]);
+
     expect(sql).toContain(`from "better_supabase"."subject_user_state" s`);
     expect(sql).toContain(
       `insert into "better_supabase"."subject_user_state" as st`,

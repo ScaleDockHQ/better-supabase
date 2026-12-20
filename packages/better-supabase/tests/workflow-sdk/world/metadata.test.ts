@@ -90,6 +90,7 @@ describe("decodeHookMetadata", () => {
 
   it("reads a long byte string and plain primitives", async () => {
     const long = ["x".repeat(300)];
+
     expect(await decodeHookMetadata(cbor(devalue(long)), undefined)).toBe(
       "x".repeat(300),
     );
@@ -101,6 +102,7 @@ describe("decodeHookMetadata", () => {
 
   it("returns undefined for a type metadata doesn't use", async () => {
     const withMap = [["Map", 1, 2], "a", "b"];
+
     expect(
       await decodeHookMetadata(cbor(devalue(withMap)), undefined),
     ).toBeUndefined();

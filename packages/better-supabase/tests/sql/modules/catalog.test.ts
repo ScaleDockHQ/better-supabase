@@ -16,6 +16,7 @@ const sqlOf = (layout: BlockSqlLayout = {}, names = ["catalog"]): string =>
 describe("catalog module", () => {
   it("stores money as bigint minor units next to a currency code", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       `"amount" bigint not null check ("amount" >= 0)`,
     );
@@ -27,6 +28,7 @@ describe("catalog module", () => {
 
   it("checks currencies against the pinned ISO 4217 list", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       'create or replace function "better_supabase"."currency_minor_units"(code text)',
     );
@@ -148,6 +150,7 @@ describe("catalog module", () => {
 
   it("adds channels with listings and a price per channel", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       'create table "better_supabase"."catalog_channels"',
     );
@@ -214,6 +217,7 @@ describe("catalog module", () => {
     expect(sqlOf()).not.toContain("product_media");
 
     const sql = sqlOf({}, ["catalog", "attachments"]);
+
     expect(unnamedChecks(sql)).toContain(
       'create table "better_supabase"."product_media"',
     );

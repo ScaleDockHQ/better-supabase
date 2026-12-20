@@ -140,7 +140,9 @@ describe("Plugin.describe", () => {
     });
 
     expect(diagnostics).toEqual([]);
+
     const [list, get] = model.operations;
+
     expect(list?.parameters.map((parameter) => parameter.name)).not.toContain(
       "trace",
     );
@@ -161,6 +163,7 @@ describe("Plugin.describe", () => {
     });
 
     const { diagnostics } = defineApi(base.use(plugin), { info });
+
     expect(diagnostics).toEqual([
       expect.objectContaining({
         code: "plugin-describe-failed",

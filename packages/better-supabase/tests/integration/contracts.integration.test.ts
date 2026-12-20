@@ -74,6 +74,7 @@ describe.skipIf(!live)("contracts", () => {
       const signatures = createSignatures({ transport });
 
       await s.as(rep);
+
       expect(
         await contracts
           .create({
@@ -160,6 +161,7 @@ describe.skipIf(!live)("contracts", () => {
         })
         .orThrow();
       const active = await contracts.get(draft.id).orThrow();
+
       expect(active.status).toBe("active");
       expect(active.signedAt).toBeDefined();
 
@@ -184,6 +186,7 @@ describe.skipIf(!live)("contracts", () => {
       expect(obligation).toMatchObject({ status: "open", overdue: true });
 
       await s.as(rep);
+
       expect(
         (
           await contracts
@@ -206,11 +209,13 @@ describe.skipIf(!live)("contracts", () => {
       ).toEqual([]);
 
       await s.asRole(outsider);
+
       expect(await contracts.list({ organizationId: org }).orThrow()).toEqual(
         [],
       );
 
       await s.service();
+
       expect(await contracts.runRenewals(day("2026-01-02")).orThrow()).toEqual({
         renewed: 1,
         expired: 0,
@@ -218,6 +223,7 @@ describe.skipIf(!live)("contracts", () => {
 
       await s.as(owner);
       const renewed = await contracts.get(draft.id).orThrow();
+
       expect(renewed.endsOn?.toString()).toBe("2026-12-31");
       expect(renewed.renewedCount).toBe(1);
 

@@ -258,6 +258,7 @@ describe("function results", () => {
 
   it("types table rows with the model row and records in the casing", async () => {
     const camel = await model({ gen: { casing: "camel" } });
+
     expect(fn(camel, "customers_by_status")).toMatchObject({
       returns: `(Models["customers"]['Row'])[]`,
       meta: { result: { table: "customers" } },
@@ -370,6 +371,7 @@ describe("function result nullability", () => {
 
   it("types results as nullable by default", async () => {
     const returns = await withScalars();
+
     expect(returns("open_count")).toBe("number | null");
     expect(returns("tag_names")).toBe("(string | null)[]");
     expect(returns("touch")).toBe("undefined");
@@ -670,6 +672,7 @@ describe("CHECK not null", () => {
       [trigger("before", ["insert"], "statement")],
     ]) {
       const unfilled = await customersWith((table) => ({ ...table, triggers }));
+
       expect(unfilled("kvk").column).toMatchObject({ optional: false });
     }
   });
@@ -691,9 +694,11 @@ describe("CHECK not null", () => {
       }));
 
     const assigns = await withFills(["kvk"]);
+
     expect(assigns("kvk").column).toMatchObject({ optional: true });
 
     const validates = await withFills([]);
+
     expect(validates("kvk").column).toMatchObject({
       nullable: false,
       optional: false,
@@ -764,8 +769,11 @@ describe("metadata module", () => {
 
     const { js } = emitMeta(model);
     const body = js.slice(js.indexOf("export default ") + 15, -2);
+
     expect(JSON.parse(body)).toEqual(JSON.parse(JSON.stringify(model.meta)));
+
     const lines = body.split("\n");
+
     expect(
       lines.filter((line) => line.startsWith('    "customers": {')),
     ).toHaveLength(1);
@@ -797,6 +805,7 @@ describe("extension flags", () => {
     );
 
     const snapshot = await getFixtureSnapshot();
+
     expect(() => buildModel(snapshot, config)).toThrow(
       "blocks.trash.options.deletedAt: public.customers.name is text, but the trash extension writes a timestamp",
     );
@@ -845,6 +854,7 @@ describe("extension flags", () => {
     );
 
     const snapshot = await getFixtureSnapshot();
+
     expect(() => buildModel(snapshot, config)).toThrow(
       "subjects.customer.deletedAt: public.customers.name is text, but the trash extension writes a timestamp",
     );
@@ -935,7 +945,9 @@ describe("gen", () => {
 
     expect(first.code).toBe(0);
     expect(first.stdout).toContain("src/db/generated.ts");
+
     const generated = await readFile(join(dir, "src/db/generated.ts"), "utf-8");
+
     expect(generated).toContain('from "better-supabase"');
     expect(generated).toContain("customerTags");
 
@@ -1004,6 +1016,7 @@ describe("gen", () => {
         },
       }),
     );
+
     expect(
       (await run(["gen", "--snapshot", "snapshot.json", "--cwd", dir])).code,
     ).toBe(0);
@@ -1119,6 +1132,7 @@ describe("gen", () => {
 
   it("prints help and version", async () => {
     const help = (await run(["--help"])).stdout;
+
     expect(help).toContain("Usage: better-supabase <command> [options]");
 
     for (const command of ["init", "add", "upgrade", "gen", "doctor"]) {
@@ -1146,6 +1160,7 @@ describe("sql", () => {
 
   it("adds modules with their dependencies and lists them in the config", async () => {
     const added = await run(["add", "queue", "pgtap", "--cwd", dir]);
+
     expect(added.code).toBe(0);
     expect(added.stdout).toMatch(
       /Created supabase\/schemas\/900_better_supabase_\d{3}_queue\.sql/,
@@ -1163,6 +1178,7 @@ describe("sql", () => {
     ).toEqual({ blocks: ["invitations", "queue", "pgtap", "housekeeping"] });
 
     const list = await run(["blocks", "list", "--installed", "--cwd", dir]);
+
     expect(list.stdout).not.toMatch(/○ jobs/);
     expect(list.stdout).toMatch(/^ {2}audit/m);
   });
@@ -1174,6 +1190,7 @@ describe("sql", () => {
       '[db.migrations]\nschema_paths = [\n  "./schemas/010_app.sql",\n]\n',
     );
     const added = await run(["add", "audit", "--cwd", dir]);
+
     expect(added.stdout).toContain("no entry matches these files");
     expect(added.stdout).toMatch(
       /^ {2}"\.\/schemas\/900_better_supabase_\d{3}_audit\.sql",$/m,
@@ -1184,6 +1201,7 @@ describe("sql", () => {
       '[db.migrations]\nschema_paths = ["./schemas/9*.sql"]\n',
     );
     const listed = await run(["add", "audit", "--cwd", dir]);
+
     expect(listed.stdout).not.toContain("no entry matches");
     expect(listed.stderr).toMatch(
       /^Next steps:\n {2}supabase db diff -f better_supabase_module {2}creates a migration/m,
@@ -1197,6 +1215,7 @@ describe("sql", () => {
       '[db.migrations]\nschema_paths = ["./schemas/010_app.sql"]\n\n[experimental.pgdelta]\nenabled = true\n',
     );
     const added = await run(["add", "audit", "--cwd", dir]);
+
     expect(added.stdout).not.toContain("no entry matches");
     expect(added.stderr).toContain(
       "supabase db schema declarative sync -f better_supabase_module",
@@ -1205,16 +1224,21 @@ describe("sql", () => {
 
   it("syncs blocks and detects stale files with --check", async () => {
     expect((await run(["upgrade", "--check", "--cwd", dir])).code).toBe(1);
+
     const sync = await run(["upgrade", "--cwd", dir]);
+
     expect(sync.stdout).toContain("memberships");
     expect(sync.stdout).toContain("invitations");
 
     const pending = await run(["upgrade", "--check", "--cwd", dir]);
+
     expect(pending.code).toBe(1);
     expect(pending.stderr).toContain("in no data migration");
     expect((await run(["add", "--adopt", "--cwd", dir])).code).toBe(0);
     expect((await run(["upgrade", "--check", "--cwd", dir])).code).toBe(0);
+
     const list = await run(["blocks", "list", "--installed", "--cwd", dir]);
+
     expect(list.stdout).toMatch(/● invitations/);
     expect(list.stdout).toMatch(/○ memberships/);
   });
@@ -1228,6 +1252,7 @@ describe("sql", () => {
       }),
     );
     const stopped = await run(["add", "memberships", "--cwd", dir]);
+
     expect(stopped.code).toBe(1);
     expect(stopped.stderr).toContain(
       "The access token hook of the authorization provider (stub) writes the memberships claim.",
@@ -1270,6 +1295,7 @@ describe("sql", () => {
 
     await config(stubProvider);
     const added = await run(["add", "entitlements", "--cwd", dir]);
+
     expect(added.code).toBe(0);
     expect(added.stdout).not.toContain("came along as a dependency");
 
@@ -1284,6 +1310,7 @@ describe("sql", () => {
 
     await config(withProvider({ tenantScope: "team" }));
     const invalid = await run(["add", "entitlements", "--cwd", dir]);
+
     expect(invalid.code).toBe(2);
     expect(invalid.stderr).toContain('tenantScope "team" is not a scope');
 
@@ -1302,6 +1329,7 @@ describe("sql", () => {
 
   it("prints a module and rejects unknown ones", async () => {
     const print = await run(["blocks", "view", "--sql", "audit", "--cwd", dir]);
+
     expect(print.stdout).toContain('"better_supabase"."audit_events"');
     expect((await run(["add", "nope", "--cwd", dir])).code).toBe(2);
     expect(

@@ -41,6 +41,7 @@ const counter = (): Counter & { readonly calls: unknown[][] } => {
 describe("withBlockHooks", () => {
   it("returns the client unchanged without hooks", () => {
     const client = counter();
+
     expect(withBlockHooks(client, undefined)).toBe(client);
   });
 
@@ -70,6 +71,7 @@ describe("withBlockHooks", () => {
     });
 
     const result = await hooked.add(6);
+
     expect(result).toMatchObject({ ok: false, error: { kind: "forbidden" } });
     expect(client.calls).toEqual([]);
     expect((await hooked.add(1)).ok).toBe(true);
@@ -96,6 +98,7 @@ describe("withBlockHooks", () => {
 
     const hooked = withBlockHooks(counter(), { read: { after } });
     const result = await hooked.read();
+
     expect(result).toMatchObject({ ok: true, data: { total: 0, tags: ["a"] } });
     expect(after).toHaveBeenCalledWith(
       { ok: true, data: { total: 0, tags: ["a", "mutated"] }, error: null },

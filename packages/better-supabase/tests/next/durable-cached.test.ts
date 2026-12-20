@@ -285,6 +285,7 @@ describe("bsb.expireTags()", () => {
     await signIn(ALICE);
     await read("c1");
     await read("c1");
+
     expect(fill).toHaveBeenCalledOnce();
 
     await waitTick();

@@ -697,6 +697,7 @@ describe("payment batches", () => {
         creditors: { c1: { name: "Bakker", iban: "NL02ABNA0123456789" } },
       })
       .orThrow();
+
     expect(t.calls[0]?.[1]).toMatchObject({
       input: {
         executionOn: "2026-11-02",

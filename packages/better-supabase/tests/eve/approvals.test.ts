@@ -199,11 +199,13 @@ describe("approvalPolicy", () => {
 
     await policy.request(requestCtx());
     settle("approved");
+
     await expect(policy.request(requestCtx())).resolves.toMatchObject({
       type: "approved",
     });
 
     settle("expired");
+
     await expect(policy.request(requestCtx())).resolves.toMatchObject({
       type: "denied",
     });
@@ -213,6 +215,7 @@ describe("approvalPolicy", () => {
     const { policy, respond, contexts } = setup(1);
 
     await policy.request(requestCtx());
+
     await expect(
       respond(responseCtx(member(LEAD), "approve")),
     ).resolves.toEqual({ status: "allowed" });
@@ -227,6 +230,7 @@ describe("approvalPolicy", () => {
     const { policy, respond, requests } = setup(2);
 
     await policy.request(requestCtx());
+
     await expect(
       respond(responseCtx(member(LEAD), "approve")),
     ).resolves.toMatchObject({ status: "rejected" });
@@ -242,6 +246,7 @@ describe("approvalPolicy", () => {
     const { policy, respond } = setup();
 
     await policy.request(requestCtx());
+
     await expect(
       respond(responseCtx(member(REQUESTER), "approve")),
     ).resolves.toEqual({ status: "rejected", reason: "not an approver" });
@@ -251,6 +256,7 @@ describe("approvalPolicy", () => {
     const first = setup();
 
     await first.policy.request(requestCtx());
+
     await expect(
       first.respond(responseCtx(member(REQUESTER), "deny")),
     ).resolves.toEqual({ status: "allowed" });
@@ -259,6 +265,7 @@ describe("approvalPolicy", () => {
     const second = setup();
 
     await second.policy.request(requestCtx());
+
     await expect(
       second.respond(responseCtx(member(LEAD), "deny")),
     ).resolves.toEqual({ status: "allowed" });

@@ -136,12 +136,15 @@ describe.skipIf(!(await reachable()))("deleteAccount", () => {
 
   it("returns a conflict naming BS406 while a foreign key blocks the delete", async () => {
     const result = await deleteAccount(server, userId);
+
     expect(result).toMatchObject({
       ok: false,
       error: { kind: "conflict", table: "auth.users" },
     });
     expect(!result.ok && result.error.hint).toContain("BS406");
+
     const { data } = await service.auth.admin.getUserById(userId);
+
     expect(data.user?.id).toBe(userId);
   });
 
@@ -185,7 +188,9 @@ describe.skipIf(!(await reachable()))("deleteAccount", () => {
       expect(
         await documents.connect(service).list({ userId }).orThrow(),
       ).toHaveLength(2);
+
       const { data } = await service.auth.admin.getUserById(userId);
+
       expect(data.user?.id).toBe(userId);
     } finally {
       await pool.query(`
@@ -233,8 +238,11 @@ describe.skipIf(!(await reachable()))("deleteAccount", () => {
     ).toHaveLength(2);
 
     const { data } = await service.auth.admin.getUserById(userId);
+
     expect(data.user).toBeNull();
+
     const { rows } = await pool.query(`select 1 from public.${table}`);
+
     expect(rows).toEqual([]);
     expect(notices.map(({ table: t, kind, rows: r }) => [t, kind, r])).toEqual([
       ["auth.users", "delete", [{ id: userId }]],

@@ -269,6 +269,7 @@ describe("bridge behavior", () => {
     });
 
     bufferInPlace(request);
+
     expect(await request.text()).toBe('{"a":1}');
     expect(await request.json()).toEqual({ a: 1 });
     expect(request.clone()).toBe(request);
@@ -278,7 +279,9 @@ describe("bridge behavior", () => {
     expect(toResponse(undefined).status).toBe(204);
     expect(await toResponse("hi").text()).toBe("hi");
     expect(await toResponse({ a: 1 }).json()).toEqual({ a: 1 });
+
     const response = new Response("x");
+
     expect(toResponse(response)).toBe(response);
   });
 
@@ -295,6 +298,7 @@ describe("bridge behavior", () => {
 
     const event = { req: new Request("https://api.test/"), context: {} };
     const response = await middleware(event, () => ({ ok: true }));
+
     expect(await response.json()).toEqual({ ok: true });
     expect(Object.keys(event.context)).toContain("db");
   });
@@ -321,6 +325,7 @@ describe("bridge behavior", () => {
       },
       resolve: () => new Response("ok"),
     });
+
     expect(seen).toEqual(["bound"]);
     expect(locals.probe).toBe(true);
   });
@@ -393,6 +398,7 @@ describe("bridge behavior", () => {
     await toOrpc([probe()], {
       handle: async () => ({ matched: true, response: new Response(null) }),
     })(new Request("https://app.test/"), { BRIDGE_PROBE: "orpc" });
+
     expect(seen).toEqual([
       "h3",
       "nitro-3",
@@ -412,6 +418,7 @@ describe("bridge behavior", () => {
 
       return new Response(null);
     })(new Request("https://app.test/"), bindings);
+
     expect(seen).toBe(bindings);
   });
 
@@ -451,6 +458,7 @@ describe("bridge behavior", () => {
 
   it("toElysia fails closed for a request it did not serve", () => {
     const bridge = toElysia([]);
+
     expect(() => bridge.context(new Request("https://app.test/"))).toThrow(
       /toElysia\(\)\.wrap/,
     );

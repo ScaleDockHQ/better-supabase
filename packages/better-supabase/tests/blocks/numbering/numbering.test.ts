@@ -78,9 +78,11 @@ describe("numbering block client", () => {
         .preview({ organizationId: "org", entity: "invoice" })
         .orThrow(),
     ).toBe("INV-0008");
+
     await numbering
       .preview({ organizationId: "org", entity: "invoice", at: "2026-02-01" })
       .orThrow();
+
     expect(calls.map((call) => call.fn)).toEqual([
       "preview_number",
       "preview_number",

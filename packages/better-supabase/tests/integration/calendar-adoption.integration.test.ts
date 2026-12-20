@@ -151,6 +151,7 @@ describe.skipIf(!live)("calendar adoption options", () => {
       ).toBe(true);
 
       await s.asRole(bob);
+
       expect(
         await calendar.occurrences({ calendarIds: [mine], range }).orThrow(),
       ).toEqual([]);
@@ -186,6 +187,7 @@ describe.skipIf(!live)("calendar adoption options", () => {
       expect(busy[0]?.busy).toHaveLength(2);
 
       await s.as(owner);
+
       expect(
         hint(
           await calendar.updateCalendar({
@@ -199,6 +201,7 @@ describe.skipIf(!live)("calendar adoption options", () => {
       await calendar
         .setGrant({ calendarId: mine, userId: bob.id, role: "viewer" })
         .orThrow();
+
       expect(await calendar.grants(mine).orThrow()).toEqual([
         { userId: bob.id, role: "viewer" },
       ]);
@@ -210,10 +213,12 @@ describe.skipIf(!live)("calendar adoption options", () => {
 
       await s.as("anon");
       const ics = await calendar.userFeed(link.token).orThrow();
+
       expect(ics).toContain("SUMMARY:Physio");
       expect(ics).toContain("RDATE:20260305T090000Z");
 
       await s.asRole(bob);
+
       expect(
         await s.hint(
           "better_supabase.create_share_link($1, 'calendar_user', $2, 'view')",

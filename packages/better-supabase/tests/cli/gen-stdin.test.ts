@@ -67,6 +67,7 @@ describe("gen --metadata", () => {
 
   it("prints the defineSchema module with its metadata inlined, and nothing else on stdout", async () => {
     const result = await gen(["--metadata", "-"]);
+
     expect(result.code).toBe(0);
     expect(result.stdout).toMatchSnapshot();
     expect(result.stdout).toContain("const meta: SchemaMeta = {");
@@ -84,12 +85,14 @@ describe("gen --metadata", () => {
     await writeFile(join(root, "metadata.json"), document);
     const fromFile = await gen(["--metadata", "metadata.json"], "");
     const fromStdin = await gen(["--metadata", "-"]);
+
     expect(fromFile.code).toBe(0);
     expect(fromFile.stdout).toBe(fromStdin.stdout);
   });
 
   it("prints database.types.ts with --only types, matching gen from the snapshot", async () => {
     const result = await gen(["--metadata", "-", "--only", "types"]);
+
     expect(result.code).toBe(0);
 
     const config = resolveConfig(
@@ -98,6 +101,7 @@ describe("gen --metadata", () => {
     );
 
     const { files } = await render(config, snapshot);
+
     expect(result.stdout).toBe(
       files.find((file) => file.path === config.databaseTypesOutput)!.contents,
     );
@@ -107,6 +111,7 @@ describe("gen --metadata", () => {
     "prints the %s generator's file with --only",
     async (emit) => {
       const result = await gen(["--metadata", "-", "--only", emit]);
+
       expect(result.code).toBe(0);
       expect(result.stdout).toContain("export const validators");
     },
@@ -114,12 +119,14 @@ describe("gen --metadata", () => {
 
   it("prints the Standard Schema generator's file with --only standard-schema", async () => {
     const result = await gen(["--metadata", "-", "--only", "standard-schema"]);
+
     expect(result.code).toBe(0);
     expect(result.stdout.length).toBeGreaterThan(0);
   });
 
   it("prints the JSON Schema document with --only json-schema", async () => {
     const result = await gen(["--metadata", "-", "--only", "json-schema"]);
+
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toHaveProperty("$defs");
   });
@@ -138,12 +145,14 @@ describe("gen --metadata", () => {
 
     for (const [input, reason] of cases) {
       const result = await gen(["--metadata", "-"], input);
+
       expect(result.code).toBe(65);
       expect(result.stdout).toBe("");
       expect(result.stderr).toMatch(reason);
     }
 
     const missing = await gen(["--metadata", "nope.json"]);
+
     expect(missing.code).toBe(65);
     expect(missing.stderr).toMatch(/Could not read nope\.json/);
   });
@@ -166,6 +175,7 @@ describe("gen --metadata", () => {
       RegExp,
     ])[]) {
       const result = await gen(args);
+
       expect(result.code).toBe(2);
       // --json reports the error document on stderr, and stdout stays empty.
       expect(result.stderr).toMatch(reason);
@@ -174,6 +184,7 @@ describe("gen --metadata", () => {
 
   it("writes the multi-file layout into --out, leaving the configured paths and the manifest alone", async () => {
     const result = await gen(["--metadata", "-", "--out", "out"]);
+
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("out/generated.ts");
 
@@ -192,7 +203,9 @@ describe("gen --metadata", () => {
         join(root, "node_modules/.cache/better-supabase/gen-manifest.json"),
       ),
     ).toBe(false);
+
     const check = await gen(["--metadata", "-", "--out", "out", "--check"]);
+
     expect(check.code).toBe(0);
     expect(
       await readFile(join(root, "out/generated-schema.ts"), "utf-8"),
@@ -211,6 +224,7 @@ describe("fromMetadata", () => {
 
   it("marks the snapshot and leaves the extras it can't infer empty", () => {
     const built = fromMetadata(snapshot.generator);
+
     expect(built.extras.fromMetadata).toBe(true);
     expect(built.extras.buckets).toEqual([]);
     expect(built.extras.realtime).toEqual([]);

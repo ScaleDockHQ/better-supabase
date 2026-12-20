@@ -168,6 +168,7 @@ ${as(MODERATOR)}`,
     const step = plan?.steps.find((each) => each.from === 3)?.sql ?? "";
 
     expect(step).toContain("add column if not exists");
+
     await connection?.driver.exec(step);
   });
 });

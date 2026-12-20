@@ -71,6 +71,7 @@ describe.skipIf(!source)("row caps against the local stack", () => {
       .orThrow();
 
     off();
+
     expect(capped).toHaveLength(1000);
     expect(page).toHaveLength(1000);
     expect(seen).toEqual([true, false]);
@@ -102,6 +103,7 @@ describe.skipIf(!source)("row caps against the local stack", () => {
 
     const first = await read();
     const ids = first.map((row) => row.id);
+
     expect(ids).toEqual(ids.toSorted());
     expect((await read()).map((row) => row.id)).toEqual(ids);
   });

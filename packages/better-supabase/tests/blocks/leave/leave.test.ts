@@ -10,6 +10,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -117,6 +118,7 @@ describe("leave client", () => {
           .orThrow()
       ).autoApprove,
     ).toBe(true);
+
     await leave
       .update({
         requestId: "q1",
@@ -135,7 +137,9 @@ describe("leave client", () => {
       .orThrow();
 
     expect(split.split.id).toBe("q2");
+
     const feed = await leave.feed("t".repeat(40)).orThrow();
+
     expect(feed).toMatchObject({
       teamId: "team-1",
       requests: [{ name: "Alice", startPart: "afternoon" }],
@@ -230,6 +234,7 @@ describe("leave client", () => {
     expect(request.endsOn.toString()).toBe("2026-10-23");
     expect(request.approvalId).toBe("a1");
     expect(request.note).toBeUndefined();
+
     await leave
       .list({
         organizationId: "o",
@@ -238,6 +243,7 @@ describe("leave client", () => {
         from: day,
       })
       .orThrow();
+
     expect((await leave.cancel("q1").orThrow()).status).toBe("cancelled");
     expect(fake.calls).toEqual([
       [
@@ -329,12 +335,14 @@ describe("leave client", () => {
 
     expect(entry.employeeId).toBe("e1");
     expect(entry.expiresOn?.toString()).toBe("2026-12-31");
+
     await leave
       .accrue({
         organizationId: "o",
         accrual: { typeId: "t1", employeeIds: ["e1"] },
       })
       .orThrow();
+
     expect(fake.calls).toEqual([
       [
         "request_leave",
@@ -488,6 +496,7 @@ describe("leave client", () => {
         },
       })
       .orThrow();
+
     expect(
       await leave
         .accrue({

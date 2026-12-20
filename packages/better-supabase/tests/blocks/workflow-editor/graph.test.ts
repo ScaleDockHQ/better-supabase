@@ -327,6 +327,7 @@ describe("executeGraph", () => {
   it("follows the true branches through sleep and approval", async () => {
     const runtime = fakeRuntime("pro", { approved: true, by: "u1" });
     const results = await executeGraph(GRAPH, { email: "a@x.test" }, runtime);
+
     expect(runtime.log).toEqual([
       "step lookup crm.lookup {}",
       "sleep 7200000",
@@ -383,12 +384,15 @@ describe("executeGraph", () => {
   it("takes the false branches", async () => {
     const free = fakeRuntime("free", undefined);
     await executeGraph(GRAPH, {}, free);
+
     expect(free.log).toEqual([
       "step lookup crm.lookup {}",
       'step nudge email.send {"template":"free"}',
     ]);
+
     const rejected = fakeRuntime("pro", { approved: false });
     await executeGraph(GRAPH, {}, rejected);
+
     expect(rejected.log.at(-1)).toBe("step rejected slack.post {}");
   });
 
@@ -408,7 +412,9 @@ describe("executeGraph", () => {
         },
       },
     );
+
     expect(versions).toEqual(["v1", "v1"]);
+
     const unversioned: (string | undefined)[] = [];
     await executeGraph(
       GRAPH,
@@ -422,6 +428,7 @@ describe("executeGraph", () => {
         },
       },
     );
+
     expect(unversioned).toEqual([undefined, undefined]);
   });
 

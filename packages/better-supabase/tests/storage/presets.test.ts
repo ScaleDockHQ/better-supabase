@@ -12,6 +12,7 @@ import {
 describe("avatarBucket", () => {
   it("stores public images under the owner's id", () => {
     const avatars = avatarBucket();
+
     expect(avatars.id).toBe("avatars");
     expect(avatars.public).toBe(true);
     expect(avatars.policy).toBe("owner");
@@ -25,6 +26,7 @@ describe("avatarBucket", () => {
     expect(avatars.sql()).toContain(
       "split_part(name, '/', 1) = (select auth.uid())::text",
     );
+
     expectTypeOf(avatars.id).toEqualTypeOf<"avatars">();
   });
 
@@ -44,6 +46,7 @@ describe("avatarBucket", () => {
     expect(avatars.sql()).toContain(
       "split_part(name, '/', 2) = (select auth.uid())::text",
     );
+
     expectTypeOf(avatars.id).toEqualTypeOf<"profile-pictures">();
   });
 
@@ -53,6 +56,7 @@ describe("avatarBucket", () => {
       md: { width: 96, height: 96, resize: "cover" },
       lg: { width: 256, height: 256, resize: "cover" },
     });
+
     expectTypeOf(avatarBucket().variants).toEqualTypeOf<
       Readonly<Record<"sm" | "md" | "lg", TransformOptions>>
     >();
@@ -62,9 +66,11 @@ describe("avatarBucket", () => {
     });
 
     expect(Object.keys(custom.variants)).toEqual(["tiny"]);
+
     expectTypeOf(custom.variants).toEqualTypeOf<
       Readonly<Record<"tiny", TransformOptions>>
     >();
+
     expect(organizationLogoBucket().variants.md).toEqual({
       width: 128,
       height: 128,
@@ -76,9 +82,12 @@ describe("avatarBucket", () => {
 describe("organizationLogoBucket", () => {
   it("checks the update permission through the access contract", () => {
     const logos = organizationLogoBucket();
+
     expect(logos.id).toBe("organization-logos");
     expect(logos.tenant).toBe("organizationId");
+
     const sql = logos.sql();
+
     expect(sql).toContain(
       "split_part(name, '/', 1) in (select t::text from better_supabase.tenant_ids_with('organization.update') t)",
     );
@@ -114,6 +123,7 @@ describe("access bucket policies", () => {
     });
 
     const sql = docs.sql();
+
     expect(sql).toContain("tenant_ids_with('docs.list')");
     expect(sql).toContain("tenant_ids_with('docs.delete')");
     expect(sql).toContain('create policy "bsb_docs_list"');

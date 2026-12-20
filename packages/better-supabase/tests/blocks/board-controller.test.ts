@@ -40,9 +40,11 @@ describe("createBoardController", () => {
     });
 
     await c.actions.move({ cardId: "1", to: "won" });
+
     expect(ids(c, "won")).toEqual(["3", "1"]);
 
     await c.actions.move({ cardId: "3", to: "won", index: 1 });
+
     expect(ids(c, "won")).toEqual(["1", "3"]);
   });
 
@@ -78,6 +80,7 @@ describe("createBoardController", () => {
     });
 
     c.actions.setLanes([{ id: "new", cards: [] }]);
+
     expect(c.getSnapshot().lanes).toHaveLength(1);
   });
 });

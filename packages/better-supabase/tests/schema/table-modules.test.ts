@@ -77,6 +77,7 @@ describe("client.table", () => {
     const client = bindClient(app, supabase);
 
     expect(client.queries).not.toHaveProperty("customers");
+
     client.table(customers);
 
     const queries: Record<string, { list?: unknown } | undefined> =
@@ -103,6 +104,7 @@ describe("client.table", () => {
     expect(bound.table(customers as never)).toBe(repository);
     expect("customers" in before).toBe(true);
     expect("contacts" in before).toBe(false);
+
     bound.dispose();
   });
 
@@ -112,6 +114,7 @@ describe("client.table", () => {
     });
 
     expect(bound.table(customers as never)).toBe(bound.db["customers"]);
+
     bound.dispose();
   });
 
@@ -120,6 +123,7 @@ describe("client.table", () => {
     bound.table(contacts);
 
     expect(Object.keys(bound.betterSupabase.meta.tables)).toEqual(["contacts"]);
+
     bound.dispose();
   });
 });

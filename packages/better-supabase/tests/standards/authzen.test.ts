@@ -36,6 +36,7 @@ describe("AuthZEN Authorization API", () => {
         claims: { aal: "aal2", scope: "read write" },
       },
     });
+
     expect(evaluate).toHaveBeenCalledWith({
       subject: {
         type: "user",

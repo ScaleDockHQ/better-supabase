@@ -44,6 +44,7 @@ describe("cacheKey", () => {
   it("ignores key order and undefined fields", async () => {
     const a = await cacheKey({ model: "m", prompt: "p", extra: undefined });
     const b = await cacheKey({ prompt: "p", model: "m" });
+
     expect(a).toBe(b);
     expect(a).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -75,11 +76,14 @@ describe("createAiCache", () => {
 
     const cache = createAiCache({ transport });
     const hit = await cache.get<{ text: string }>("k1").orThrow();
+
     expect(hit?.value.text).toBe("hi");
     expect(hit?.hits).toBe(2);
     expect(hit?.expiresAt.toString()).toBe("2026-01-02T00:00:00Z");
     expect(await cache.get("missing").orThrow()).toBeUndefined();
+
     const odd = await cache.get("odd").orThrow();
+
     expect(odd).toMatchObject({
       kind: "other",
       hits: 0,
@@ -121,6 +125,7 @@ describe("createAiCache", () => {
     });
 
     const cache = createAiCache({ transport });
+
     expect(await cache.delete("k1").orThrow()).toBe(true);
     expect(await cache.delete("k2").orThrow()).toBe(false);
     expect(await cache.clear({ organizationId: "o1" }).orThrow()).toBe(4);

@@ -273,6 +273,7 @@ describe("supportStorage reads", () => {
     ]);
 
     const hidden = await docs.download("org/hidden.pdf");
+
     expect(hidden).toEqual({
       data: null,
       error: {
@@ -381,7 +382,9 @@ describe("supportStorage reads", () => {
       isVersioned: true,
     });
     expect((await docs.info("org/hidden.pdf")).error?.code).toBe("NoSuchKey");
+
     await docs.info("org/a.pdf", { versionId: "v1" });
+
     expect(sql.calls.at(-1)).toEqual({
       text: `${INFO_SQL} and o.version = $3`,
       values: ["docs", "org/a.pdf", "v1"],
@@ -424,6 +427,7 @@ describe("supportStorage listings", () => {
     ]);
 
     const listed = await docs.list("org");
+
     expect(listed.data).toEqual([
       {
         name: "a.pdf",
@@ -456,7 +460,9 @@ describe("supportStorage listings", () => {
       "name",
       "asc",
     ]);
+
     await docs.list("org/", { search: "b", limit: 1, offset: 1 });
+
     expect(sql.calls[1]?.values).toEqual([
       "org/",
       "docs",
@@ -467,10 +473,12 @@ describe("supportStorage listings", () => {
       "name",
       "asc",
     ]);
+
     await docs.list(undefined, {
       search: "50%_\\",
       sortBy: { column: "created_at", order: "desc" },
     });
+
     expect(sql.calls[2]?.values).toEqual([
       "",
       "docs",
@@ -495,6 +503,7 @@ describe("supportStorage listings", () => {
       { sortBy: { column: "name", order: "up" } },
     ]) {
       const reply = await docs.list("", options);
+
       expect(reply.error).toMatchObject({
         status: 400,
         code: "InvalidRequest",
@@ -578,6 +587,7 @@ describe("supportStorage listings", () => {
       "name",
       null,
     ]);
+
     await docs.listV2({
       prefix: "org/",
       with_delimiter: true,
@@ -585,6 +595,7 @@ describe("supportStorage listings", () => {
         "l:org/sub/\no:desc\nc:created_at\na:2026-10-01T00:00:00.000Z",
       ),
     });
+
     expect(sql.calls[1]?.values).toEqual([
       "org/",
       "docs",
@@ -595,7 +606,9 @@ describe("supportStorage listings", () => {
       "created_at",
       "2026-10-01T00:00:00.000Z",
     ]);
+
     const root = await docs.listV2({ with_delimiter: true });
+
     expect(sql.calls[2]?.values.slice(0, 5)).toEqual(["", "docs", 1001, 1, ""]);
     expect(root.data?.hasNext).toBe(false);
     expect(root.data?.nextCursor).toBeUndefined();
@@ -653,11 +666,15 @@ limit $2::int`,
         metadata: { size: 1 },
       },
     ]);
+
     const cursor = first.data?.nextCursor ?? "";
+
     expect(atob(cursor)).toBe(
       "l:org/a\no:desc\nc:updated_at\na:2026-10-02T00:00:00.456Z",
     );
+
     await docs.listV2({ cursor });
+
     expect(sql.calls[1]).toEqual({
       text: `select id::text as id, name, metadata, updated_at, created_at, last_accessed_at
 from storage.objects
@@ -666,9 +683,13 @@ order by updated_at desc, name collate "C" desc
 limit $2::int`,
       values: ["docs", 1001, "2026-10-02T00:00:00.456Z", "org/a"],
     });
+
     const byName = await docs.listV2({ limit: 1 });
+
     expect(atob(byName.data?.nextCursor ?? "")).toBe("l:org/a");
+
     await docs.listV2({ cursor: byName.data?.nextCursor ?? "" });
+
     expect(sql.calls[3]?.text).toContain(
       'where bucket_id = $1 and name collate "C" > $3',
     );
@@ -683,6 +704,7 @@ limit $2::int`,
 
     const named = await unicode.listV2({ limit: 1 });
     await unicode.listV2({ cursor: named.data?.nextCursor ?? "" });
+
     expect(reversed.calls[1]?.values).toEqual(["docs", 1001, "org/é"]);
   });
 });
@@ -785,6 +807,7 @@ describe("supportStorage writes", () => {
     await docs.upload("a", "x", { upsert: true });
     await docs.update("b", "y");
     const upserts = sql.texts().filter((text) => text.includes("insert"));
+
     expect(upserts).toHaveLength(2);
 
     for (const text of upserts) {
@@ -810,6 +833,7 @@ describe("supportStorage writes", () => {
     })
       .from("docs")
       .upload("a", "x");
+
     expect(sql.calls[1]?.values.slice(2, 4)).toEqual([null, "user-1"]);
     expect(owner.calls[0]?.values.slice(2, 4)).toEqual([null, "user-1"]);
   });
@@ -821,6 +845,7 @@ describe("supportStorage writes", () => {
     );
 
     const reply = await docs.upload("a", "x");
+
     expect(reply).toEqual({
       data: null,
       error: {
@@ -845,6 +870,7 @@ describe("supportStorage writes", () => {
     );
 
     const again = await duplicate.docs.upload("a", "x");
+
     expect(again.error).toMatchObject({ status: 409, code: "Duplicate" });
     expect(fromStorageError(again.error).kind).toBe("conflict");
 
@@ -866,6 +892,7 @@ describe("supportStorage writes", () => {
         data: null,
         error: { name: "StorageApiError", message: "too big", status: 413 },
       });
+
     expect((await docs.upload("a", "x")).error).toMatchObject({
       message: "too big",
     });
@@ -880,6 +907,7 @@ describe("supportStorage writes", () => {
     );
 
     const reply = await docs.upload("a", "x");
+
     expect(reply.error).toMatchObject({ name: "DbError", code: "40001" });
     expect(calls.map((call) => [call.method, call.args[0]])).toEqual([
       ["upload", "a"],
@@ -918,6 +946,7 @@ describe("supportStorage writes", () => {
     expect(reply.data).toHaveLength(3);
 
     const none = writableOf([]);
+
     expect(await none.docs.remove(["org/b"])).toEqual({
       data: [],
       error: null,
@@ -962,6 +991,7 @@ describe("supportStorage writes", () => {
     });
 
     sql.calls.length = 0;
+
     expect(await docs.move("/org/a", "org/b")).toEqual({
       data: { message: "Successfully moved" },
       error: null,
@@ -1016,10 +1046,13 @@ describe("supportStorage writes", () => {
     await docs.upload("a", "x", { upsert: true });
     await docs.update("b", "y");
     await docs.upload("c", "z");
+
     expect(
       sql.texts().filter((text) => text.includes("from pg_indexes")),
     ).toHaveLength(1);
+
     const upserts = sql.texts().filter((text) => text.includes("on conflict"));
+
     expect(upserts).toHaveLength(2);
 
     for (const text of upserts) {
@@ -1040,6 +1073,7 @@ describe("supportStorage writes", () => {
     }
 
     const pinned = writableOf(["org/a"]);
+
     expect((await pinned.docs.move("org/a", "org/b")).error).toMatchObject({
       code: "NoSuchKey",
     });
@@ -1077,6 +1111,7 @@ describe("supportStorage writes", () => {
 
   it("purges the cache of an object the target may see", async () => {
     const { docs, calls } = writableOf(["org/a"]);
+
     expect(await docs.purgeCache("org/a")).toEqual({
       data: { message: "success" },
       error: null,
@@ -1150,6 +1185,7 @@ describe("supportStorage signed uploads", () => {
     const { docs, sql, calls } = writableOf([]);
 
     await docs.createSignedUploadUrl("a", { upsert: true });
+
     expect(sql.calls[2]?.text).toContain(
       "on conflict (bucket_id, name) do update",
     );
@@ -1163,6 +1199,7 @@ describe("supportStorage signed uploads", () => {
     );
 
     const reply = await docs.createSignedUploadUrl("a");
+
     expect(reply).toEqual({
       data: null,
       error: {
@@ -1226,6 +1263,7 @@ describe("supportStorage signed uploads", () => {
     );
 
     const reply = await claimOf(storage)("a");
+
     expect(reply).toEqual({
       data: null,
       error: {
@@ -1332,6 +1370,7 @@ describe("supportStorage signed uploads", () => {
     );
 
     await claimOf(storage)("a");
+
     expect(owner.texts()).toEqual([
       `${CLAIM_SQL.replace("\nreturning name", "")} and archived_at is null\nreturning name`,
       `${OWNER_SQL} and archived_at is null`,
@@ -1357,6 +1396,7 @@ describe("supportStorage signed uploads", () => {
 
   it("answers a claim of a missing object like Storage does", async () => {
     const missing = writableOf([]);
+
     expect((await claimOf(missing.storage)("a")).error).toMatchObject({
       statusCode: "404",
       code: "NoSuchKey",
@@ -1364,6 +1404,7 @@ describe("supportStorage signed uploads", () => {
     expect(missing.owner.calls).toEqual([]);
 
     const removed = writableOf([], [DUPLICATE]);
+
     expect((await claimOf(removed.storage)("a")).error).toMatchObject({
       code: "NoSuchKey",
     });
@@ -1453,6 +1494,7 @@ describe("supportStorage signed uploads", () => {
     ]);
 
     const vanished = writableOf([]);
+
     expect(
       (await vanished.docs.uploadToSignedUrl("a", "t1", "x")).error,
     ).toMatchObject({ code: "NoSuchKey" });
@@ -1467,6 +1509,7 @@ describe("supportStorage signed uploads", () => {
         data: null,
         error: { name: "StorageApiError", message: "expired", status: 400 },
       });
+
     expect(
       (await refused.docs.uploadToSignedUrl("a", "t1", "x")).error,
     ).toMatchObject({ message: "expired" });
@@ -1631,6 +1674,7 @@ describe("clients over supportStorage", () => {
     const { storage, calls } = docsOf([...names, "o1/sub/deep"]);
     const bucket = docs.connect(storage);
     const all = await bucket.list({ organizationId: "o1" }).orThrow();
+
     expect(all).toHaveLength(1002);
     expect(all.at(-1)).toMatchObject({ path: "o1/sub/deep", size: 4 });
     expect(await bucket.exists("o1/f0000").orThrow()).toBe(true);
@@ -1667,6 +1711,7 @@ describe("clients over supportStorage", () => {
     const bucket = docs.connect(storage);
     const reservation = await bucket.reserve("o1/big.bin").orThrow();
     uploaded = true;
+
     expect(reservation).toEqual({
       path: "o1/big.bin",
       token: "t1",
@@ -1732,7 +1777,9 @@ describe("clients over supportStorage", () => {
     expect(await attachments.download({ id: "a1" }).orThrow()).toMatchObject({
       signedUrl: "https://storage.test/sign/org-1/attachments/a1",
     });
+
     const read = await attachments.read("a1").orThrow();
+
     expect(await read.file.text()).toBe("hi");
     expect(calls.map((call) => call.method)).toEqual([
       "createSignedUrl",
@@ -1806,6 +1853,7 @@ describe("clients over supportStorage", () => {
     expect((await lifecycle.download("export-1")).error).toMatchObject({
       kind: "not_found",
     });
+
     const visible = docsOf(["export-1/public.projects.ndjson"]);
 
     const one = createDataLifecycle({

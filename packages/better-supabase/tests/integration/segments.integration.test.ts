@@ -134,12 +134,14 @@ describe.skipIf(!live)("segments and assignment", () => {
       ).toBe(false);
 
       await s.as(rep);
+
       expect(
         await segments.list({ organizationId: org }).orThrow(),
       ).toHaveLength(1);
       expect((await segments.refresh(customers.id)).ok).toBe(false);
 
       await s.as(stranger);
+
       expect((await segments.list({ organizationId: org })).ok).toBe(false);
       expect(await segments.getSegment(customers.id).orNull()).toBeNull();
       expect(await segments.list({ organizationId: other }).orThrow()).toEqual(
@@ -147,6 +149,7 @@ describe.skipIf(!live)("segments and assignment", () => {
       );
 
       await s.service();
+
       expect(
         await segments.refreshDue({ staleAfter: "1 hour" }).orThrow(),
       ).toEqual({ segments: 0, entered: 0, left: 0 });
@@ -218,6 +221,7 @@ describe.skipIf(!live)("segments and assignment", () => {
       ).toBeUndefined();
 
       await s.as(rep);
+
       expect(
         await assignment
           .history({
@@ -236,6 +240,7 @@ describe.skipIf(!live)("segments and assignment", () => {
       expect((await assignment.removeQueue(queue.id)).ok).toBe(false);
 
       await s.as(owner);
+
       expect(await assignment.removeQueue(queue.id).orThrow()).toBe(true);
       expect(await segments.remove(customers.id).orThrow()).toBe(true);
       expect(await segments.remove(customers.id).orThrow()).toBe(false);

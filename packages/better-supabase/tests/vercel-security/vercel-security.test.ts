@@ -101,6 +101,7 @@ describe("botIdGuard", () => {
     };
 
     await botIdGuard({ checkBotId, config })(request());
+
     expect(checkBotId).toHaveBeenCalledWith(config);
 
     await botIdGuard({
@@ -122,6 +123,7 @@ describe("botIdGuard", () => {
     });
 
     const denied = await botIdGuard({ checkBotId })(request());
+
     expect(denied?.status).toBe(503);
     expect(await bodyOf(denied)).toMatchObject({
       kind: "network",
@@ -160,6 +162,7 @@ describe("botIdCheck", () => {
     const checkBotId = answering(HUMAN);
 
     await botIdCheck({ checkBotId })();
+
     expect(checkBotId).toHaveBeenCalledWith(undefined);
   });
 
@@ -327,10 +330,12 @@ describe("combineGuards and withGuards", () => {
     const handler = vi.fn(async () => new Response("created", { status: 201 }));
 
     const refused = await withGuards(handler, pass, refuse(429))(request());
+
     expect(refused.status).toBe(429);
     expect(handler).not.toHaveBeenCalled();
 
     const allowed = await withGuards(handler, pass)(request());
+
     expect(allowed.status).toBe(201);
   });
 
@@ -344,6 +349,7 @@ describe("combineGuards and withGuards", () => {
     const incoming = request();
 
     await withGuards(handler, pass)(incoming, context);
+
     expect(handler).toHaveBeenCalledWith(incoming, context);
   });
 

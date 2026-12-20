@@ -45,6 +45,7 @@ describe(`Security Event Tokens (RFC 8417, ${SPEC_PINS.rfc8417})`, () => {
     }).orThrow();
 
     const [header, payload] = token.split(".").slice(0, 2).map(decode);
+
     // §2.3: explicit typing with the secevent+jwt media type, without the application/ prefix.
     expect(header!["typ"]).toBe("secevent+jwt");
     expect(Object.keys(payload!).toSorted()).toEqual(
@@ -84,9 +85,13 @@ describe(`Push delivery (RFC 8935, ${SPEC_PINS.rfc8935})`, () => {
     }).orThrow();
 
     expect((await send(token)).status).toBe(202);
+
     const wrongType = await send(token, "application/jwt");
+
     expect(wrongType.status).toBe(400);
+
     const body = await wrongType.json();
+
     expect(Object.keys(body).toSorted()).toEqual(["description", "err"]);
     expect([
       "invalid_request",
@@ -131,10 +136,15 @@ describe(`Poll delivery (RFC 8936, ${SPEC_PINS.rfc8936})`, () => {
       ).json();
 
     const first = await poll({ maxEvents: 10, returnImmediately: true });
+
     expect(Object.keys(first).toSorted()).toEqual(["moreAvailable", "sets"]);
+
     const [jti] = Object.keys(first.sets);
+
     expect(typeof first.sets[jti!]).toBe("string");
+
     await poll({ maxEvents: 0, ack: [jti] });
+
     expect(t.queued).toHaveLength(0);
   });
 });
@@ -143,6 +153,7 @@ describe(`Shared Signals Framework (SSF ${SPEC_PINS.ssf})`, () => {
   it("publishes the §7.1 transmitter metadata with the delivery method URNs", async () => {
     const { tx } = await transmitter();
     const metadata = tx.metadata();
+
     expect(metadata).toMatchObject({
       spec_version: "1_0",
       issuer: ISSUER,

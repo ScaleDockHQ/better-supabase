@@ -361,6 +361,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
         .orThrow();
 
       const total = groups.reduce((sum, group) => sum + group._count, 0);
+
       expect(total).toBe(await db.customers.count().orThrow());
 
       const sorted = await db.customers
@@ -372,6 +373,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
         .orThrow();
 
       const counts = sorted.map((group) => group._count);
+
       expect(counts).toEqual(counts.toSorted((a, b) => b - a));
 
       const [roadRunner] = await db.customers
@@ -396,8 +398,11 @@ describe.skipIf(!live)("Postgres executor", async () => {
 
     const groups = await sql.notes.aggregate(args).orThrow();
     const maxima = groups.map((group) => Number(group._max.id ?? 0));
+
     expect(maxima).toEqual(maxima.toSorted((a, b) => b - a));
+
     const refused = await rest.notes.aggregate(args);
+
     expect(refused.error).toMatchObject({ kind: "invalid_request" });
   });
 
@@ -415,6 +420,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
 
         // Anvil Supplies has no primary contact; Road Runner has one.
         expect(expected).toHaveLength(2);
+
         const walked: unknown[] = [];
         let after: string | null = null;
 
@@ -456,6 +462,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
     );
 
     const rows = await other.customers.list({ select: ["name"] }).orThrow();
+
     expect(rows).toEqual([{ name: "Initech" }]);
   });
 
@@ -501,6 +508,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
     });
 
     await sql.customers.delete(created.id, { hard: true }).orThrow();
+
     expect(
       (await sql.customers.delete(created.id, { hard: true })).error?.kind,
     ).toBe("not_found");
@@ -517,9 +525,11 @@ describe.skipIf(!live)("Postgres executor", async () => {
       postgres.transaction(
         async (tx) => {
           const db = betterSupabase.connect(postgresExecutor(tx), { claims });
+
           expect(
             await db.tags.create(rows as never, { returning: false }).orThrow(),
           ).toEqual({ count: 22_000 });
+
           throw new Error("roll back");
         },
         { claims },
@@ -555,9 +565,11 @@ describe.skipIf(!live)("Postgres executor", async () => {
 
     for (const call of calls) {
       const [overRest, overSql] = await Promise.all([call(rest), call(sql)]);
+
       expect(overSql.ok).toBe(overRest.ok);
       expect(overSql.data).toEqual(overRest.data);
       expect(overSql.error?.kind).toBe(overRest.error?.kind);
+
       results.push(overSql);
     }
 

@@ -83,6 +83,7 @@ describe("record access requests", () => {
     };
 
     const subjects = sqlOf(layout, BLOCKS, "subjects");
+
     expect(subjects).not.toContain("ends_at");
     expect(subjects).not.toContain("grant_subject_member");
     expect(sqlOf(layout)).not.toContain("request_record_access");
@@ -98,6 +99,7 @@ describe("record access requests", () => {
 
   it("renders nothing for records without subjects or in custom mode", () => {
     const alone = sqlOf({}, ["access-requests", "outbox"]);
+
     expect(alone).not.toContain("request_record_access");
     expect(alone).toContain(
       `'target', 'role', 'subjectType', null::text, 'subjectId', null::text, 'action', null::text`,
@@ -105,6 +107,7 @@ describe("record access requests", () => {
     expect(unnamedChecks(alone)).toContain(`"role" text not null check`);
 
     const custom = sqlOf({ modules: { subjects: { mode: "custom" } } });
+
     expect(custom).not.toContain("request_record_access");
   });
 
@@ -187,6 +190,7 @@ describe("record access requests", () => {
 
     it("needs a team on the subject and one grant per subject", () => {
       contribute([{ subject: "invoice", grant: "app.grant" }]);
+
       expect(() => sqlOf({}, [...BLOCKS, "tags"])).toThrow(
         "needs subjects.invoice.team",
       );
@@ -195,6 +199,7 @@ describe("record access requests", () => {
         { subject: "patient", grant: "app.a" },
         { subject: "patient", grant: "app.b" },
       ]);
+
       expect(() => sqlOf({}, [...BLOCKS, "tags"])).toThrow(
         `Two blocks contribute "patient" to access-requests`,
       );

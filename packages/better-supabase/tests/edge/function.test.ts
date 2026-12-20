@@ -81,12 +81,14 @@ describe("defineFunction", () => {
 
   it("answers 400 for a body that is not JSON", async () => {
     const response = await call(sendInvite, { body: "{" });
+
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ kind: "invalid_input" });
   });
 
   it("checks the input of a request without a body", async () => {
     const response = await call(sendInvite, { method: "GET" });
+
     expect(response.status).toBe(422);
   });
 
@@ -108,6 +110,7 @@ describe("defineFunction", () => {
     });
 
     const response = await call(broken, { method: "GET" });
+
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ kind: "unexpected" });
   });
@@ -144,6 +147,7 @@ describe("defineFunction", () => {
     });
 
     const response = await call(open, { method: "GET", auth: false });
+
     expect(await response.json()).toEqual({
       kind: "none",
       url: `${PROJECT_URL}/functions/v1/send-invite`,

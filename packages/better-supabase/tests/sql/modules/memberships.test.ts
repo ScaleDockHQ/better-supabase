@@ -381,6 +381,7 @@ describe("tenant role helpers under a provider", () => {
     })!;
 
     const ids = fn(sql, "member_organization_ids");
+
     expect(ids).toContain("from authz.member_organization_ids() as p(id)");
     expect(ids).toContain(
       `and m."organization_id" in (select p.id from authz.member_organization_ids() as p(id))`,
@@ -395,6 +396,7 @@ describe("tenant role helpers under a provider", () => {
 
   it("read the memberships table under the built-in roles", () => {
     const sql = moduleBody("memberships", { accessProvider: moduleProvider })!;
+
     expect(sql).not.toContain("authz.");
   });
 });

@@ -70,7 +70,9 @@ describe("metricsOf", () => {
   it("reads a list, an object keyed by metric, or nothing", () => {
     expect(metricsOf(undefined)).toEqual([]);
     expect(metricsOf([base]).map((metric) => metric.key)).toEqual(["orders"]);
+
     const { key: _, ...rest } = base;
+
     expect(metricsOf({ signups: rest }).map((metric) => metric.key)).toEqual([
       "signups",
     ]);

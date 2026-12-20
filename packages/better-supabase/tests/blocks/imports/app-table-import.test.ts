@@ -97,6 +97,7 @@ describe("appTableImport", () => {
     expect(result).toMatchObject({ status: "completed", imported: 3 });
 
     const write = captured.last();
+
     expect(write.method).toBe("POST");
     expect(write.params.get("on_conflict")).toBe("organization_id,kvk");
     expect(write.headers.get("prefer")).toContain(

@@ -65,6 +65,7 @@ describe.skipIf(!live)("waitlist", () => {
       );
 
       await s.service();
+
       expect(await admit(s, first)).toEqual({
         allowed: false,
         reason: "waiting",
@@ -75,24 +76,33 @@ describe.skipIf(!live)("waitlist", () => {
         .orThrow();
 
       const entry = entries.find((e) => e.email === second);
+
       expect(entry).toMatchObject({
         referrer: "friend",
         metadata: { plan: "team" },
       });
+
       const firstEntry = entries.find((e) => e.email === first)!;
       const approved = await waitlist.approve(firstEntry.id).orThrow();
+
       expect(approved.status).toBe("approved");
+
       await waitlist.reject(entry!.id).orThrow();
+
       expect(await admit(s, first.toUpperCase())).toEqual({
         allowed: true,
         reason: "approved",
       });
       expect(await admit(s, second)).toMatchObject({ allowed: false });
+
       await s.as("anon");
+
       expect((await waitlist.join({ email: second }).orThrow()).status).toBe(
         "waiting",
       );
+
       await s.service();
+
       expect(
         await s.rows(
           "select type from better_supabase.outbox_events where type = 'waitlist_entry.approved' and payload ->> 'entryId' = $1",
@@ -101,6 +111,7 @@ describe.skipIf(!live)("waitlist", () => {
       ).toHaveLength(1);
 
       const userId = await signUp(s, first);
+
       expect(
         await s.value(
           "(select status from better_supabase.waitlist_entries where id = $1)",
@@ -121,6 +132,7 @@ describe.skipIf(!live)("waitlist", () => {
       expect(await admit(s, first)).toMatchObject({ allowed: true });
 
       await s.as(owner);
+
       expect(
         await waitlist
           .approve(firstEntry.id)
@@ -158,6 +170,7 @@ describe.skipIf(!live)("waitlist", () => {
       await waitlist.approve(idOf(joined)).orThrow();
       await waitlist.reject(idOf(rejected)).orThrow();
       await signUp(s, joined);
+
       expect((await waitlist.join({ email: joined }).orThrow()).status).toBe(
         "joined",
       );
@@ -194,12 +207,15 @@ describe.skipIf(!live)("waitlist", () => {
       const waitlist = createWaitlist({ transport: sqlTransport(s.sql) });
 
       await s.as(member);
+
       expect(
         await waitlist
           .createCode({ organizationId: tenant })
           .then((r) => !r.ok && r.error.hint),
       ).toBe("WAITLIST_FORBIDDEN");
+
       await s.as(owner);
+
       expect(
         await waitlist.createCode().then((r) => !r.ok && r.error.hint),
       ).toBe("WAITLIST_FORBIDDEN");
@@ -238,6 +254,7 @@ describe.skipIf(!live)("waitlist", () => {
       ).not.toContain(code);
 
       await s.service();
+
       expect(await admit(s, "new@example.test", code.toLowerCase())).toEqual({
         allowed: true,
         reason: "code",
@@ -273,10 +290,13 @@ describe.skipIf(!live)("waitlist", () => {
       ).toHaveLength(1);
 
       await s.as({ id: joined, email: "" });
+
       expect(
         await waitlist.redeem(code).then((r) => !r.ok && r.error.hint),
       ).toBe("WAITLIST_CODE_USED");
+
       await s.as(member);
+
       expect(await waitlist.redeem(code).orThrow()).toEqual({
         organizationId: tenant,
         role: undefined,
@@ -287,11 +307,14 @@ describe.skipIf(!live)("waitlist", () => {
           [tenant, member.id],
         ),
       ).toBe("member");
+
       const late = await s.user("late");
       await s.as(late);
+
       expect(
         await waitlist.redeem(code).then((r) => !r.ok && r.error.hint),
       ).toBe("WAITLIST_CODE_INVALID");
+
       await s.as(owner);
 
       const viewerCode = await waitlist
@@ -299,6 +322,7 @@ describe.skipIf(!live)("waitlist", () => {
         .orThrow();
 
       await s.as(late);
+
       expect(await waitlist.redeem(viewerCode.code).orThrow()).toEqual({
         organizationId: tenant,
         role: "viewer",
@@ -320,23 +344,30 @@ describe.skipIf(!live)("waitlist", () => {
       ).toEqual({});
 
       await s.as(owner);
+
       expect(await waitlist.revokeCode(invite.id).orThrow()).toBe(true);
       expect(await waitlist.revokeCode(invite.id).orThrow()).toBe(false);
       expect(await waitlist.revokeCode(crypto.randomUUID()).orThrow()).toBe(
         false,
       );
+
       await s.service();
       const platform = await waitlist.createCode({ maxUses: null }).orThrow();
+
       expect((await waitlist.codes().orThrow()).map((c) => c.id)).toContain(
         platform.invite.id,
       );
+
       // A platform code is hidden from an organization owner, who gets the
       // answer of a code that doesn't exist.
       await s.as(owner);
+
       expect(await waitlist.revokeCode(platform.invite.id).orThrow()).toBe(
         false,
       );
+
       await s.as("anon");
+
       expect(
         await waitlist.redeem(platform.code).then((r) => !r.ok && r.error.hint),
       ).toBe("WAITLIST_FORBIDDEN");

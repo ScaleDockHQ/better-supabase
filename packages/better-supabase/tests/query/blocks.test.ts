@@ -67,6 +67,7 @@ describe("blockQueries", () => {
     const queryClient = new QueryClient();
 
     const options = queries.tasks.listTasks({ title: "Write docs" });
+
     expect(options.queryKey).toEqual([
       "bsb",
       "tasks",
@@ -151,6 +152,7 @@ describe("invalidateOnBlockEvents", () => {
       "task.created",
       { id: "t2" },
     );
+
     expect(stale(queries.tasks.listTasks().queryKey)).toBe(true);
     expect(stale(queries.tasks.getTask("t1").queryKey)).toBe(false);
 
@@ -159,7 +161,9 @@ describe("invalidateOnBlockEvents", () => {
       "task.archived",
       { id: "t1" },
     );
+
     expect(stale(queries.tasks.getTask("t1").queryKey)).toBe(true);
+
     stop();
   });
 });
@@ -212,6 +216,7 @@ describe("blockControllerEngine", () => {
     expect(queryClient.getQueryData(queryKey)).toEqual([
       { id: "t1", title: "Write docs" },
     ]);
+
     stop();
   });
 
@@ -223,6 +228,7 @@ describe("blockControllerEngine", () => {
     const list = createBlockQuery(tasks, "listTasks", [], options);
     const stop = list.subscribe(() => undefined);
     await settle();
+
     expect(tasks.calls).toBe(1);
 
     await createBlockMutation(tasks, "createTask", options).actions.mutate({
@@ -232,6 +238,7 @@ describe("blockControllerEngine", () => {
 
     expect(tasks.calls).toBe(2);
     expect(list.getSnapshot().data).toHaveLength(2);
+
     stop();
   });
 
@@ -250,6 +257,7 @@ describe("blockControllerEngine", () => {
       status: "error",
       error: { kind: "not_found" },
     });
+
     stop();
   });
 });

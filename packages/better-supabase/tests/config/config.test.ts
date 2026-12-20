@@ -47,6 +47,7 @@ describe("resolveConfig specs", () => {
 
   it("reads specs", () => {
     const outputs = [{ format: "asyncapi" }] as const;
+
     expect(
       resolveConfig(
         { api: { specs: { entry: "new.ts", outputs, failOn: "warning" } } },

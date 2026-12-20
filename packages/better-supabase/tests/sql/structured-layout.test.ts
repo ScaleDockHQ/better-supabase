@@ -178,6 +178,7 @@ grant execute on function "better_supabase"."page_milestones"(uuid) to authentic
     );
 
     const report = compareSqlLayouts(flat, structured);
+
     expect(report.equivalent).toBe(true);
     expect(report.objects.every((entry) => entry.change === "moved")).toBe(
       true,
@@ -236,6 +237,7 @@ do $$ begin perform 1; end $$;
     expect(kinds.has("comment")).toBe(true);
 
     const groups = groupStatementsByOwner(objects);
+
     expect(groups.some((group) => group.targetKind === "view")).toBe(true);
     expect(groups.some((group) => group.targetKind === "routine")).toBe(true);
     expect(groups.some((group) => group.targetKind === "schema")).toBe(true);
@@ -247,6 +249,7 @@ do $$ begin perform 1; end $$;
 
     const mod = { name: "tasks" };
     const layout = { dir: "supabase/schemas/_better_supabase" };
+
     expect(
       structuredObjectPath(mod, layout, {
         schema: "app",
@@ -263,6 +266,7 @@ do $$ begin perform 1; end $$;
     ).toBe("supabase/schemas/_better_supabase/tasks/app/schema.sql");
 
     const paths = moduleFilePaths(["invitations"], layout);
+
     expect(paths.get("invitations")).toContain("invitations.sql");
   });
 

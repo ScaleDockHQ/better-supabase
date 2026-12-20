@@ -50,9 +50,11 @@ describe("stripeClient", () => {
         },
       ],
     ]);
+
     await stripeClient({ secretKey: "sk_2" }, () =>
       Promise.resolve({ default: Stripe }),
     );
+
     expect(made[1]).toEqual([
       "sk_2",
       {
@@ -76,6 +78,7 @@ describe("stripeClient", () => {
   it("loads the real package lazily, once", async () => {
     const get = lazyStripe({ secretKey: "sk_test_123" });
     const first = await get();
+
     expect(await get()).toBe(first);
     expect(typeof first.checkout.sessions.create).toBe("function");
   });
@@ -93,7 +96,9 @@ describe("a client factory", () => {
     };
 
     expect(await stripeClient(factory)).toBe(client);
+
     const lazy = lazyStripe(factory);
+
     expect(calls).toBe(1);
     expect(await lazy()).toBe(other);
     expect(await lazy()).toBe(other);

@@ -25,6 +25,7 @@ async function failures(provider: AuthorizationProvider): Promise<string[]> {
 describe("testAuthorizationProvider", () => {
   it("passes a provider that follows the contract", async () => {
     const report = await testAuthorizationProvider(stubProvider);
+
     expect(report.subject).toBe('AuthorizationProvider "stub"');
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(report.checks.map((check) => check.name)).toContain(
@@ -364,6 +365,7 @@ describe("testAuthorizationProvider", () => {
     });
 
     const report = await testAuthorizationProvider(owned);
+
     expect(report.checks.map((check) => check.name)).toEqual(
       expect.arrayContaining([
         "names its versions function as schema.function",
@@ -547,6 +549,7 @@ describe("testAuthorizationProvider", () => {
       "authz.managed_user_ids()",
     ]) {
       const report = await testAuthorizationProvider(managedUsers(template));
+
       expect(report.checks.every((check) => check.ok)).toBe(true);
     }
 

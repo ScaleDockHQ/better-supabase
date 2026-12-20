@@ -66,6 +66,7 @@ describe.skipIf(!live)("drive on the app's file tree", () => {
       ]);
 
       await s.as("member");
+
       expect(await s.hint("better_supabase.drive_get($1)", [launch.id])).toBe(
         "DRIVE_NOT_FOUND",
       );
@@ -75,6 +76,7 @@ describe.skipIf(!live)("drive on the app's file tree", () => {
         projects.id,
         team,
       ]);
+
       expect(
         await s.rows<{ team_id: string; user_id: string | null; role: string }>(
           "select team_id::text, user_id::text, role from large_app.file_node_grant where file_node_id = $1 order by role",
@@ -86,6 +88,7 @@ describe.skipIf(!live)("drive on the app's file tree", () => {
       ]);
 
       await s.as("member");
+
       expect(
         await s.value<Node>("better_supabase.drive_get($1)", [launch.id]),
       ).toMatchObject({ role: "viewer" });

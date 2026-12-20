@@ -113,10 +113,14 @@ describe("consents module", () => {
       .join("\n");
 
     expect(sql).not.toContain("create table");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(CONSENTS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["consents"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "upsert_consent_purpose",

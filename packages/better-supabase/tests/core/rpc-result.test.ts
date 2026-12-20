@@ -69,7 +69,9 @@ describe("rpcFunction", () => {
       schema: "public",
       args: [],
     });
+
     const labelled = rpcFunction(meta, "area", "public", { label: "x" });
+
     expect(labelled).toMatchObject({ returnsSet: true, returns: "record" });
     expect(
       rpcFunction(meta, "area", "public", { label: "x", scale: undefined }),
@@ -87,6 +89,7 @@ describe("rpcFunction", () => {
 
   it("decodes with the picked overload", () => {
     const fn = rpcFunction(meta, "area", "public", { label: "x" });
+
     expect(decodeRpcResult(meta, fn, [{ item_label: "x" }])).toEqual([
       { itemLabel: "x" },
     ]);

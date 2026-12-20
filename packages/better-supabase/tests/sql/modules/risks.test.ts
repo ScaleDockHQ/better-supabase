@@ -25,7 +25,9 @@ const sqlOf = (
 describe("risks module", () => {
   it("reads barriers and cases only with relations installed", () => {
     expect(sqlOf()).not.toContain("'mitigated_by'");
+
     const linked = sqlOf({}, [...BASE, "relations"]);
+
     expect(linked).toContain("'mitigated_by'");
     expect(linked).toContain("'materialized_as'");
   });
@@ -79,11 +81,16 @@ describe("risks module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { risks: { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(RISKS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["risks"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "upsert_risk_matrix",

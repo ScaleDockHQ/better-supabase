@@ -51,13 +51,17 @@ async function call(
 describe("createMcp requiredRoles", () => {
   it("admits callers holding a role at app_metadata.role", async () => {
     const mcp = serverWith(["admin"]);
+
     expect((await call(mcp, { role: "admin" })).status).toBe(200);
+
     const refused = await call(mcp, { role: "member" });
+
     expect(refused.status).toBe(403);
   });
 
   it("reads an array of roles at a custom claim", async () => {
     const mcp = serverWith({ roles: ["support"], claim: "app_metadata.roles" });
+
     expect((await call(mcp, { roles: ["billing", "support"] })).status).toBe(
       200,
     );

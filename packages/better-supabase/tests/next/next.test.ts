@@ -169,6 +169,7 @@ describe("createNext", () => {
       .join("; ");
 
     const response = await bsb.proxy(page({ cookie }));
+
     expect(response.headers.getSetCookie()).toEqual([]);
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(fresh).not.toHaveBeenCalled();
@@ -310,7 +311,9 @@ describe("createNext", () => {
           .every((value) => value.includes("Max-Age=0")),
       ).toBe(true);
       expect(protect).not.toHaveBeenCalled();
+
       const [url, init] = fresh.mock.calls[0]!;
+
       expect(String(url)).toBe(`${PROJECT_URL}/auth/v1/user`);
       expect(new Headers(init?.headers).get("authorization")).toBe(
         `Bearer ${token}`,
@@ -334,6 +337,7 @@ describe("createNext", () => {
       expect(response.headers.get("location")).toBe(
         "https://app.test/login?reason=user_banned",
       );
+
       fresh.mockResolvedValue(banned());
 
       const named = await bsb.proxy(page({ cookie }), {
@@ -346,6 +350,7 @@ describe("createNext", () => {
       expect(named.headers.get("location")).toBe(
         "https://app.test/login?reason=suspended",
       );
+
       fresh.mockImplementation(async () => ended());
 
       const gone = await bsb.proxy(page({ cookie }), {
@@ -429,6 +434,7 @@ describe("createNext", () => {
       await bsb.proxy(page({ cookie }), {
         verifySession: { redirect: "/login", paths: ["/settings"] },
       });
+
       expect(fresh).not.toHaveBeenCalled();
 
       const listed = await bsb.proxy(page({ cookie }), {
@@ -471,6 +477,7 @@ describe("createNext", () => {
       });
 
       const response = await bsb.proxy(request, { before });
+
       expect(before).toHaveBeenCalledWith(request);
       expect(response.headers.get("x-middleware-rewrite")).toBe(
         "https://app.test/nl/dashboard",
@@ -594,6 +601,7 @@ describe("createNext", () => {
       }),
     );
     const sent = new Headers(fresh.mock.calls[0]![1]!.headers);
+
     expect(sent.get("apikey")).toBe("sb_secret_test");
     expect(sent.get("sb-forwarded-for")).toBe("203.0.113.7");
 
@@ -607,6 +615,7 @@ describe("createNext", () => {
         headers: { "x-forwarded-for": "203.0.113.7" },
       }),
     );
+
     expect(new Headers(fresh.mock.calls[0]![1]!.headers).get("apikey")).toBe(
       "sb_publishable_test",
     );
@@ -661,24 +670,30 @@ describe("createNext", () => {
       );
 
     const anonymous = await call("1");
+
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("www-authenticate")).toBe(
       'Bearer realm="supabase"',
     );
 
     const token = await signer.sign({ sub: USER });
+
     expect(await (await call("1", token)).json()).toEqual({
       id: "1",
       user: USER,
     });
+
     const missing = await call("missing", token);
+
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({
       kind: "not_found",
       instance: "/api/customers/missing",
     });
     expect((await call("result", token)).status).toBe(409);
+
     const crash = await call("crash", token);
+
     expect(crash.status).toBe(500);
     expect(crash.headers.get("content-type")).toBe("application/problem+json");
     expect(JSON.stringify(await crash.json())).not.toContain("secret detail");
@@ -739,7 +754,9 @@ describe("createNext", () => {
       new NextRequest("https://app.test/api/x", { headers: mocks.headers }),
       { params: Promise.resolve({}) },
     );
+
     expect(mocks.after).toHaveBeenCalledOnce();
+
     let flushed = false;
     void Promise.resolve(mocks.after.mock.calls[0]![0]()).then(() => {
       flushed = true;
@@ -747,10 +764,13 @@ describe("createNext", () => {
       return true;
     });
     await Promise.resolve();
+
     expect(flushed).toBe(false);
+
     release();
     await betterSupabase.events.settled();
     await Promise.resolve();
+
     expect(flushed).toBe(true);
 
     const action = bsb.action({}, () => {
@@ -761,11 +781,13 @@ describe("createNext", () => {
 
     expect(await action(undefined)).toMatchObject({ ok: true });
     expect(mocks.after).toHaveBeenCalledTimes(2);
+
     release();
     await bsb.route(() => ({ ok: true }))(
       new NextRequest("https://app.test/api/x", { headers: mocks.headers }),
       { params: Promise.resolve({}) },
     );
+
     expect(mocks.after).toHaveBeenCalledTimes(2);
   });
 
@@ -782,11 +804,14 @@ describe("createNext", () => {
     });
 
     await bsb.proxy(page(), { protect });
+
     expect(protect).toHaveBeenCalledOnce();
     expect(mocks.after).toHaveBeenCalledOnce();
+
     release();
     await betterSupabase.events.settled();
     await bsb.proxy(page());
+
     expect(mocks.after).toHaveBeenCalledOnce();
   });
 
@@ -853,10 +878,12 @@ describe("createNext", () => {
       data: { id: "i1", title: "Ship" },
       error: null,
     });
+
     expectTypeOf(created.data).toEqualTypeOf<{
       id: string;
       title: string;
     } | null>();
+
     expect(await create({ title: "" })).toMatchObject({
       ok: false,
       error: { kind: "validation" },
@@ -908,7 +935,9 @@ describe("createNext", () => {
     const created = await create({ title: "Ship" });
 
     expect(created).toEqual({ ok: true, data: { id: "i1" }, error: null });
+
     expectTypeOf(created.data).toEqualTypeOf<{ id: string } | null>();
+
     expect(seen).toEqual([{ id: "i1", title: "Ship", total: 40 }]);
   });
 
@@ -928,6 +957,7 @@ describe("createNext", () => {
     });
 
     mocks.updateTag.mockReset();
+
     expect(await create({})).toMatchObject({ ok: true });
     expect(mocks.updateTag.mock.calls.map(([tag]) => tag)).toEqual([
       "bsb:invoices",
@@ -960,6 +990,7 @@ describe("createNext", () => {
     );
 
     mocks.updateTag.mockReset();
+
     expect(await save({ fail: true })).toMatchObject({ ok: false });
     expect(mocks.updateTag).not.toHaveBeenCalled();
 
@@ -990,6 +1021,7 @@ describe("createNext", () => {
     );
 
     mocks.updateTag.mockReset();
+
     expect(await save({ fail: true })).toMatchObject({ ok: false });
     expect(mocks.updateTag).not.toHaveBeenCalled();
 
@@ -1024,6 +1056,7 @@ describe("createNext", () => {
     );
 
     mocks.updateTag.mockReset();
+
     expect(await save({ fail: true, bad: false })).toMatchObject({ ok: false });
     expect(mocks.updateTag).not.toHaveBeenCalled();
 
@@ -1082,6 +1115,7 @@ describe("createNext", () => {
     mocks.headers = new Headers({
       authorization: `Bearer ${await signer.sign({ sub: USER })}`,
     });
+
     expect(await save({ name: "Acme" })).toEqual({
       ok: true,
       data: { name: "Acme", by: USER },
@@ -1092,6 +1126,7 @@ describe("createNext", () => {
     form.append("name", "Form Co");
     form.append("tags", "a");
     form.append("tags", "b");
+
     expect(await save(form)).toMatchObject({
       ok: true,
       data: { name: "Form Co", tags: ["a", "b"] },
@@ -1124,6 +1159,7 @@ describe("createNext", () => {
     mocks.headers = new Headers({
       authorization: `Bearer ${await signer.sign({ sub: USER })}`,
     });
+
     expect(await save({ name: "Acme" })).toMatchObject({
       ok: false,
       error: { kind: "forbidden", code: "NO_TENANT" },
@@ -1133,6 +1169,7 @@ describe("createNext", () => {
     mocks.headers = new Headers({
       authorization: `Bearer ${await signer.sign({ sub: USER, app_metadata: { tenant_id: "org-1" } })}`,
     });
+
     expect(await save({ name: "Acme" })).toEqual({
       ok: true,
       data: { name: "Acme", tenant: "org-1", kind: "user" },
@@ -1191,8 +1228,11 @@ describe("createNext", () => {
       );
 
     const allowed = await call(true);
+
     expect(await allowed.json()).toEqual({ tenant: "org-1" });
+
     const refused = await call(false);
+
     expect(refused.status).toBe(403);
     expect(handler).toHaveBeenCalledOnce();
   });
@@ -1212,15 +1252,18 @@ describe("createNext", () => {
     expect(await digest(() => bsb.require())).toBe(
       "NEXT_HTTP_ERROR_FALLBACK;404",
     );
+
     vi.stubEnv("__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS", "true");
 
     try {
       expect(await digest(() => bsb.require())).toBe(
         "NEXT_HTTP_ERROR_FALLBACK;401",
       );
+
       mocks.headers = new Headers({
         authorization: `Bearer ${await signer.sign({ sub: USER, tenant_id: "org-1" })}`,
       });
+
       expect(await digest(() => bsb.require({ authorize: () => false }))).toBe(
         "NEXT_HTTP_ERROR_FALLBACK;403",
       );
@@ -1230,6 +1273,7 @@ describe("createNext", () => {
 
     const ctx = await bsb.require({ requireTenant: true });
     const tenant: string = ctx.tenant;
+
     expect(tenant).toBe("org-1");
     expect(ctx.session.kind).toBe("user");
   });
@@ -1240,16 +1284,19 @@ describe("createNext", () => {
       authorization: `Bearer ${await signer.sign({ sub: USER })}`,
     });
     await bsb.cached({ tables: ["customers", "notes"], id: "c1" });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       `bsb:session:${USER}`,
       "bsb:customers",
       "bsb:notes",
       "bsb:customers:c1",
     );
+
     mocks.headers = new Headers({
       authorization: `Bearer ${await signer.sign({ sub: USER, tenant_id: "org-1" })}`,
     });
     await bsb.cached({ tables: ["customers"] });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       `bsb:session:${USER}`,
       "bsb:customers@org-1",
@@ -1271,6 +1318,7 @@ describe("createNext", () => {
     );
 
     await bsb.cached({ readSet: hub });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       `bsb:session:${USER}`,
       "bsb:customers",
@@ -1288,6 +1336,7 @@ describe("createNext", () => {
 
     mocks.headers = new Headers({ authorization: `Bearer ${token}` });
     const session = await bsb.claims();
+
     expect(session).toMatchObject({
       kind: "user",
       user: { id: USER, email: "ada@example.com" },
@@ -1297,6 +1346,7 @@ describe("createNext", () => {
     expect(structuredClone(session)).toEqual(session);
 
     mocks.headers = new Headers({ authorization: "Bearer not-a-jwt" });
+
     expect(await bsb.claims()).toMatchObject({
       kind: "invalid",
       error: { kind: "unauthorized" },
@@ -1320,6 +1370,7 @@ describe("createNext", () => {
     });
 
     mocks.headers = new Headers({ authorization: `Bearer ${aal2}` });
+
     expect(await bsb.claims()).toMatchObject({
       aal: "aal2",
       amr: [{ method: "totp" }, { method: "password" }],
@@ -1336,6 +1387,7 @@ describe("createNext", () => {
       );
 
     const denied = await call(aal1);
+
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({
       kind: "forbidden",
@@ -1346,11 +1398,14 @@ describe("createNext", () => {
 
     const rotate = bsb.action({ aal: "aal2" }, () => "rotated");
     mocks.headers = new Headers({ authorization: `Bearer ${aal1}` });
+
     expect(await rotate(undefined)).toMatchObject({
       ok: false,
       error: { kind: "forbidden", required: "aal2" },
     });
+
     mocks.headers = new Headers({ authorization: `Bearer ${aal2}` });
+
     expect(await rotate(undefined)).toEqual({
       ok: true,
       data: "rotated",
@@ -1483,6 +1538,7 @@ describe("createNext", () => {
     });
 
     const skipped = await bsb.proxy(action, { protect });
+
     expect(protect).not.toHaveBeenCalled();
     expect(skipped.headers.get("x-middleware-next")).toBe("1");
 
@@ -1503,6 +1559,7 @@ describe("createNext", () => {
   it("never refreshes an expiring cookie session, and keeps it valid until exp", async () => {
     const token = await signer.sign({ sub: USER });
     mocks.headers = new Headers({ cookie: cookieFor(token, "refresh-1") });
+
     expect(await bsb.claims()).toMatchObject({ kind: "user" });
     expect(fresh).not.toHaveBeenCalled();
   });
@@ -1522,6 +1579,7 @@ describe("createNext", () => {
 
       const proxied = await debugged.proxy(page());
       const id = proxied.headers.get("x-bsb-request-id")!;
+
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
       expect(proxied.headers.get("x-bsb-stats")).toBe(
         `/api/bsb-stats?id=${id}`,
@@ -1741,6 +1799,7 @@ describe("createNext", () => {
 
   it("collects nothing without debug", async () => {
     const proxied = await bsb.proxy(page());
+
     expect(proxied.headers.get("x-bsb-request-id")).toBeNull();
 
     const reply = await bsb.debugRoute()(
@@ -1765,6 +1824,7 @@ describe("createNext", () => {
       .connect(executor)
       .customers.update("c1", { name: "Acme" })
       .orThrow();
+
     expect(mocks.updateTag).toHaveBeenCalledOnce();
     expect(mocks.revalidateTag.mock.calls).toEqual([
       [tagFor("customers"), { expire: 0 }],
@@ -1773,6 +1833,7 @@ describe("createNext", () => {
     ]);
 
     bsb.tag("customers", "c1");
+
     expect(mocks.cacheTag).toHaveBeenCalledWith(
       "bsb:customers",
       "bsb:customers:c1",
@@ -1781,6 +1842,7 @@ describe("createNext", () => {
     bsb.tags(
       betterSupabase.spec.customers.get("c1", { include: { notes: true } }),
     );
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers",
       "bsb:notes",
@@ -1791,6 +1853,7 @@ describe("createNext", () => {
       betterSupabase.spec.tags.count(),
       betterSupabase.spec.notes.count(),
     ]);
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith("bsb:tags", "bsb:notes");
 
     bsb.tags(
@@ -1799,6 +1862,7 @@ describe("createNext", () => {
         notes: s.notes.list({ include: { customer: true } }),
       })),
     );
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers",
       "bsb:notes",
@@ -1813,6 +1877,7 @@ describe("createNext", () => {
     ) => FunctionSpec;
 
     bsb.tags(payload({}, { tables: ["customers", "notes"] }), { tenant: "t1" });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers@t1",
       "bsb:customers@*",
@@ -1821,6 +1886,7 @@ describe("createNext", () => {
     );
 
     bsb.tags([payload({}), betterSupabase.spec.tags.count()]);
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith("bsb:tags");
   });
 
@@ -1836,6 +1902,7 @@ describe("createNext", () => {
       .connect(executor)
       .customers.update("c1", { name: "Acme" })
       .orThrow();
+
     expect(mocks.updateTag.mock.calls).toEqual([
       [tagFor("customers")],
       ["bsb:customers@*"],
@@ -1853,6 +1920,7 @@ describe("createNext", () => {
       .connect(executor, { tenant: "t1" })
       .customers.update("c1", { name: "Acme" })
       .orThrow();
+
     expect(mocks.updateTag.mock.calls).toEqual([
       ["bsb:customers"],
       ["bsb:customers@t1"],
@@ -1861,11 +1929,14 @@ describe("createNext", () => {
     expect(mocks.updateTag.mock.calls.flat()).not.toContain("bsb:customers@t2");
 
     bsb.tag("customers", undefined, { tenant: "t1" });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers@t1",
       "bsb:customers@*",
     );
+
     bsb.tags(betterSupabase.spec.customers.get("c1"), { tenant: "t1" });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers@t1",
       "bsb:customers@*",
@@ -1877,6 +1948,7 @@ describe("createNext", () => {
 
     // A read across tenants carries the table tag, which t1's update above invalidated.
     bsb.tag("customers", undefined, { tenant: "*" });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers",
       "bsb:customers@*",
@@ -1920,6 +1992,7 @@ describe("next.liveCount", () => {
     const run = vi.fn(() => AsyncResult.ok(4));
     const before = Date.now();
     const seed = await bsb.liveCount(spec, { $run: run });
+
     expect(seed).toEqual({ spec, count: 4, at: expect.any(Number) });
     expect(seed.at).toBeGreaterThanOrEqual(before);
     expect(JSON.parse(JSON.stringify(seed))).toEqual(seed);
@@ -2054,6 +2127,7 @@ describe("read replicas", () => {
       mocks.setCookie.mockReset();
       mocks.after.mockReset();
       const action = bsb.action({}, (_input, ctx) => writeThenRedirect(ctx));
+
       await expect(action(undefined)).rejects.toMatchObject({
         digest: expect.stringContaining("NEXT_REDIRECT"),
       });
@@ -2063,11 +2137,13 @@ describe("read replicas", () => {
         expect.objectContaining({ maxAge: 2 }),
       );
       expect(mocks.after).toHaveBeenCalledOnce();
+
       release();
 
       mocks.setCookie.mockReset();
       mocks.after.mockReset();
       const route = bsb.route((_request, ctx) => writeThenRedirect(ctx));
+
       await expect(
         route(
           new NextRequest("https://app.test/api/customers", {
@@ -2085,6 +2161,7 @@ describe("read replicas", () => {
         expect.objectContaining({ maxAge: 2 }),
       );
       expect(mocks.after).toHaveBeenCalledOnce();
+
       release();
     } finally {
       fetch.mockRestore();

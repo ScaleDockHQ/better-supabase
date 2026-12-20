@@ -84,6 +84,7 @@ describe.skipIf(!live)("audit block", () => {
 
       // With the read policy, a member reads only their own tenant.
       await s.asRole(owner);
+
       expect(
         await lines(exportAuditLog(s.sql, { organizationId: other })),
       ).toEqual([]);
@@ -179,8 +180,10 @@ describe.skipIf(!live)("audit block", () => {
           workspace_name: null,
         },
       ]);
+
       const audit = createAudit({ transport: sqlTransport(s.sql) });
       const page = await audit.list({ limit: 10 }).orThrow();
+
       expect(
         page.entries.map(
           ({ eventType, category, outcome, scope, actorKind }) => ({
@@ -246,6 +249,7 @@ describe.skipIf(!live)("audit block", () => {
           `better_supabase.audit_event_trusted(event_type => 'role.direct', actor_kind => 'support')`,
         ),
       ).toMatch(/permission denied for function audit_event_trusted/);
+
       await s.service();
 
       const rows = await s.rows<Record<string, unknown>>(
@@ -391,12 +395,15 @@ describe.skipIf(!live)("audit block", () => {
       const staff = await s.user("staff");
       const member = await s.user("member");
       await s.asRole(staff, { act: { sub: staff.id, kind: "support" } });
+
       await expect(
         audit.record({ eventType: "member.viewed" }).orThrow(),
       ).rejects.toMatchObject({ error: { hint: "ACTOR_READ_ONLY" } });
+
       await s.asRole(member);
       await audit.record({ eventType: "invoice.sent" }).orThrow();
       await s.service();
+
       expect(
         await s.rows(
           `select event_type, actor_kind, actor_is_platform_admin from ${log} order by id`,
@@ -627,6 +634,7 @@ describe.skipIf(!live)("audit block", () => {
       expect(third.total).toBe(3);
 
       const details = await audit.reveal(first.entries[0]!.id).orThrow();
+
       expect(details.entry).toBe(first.entries[0]!.id);
       expect(details.metadata ?? details.changes).toBeDefined();
 
@@ -635,6 +643,7 @@ describe.skipIf(!live)("audit block", () => {
       ).text();
 
       const rows = csv.trim().split("\r\n");
+
       // The three events and the audit.revealed entry the reveal wrote.
       expect(rows).toHaveLength(5);
       expect(rows[0]!.startsWith("id,occurredAt,op,eventType")).toBe(true);
@@ -726,10 +735,13 @@ describe.skipIf(!live)("audit block", () => {
       expect(exported.entries[0]?.metadata).toEqual({ entries: ids });
 
       await s.asRole(outsider);
+
       expect(
         (await audit.list({ organizationId: organization }).orThrow()).entries,
       ).toEqual([]);
+
       const hidden = await audit.reveal(first.entries[0]!.id);
+
       expect(hidden.ok ? undefined : hidden.error).toMatchObject({
         kind: "not_found",
         hint: "AUDIT_ENTRY_NOT_FOUND",

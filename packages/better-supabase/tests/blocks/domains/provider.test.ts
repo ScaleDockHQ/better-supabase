@@ -436,6 +436,7 @@ describe("vercelDomainProvider DNS verdict", () => {
     );
 
     await broken.add(HOST).orThrow();
+
     expect(await broken.status(HOST).orThrow()).toEqual({
       hostname: HOST,
       verified: true,
@@ -460,6 +461,7 @@ describe("vercelDomainProvider DNS verdict", () => {
     );
 
     await provider.add(HOST).orThrow();
+
     expect(
       (await provider.status(HOST).orThrow())?.misconfigured,
     ).toBeUndefined();

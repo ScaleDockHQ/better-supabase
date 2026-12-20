@@ -32,6 +32,7 @@ describe.skipIf(!live)("leave", () => {
       const leave = createLeave({ transport: sqlTransport(s.sql) });
 
       await s.as(ada);
+
       expect(
         await leave
           .saveType({
@@ -86,6 +87,7 @@ describe.skipIf(!live)("leave", () => {
       ).toBe(0);
 
       await s.as(stranger);
+
       expect(
         await leave
           .request({
@@ -174,6 +176,7 @@ describe.skipIf(!live)("leave", () => {
       ]);
 
       await s.as(ada);
+
       expect(
         (
           await leave
@@ -253,6 +256,7 @@ describe.skipIf(!live)("leave", () => {
           },
         })
         .orThrow();
+
       expect(
         await leave
           .closePeriod({ organizationId: tenant, period: 2026 })

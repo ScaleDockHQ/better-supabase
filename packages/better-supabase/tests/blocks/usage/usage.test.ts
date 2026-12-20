@@ -36,6 +36,7 @@ describe("batches", () => {
     }));
 
     const usage = createUsage({ transport });
+
     expect(
       await usage
         .consumeMany({
@@ -57,9 +58,11 @@ describe("batches", () => {
       check: true,
       source: "s",
     });
+
     await usage
       .recordMany({ organizationId: "org", entries: [{ meter: "a" }] })
       .orThrow();
+
     expect(calls[1]![2]).toMatchObject({ check: false });
     expect(
       await createUsage(fakeTransport(() => ({ recorded: false })))
@@ -113,6 +116,7 @@ describe("usage history", () => {
         actor: "u1",
       })
       .orThrow();
+
     expect(calls[0]![2]).toEqual({
       tenant: "org",
       meter: "tokens",
@@ -146,14 +150,18 @@ describe("usage history", () => {
       source: undefined,
       metadata: {},
     });
+
     await usage.history({ organizationId: "org" }).orThrow();
+
     expect(calls[2]![2]).toMatchObject({ max_rows: 100 });
     expect(
       await usage
         .breakdown({ organizationId: "org", meter: "tokens" })
         .orThrow(),
     ).toEqual([{ actor: "u1", source: undefined, quantity: 3.5 }]);
+
     const empty = createUsage(fakeTransport(() => null));
+
     expect(await empty.history({ organizationId: "org" }).orThrow()).toEqual(
       [],
     );
@@ -172,11 +180,13 @@ describe("createUsage", () => {
     }));
 
     const usage = createUsage({ transport, schema: "app" });
+
     expect(
       await usage
         .record({ organizationId: "org", meter: "api_calls" })
         .orThrow(),
     ).toEqual({ recorded: true, today: 4, used: 40 });
+
     await usage
       .consume({
         organizationId: "org",
@@ -185,6 +195,7 @@ describe("createUsage", () => {
         idempotencyKey: "k",
       })
       .orThrow();
+
     expect(calls).toEqual([
       [
         "app",
@@ -226,7 +237,9 @@ describe("createUsage", () => {
       period: "week",
     });
     expect(status.resetsAt.toString()).toBe("2026-10-12T00:00:00Z");
+
     limit = null;
+
     expect(
       await usage
         .remaining({ organizationId: "org", meter: "api_calls" })
@@ -263,6 +276,7 @@ describe("createUsage", () => {
     ]);
 
     const overview = await createUsage({ transport }).overview("org").orThrow();
+
     expect(calls).toEqual([
       ["better_supabase", "usage_overview", { tenant: "org" }],
     ]);
@@ -733,6 +747,7 @@ describe("purge", () => {
     );
 
     const usage = createUsage({ transport });
+
     expect(
       await usage.purgeHistory({ olderThan: "90 days", batch: 10 }).orThrow(),
     ).toBe(5);
@@ -793,6 +808,7 @@ describe("quotas", () => {
         period: "day",
       })
       .orThrow();
+
     expect(
       await usage
         .removeQuota({ meter: "ai.input_tokens", organizationId: "o1" })

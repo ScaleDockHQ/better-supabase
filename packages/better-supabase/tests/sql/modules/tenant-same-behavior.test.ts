@@ -165,6 +165,7 @@ describe("same_tenant on a database", { timeout: 60_000 }, () => {
     ).toContain("must reference a row of");
 
     await run("rollback");
+
     expect(await sameTenantPart()).toContain("create constraint trigger");
   });
 });

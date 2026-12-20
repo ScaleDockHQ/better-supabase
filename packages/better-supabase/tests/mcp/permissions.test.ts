@@ -139,7 +139,9 @@ describe("toolPermission", () => {
     expect(toolPermission(operations, "blank", "export")).toBe("export");
     expect(toolPermission(operations, "open", undefined)).toBeUndefined();
     expect(toolPermission(undefined, "export", "export")).toBe("export");
+
     const ref = { key: "export" };
+
     expect(toolPermission({}, "export", ref)).toBe(ref);
     expect(toolPermission(operations, "export", ref)).toBe("reports.export");
   });
@@ -347,6 +349,7 @@ describe("createMcp authorizer", () => {
 
   it("lists the tools the caller may call or may call with an approval", async () => {
     const { result } = await send("tools/list");
+
     expect((result["tools"] as { name: string }[]).map((t) => t.name)).toEqual([
       "export",
       "invite",
@@ -356,8 +359,11 @@ describe("createMcp authorizer", () => {
 
   it("checks the permission on a call, with the approval as a tool error", async () => {
     const exported = await send("tools/call", { name: "export" });
+
     expect(exported.result["structuredContent"]).toEqual({ exported: true });
+
     const invited = await send("tools/call", { name: "invite" });
+
     expect(invited.result["isError"]).toBe(true);
     expect(invited.result["structuredContent"]).toMatchObject({
       code: "APPROVAL_REQUIRED",
@@ -470,12 +476,14 @@ describe("createMcp authorizer", () => {
     expect((await list()).result.tools.map((tool) => tool.name)).toEqual([
       "open",
     ]);
+
     await list();
 
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]?.[0]).toContain(
       "createMcp: export has a permission",
     );
+
     warn.mockRestore();
   });
 

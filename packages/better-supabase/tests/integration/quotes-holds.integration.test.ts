@@ -125,15 +125,18 @@ describe.skipIf(!live)("quote stock holds in Postgres", () => {
     expect(await reserved()).toBe(3);
 
     await call("better_supabase.revise_quote($1)", [id]);
+
     expect((await holds(first))[0]?.status).toBe("released");
     expect(await reserved()).toBe(0);
 
     await call("better_supabase.send_quote($1)", [id]);
     const [, second = ""] = await versions(id);
+
     expect((await holds(second))[0]?.status).toBe("open");
     expect(await holds(first)).toHaveLength(1);
 
     await call("better_supabase.withdraw_quote($1)", [id]);
+
     expect((await holds(second))[0]?.status).toBe("released");
     expect(await reserved()).toBe(0);
   });
@@ -147,6 +150,7 @@ describe.skipIf(!live)("quote stock holds in Postgres", () => {
     await call("better_supabase.decide_quote($1, 'accepted', null, 'Ana')", [
       id,
     ]);
+
     expect((await holds(version))[0]?.status).toBe("open");
 
     const order = await call<{ id: string }>(
@@ -180,6 +184,7 @@ describe.skipIf(!live)("quote stock holds in Postgres", () => {
     );
     await call("better_supabase.expire_quotes()");
     await session.as(owner);
+
     expect((await holds(version))[0]?.status).toBe("released");
   });
 });

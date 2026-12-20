@@ -782,6 +782,7 @@ describe("bundle", () => {
       "dist/next/auth-gate/user.js",
     ]) {
       const source = await readFile(join(PACKAGE, file), "utf-8");
+
       expect(source.startsWith('"use client";')).toBe(true);
     }
   });
@@ -861,6 +862,7 @@ describe("bundle", () => {
     );
 
     const lazy = closures.get("./next/proxy")!;
+
     expect(lazy.externals).toContain("@supabase/supabase-js");
   });
 
@@ -907,6 +909,7 @@ describe("bundle", () => {
 
   it("keeps /query framework-neutral", () => {
     const externals = closures.get("./query")?.externals ?? [];
+
     expect(
       externals.filter(
         (name) =>
@@ -957,6 +960,7 @@ export const save = bsb.action(
 
   it("imports stripe statically from /stripe and keeps the optional peer loader native", async () => {
     const { externals, files } = closures.get("./stripe")!;
+
     expect(externals).toContain("stripe");
 
     const sources = await Promise.all(
@@ -976,7 +980,9 @@ export const save = bsb.action(
     ];
 
     expect(nativeTarget).toBeDefined();
+
     const nativeSource = await readFile(nativeTarget!, "utf-8");
+
     expect(nativeSource).not.toMatch(/\bimport\s*\(/);
   });
 

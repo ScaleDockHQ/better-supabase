@@ -79,6 +79,7 @@ describe.skipIf(!live)("search", () => {
           ('n4', $2, 'Revenue of another company', null, false)`,
         [tenant, other],
       );
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.search_documents)",
@@ -93,6 +94,7 @@ describe.skipIf(!live)("search", () => {
 
       await s.asRole(member);
       const revenue = await search("revenue");
+
       expect(revenue.map((hit) => hit.subjectId)).toEqual(["n1", "n2"]);
       expect(revenue[0]).toMatchObject({
         subjectType: "note",
@@ -122,6 +124,7 @@ describe.skipIf(!live)("search", () => {
         "update search_it.notes set deleted_at = now() where id = 'n1'",
       );
       await s.asRole(member);
+
       expect((await search("revenue")).map((hit) => hit.subjectId)).toEqual([
         "n2",
       ]);
@@ -133,6 +136,7 @@ describe.skipIf(!live)("search", () => {
       );
       await s.client.query("delete from search_it.notes where id = 'n2'");
       await s.asRole(member);
+
       expect((await search("revenue")).map((hit) => hit.subjectId)).toEqual([
         "n1",
       ]);
@@ -143,6 +147,7 @@ describe.skipIf(!live)("search", () => {
       expect(
         await s.value("better_supabase.search_star('note', 'n1', true)"),
       ).toBe(true);
+
       await s.value("better_supabase.search_touch('note', 'n3')");
 
       const recents = await s.value<{ subjectId: string; title: string }[]>(
@@ -157,23 +162,29 @@ describe.skipIf(!live)("search", () => {
       );
 
       expect(favorites.map((item) => item.subjectId)).toEqual(["n1"]);
+
       await s.value("better_supabase.search_star('note', 'n1', false)");
+
       expect(await s.value("better_supabase.search_favorites()")).toEqual([]);
 
       await s.asRole("anon");
+
       expect(await s.hint("better_supabase.search($1)", ["revenue"])).toMatch(
         /permission denied/,
       );
+
       await s.client.query("reset role");
       await s.client.query(
         "select set_config('request.jwt.claims', '{\"role\":\"authenticated\"}', true)",
       );
+
       expect(await s.hint("better_supabase.search_touch('note', 'n1')")).toBe(
         "SEARCH_SIGNED_OUT",
       );
 
       const client = createSearch({ transport: sqlTransport(s.sql) });
       await s.asRole(member);
+
       expect(
         (
           await client
@@ -209,10 +220,12 @@ describe.skipIf(!live)("search", () => {
         },
       ]);
       await s.asRole(member);
+
       expect(await client.search({ q: "revenue" }).orThrow()).toEqual([]);
 
       await s.service();
       await s.client.query("truncate better_supabase.search_documents");
+
       expect(await s.value("better_supabase.search_reindex('note')")).toBe(3);
       expect(
         await client.remove({ subjectType: "note", subjectId: "n1" }).orThrow(),
@@ -272,18 +285,23 @@ describe.skipIf(!live)("search", () => {
         );
 
       const first = await page(null, null);
+
       expect(first.items.map((item) => item.subjectId)).toEqual([
         "p1",
         "p2",
         "p3",
       ]);
+
       const second = await page(null, first.nextCursor);
+
       expect(second.items.map((item) => item.subjectId)).toEqual([
         "p4",
         "p6",
         "p7",
       ]);
+
       const open = await page(null, null, { status: "open" });
+
       expect(open.items.map((item) => item.subjectId)).toEqual([
         "p3",
         "p6",
@@ -294,6 +312,7 @@ describe.skipIf(!live)("search", () => {
 
       const ranked = await page("page note", null);
       const rest = await page("page note", ranked.nextCursor);
+
       expect(
         new Set([...ranked.items, ...rest.items].map((item) => item.subjectId))
           .size,
@@ -339,7 +358,9 @@ describe.skipIf(!live)("search", () => {
         "a",
         "b",
       ]);
+
       const client = createSearch({ transport: sqlTransport(s.sql) });
+
       expect(
         await client
           .embedPending({
@@ -371,6 +392,7 @@ describe.skipIf(!live)("search", () => {
       await s.client.query(
         "update search_it.notes set title = 'Invoice layout' where id = 'a'",
       );
+
       expect(
         (
           await s.value<{ subjectId: string }[]>(
@@ -467,7 +489,9 @@ grant select on search_src_it.customers to authenticated;`);
           .search({ q: "gone", query: { organizationId: tenant } })
           .orThrow(),
       ).toEqual([]);
+
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.search_documents where subject_id = $1)",

@@ -110,6 +110,7 @@ describe.skipIf(!live)("credits", () => {
       });
 
       await s.asRole(outsider);
+
       expect(await credits.balance()).toMatchObject({
         ok: false,
         error: { hint: "CREDITS_FORBIDDEN" },
@@ -121,6 +122,7 @@ describe.skipIf(!live)("credits", () => {
       ).toBe(0);
 
       await s.service();
+
       expect(
         await s.value<number>(
           `(select count(*)::integer from better_supabase.outbox_events

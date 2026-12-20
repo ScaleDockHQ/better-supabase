@@ -67,6 +67,7 @@ describe.skipIf(!live)("api-keys", () => {
       });
 
       await s.as(outsider);
+
       expect(
         await keys.create({
           name: "X",
@@ -97,7 +98,9 @@ describe.skipIf(!live)("api-keys", () => {
       expect(
         (await keys.list(organization).orThrow()).map((k) => k.name).toSorted(),
       ).toEqual(["CI", "Mine"]);
+
       await s.as(member);
+
       expect(
         (await keys.list(organization).orThrow()).map((k) => k.name),
       ).toEqual(["Mine"]);
@@ -108,16 +111,21 @@ describe.skipIf(!live)("api-keys", () => {
 
       // Verification runs as the service role and counts requests.
       await s.service();
+
       expect(await keys.verify(ci.token).orThrow()).toMatchObject({
         status: "ok",
         key: { id: ci.key.id, scopes: ["*"] },
       });
+
       await keys.verify(ci.token).orThrow();
+
       expect(await keys.verify(ci.token).orThrow()).toMatchObject({
         status: "rate_limited",
         limit: 2,
       });
+
       const tampered = `${ci.token.slice(0, -1)}${ci.token.endsWith("x") ? "y" : "x"}`;
+
       expect(await keys.verify(tampered).orThrow()).toEqual({
         status: "invalid",
       });
@@ -127,7 +135,9 @@ describe.skipIf(!live)("api-keys", () => {
           [ci.key.id],
         ),
       ).toBe(true);
+
       await s.asRole(owner);
+
       expect(
         await s.hint(
           "select better_supabase.verify_api_key('0123456789abcdef', $1)",
@@ -155,40 +165,52 @@ describe.skipIf(!live)("api-keys", () => {
 
       expect(rotated.key.rotatedFrom).toBe(personal.key.id);
       expect(rotated.key.state).toBe("active");
+
       const during = await keys.list(organization).orThrow();
+
       expect(during.find((k) => k.id === personal.key.id)).toMatchObject({
         state: "grace",
         successorId: rotated.key.id,
       });
+
       await s.service();
+
       expect(await keys.verify(personal.token).orThrow()).toMatchObject({
         status: "ok",
       });
       expect(await keys.verify(rotated.token).orThrow()).toMatchObject({
         status: "ok",
       });
+
       await s.client.query(
         "update auth.users set banned_until = now() + interval '1 day' where id = $1",
         [member.id],
       );
+
       expect(await keys.verify(rotated.token).orThrow()).toEqual({
         status: "invalid",
       });
+
       await s.client.query(
         "update auth.users set banned_until = now() - interval '1 minute' where id = $1",
         [member.id],
       );
+
       expect(await keys.verify(rotated.token).orThrow()).toMatchObject({
         status: "ok",
       });
+
       await s.as(owner);
+
       expect(await keys.revoke(personal.key.id).orThrow()).toBe(true);
       expect(
         (await keys.list(organization).orThrow()).find(
           (k) => k.id === personal.key.id,
         )?.state,
       ).toBe("revoked");
+
       await s.service();
+
       expect(await keys.verify(personal.token).orThrow()).toEqual({
         status: "invalid",
       });
@@ -198,6 +220,7 @@ describe.skipIf(!live)("api-keys", () => {
         "delete from better_supabase.memberships where user_id = $1",
         [member.id],
       );
+
       expect(await keys.verify(rotated.token).orThrow()).toEqual({
         status: "invalid",
       });
@@ -210,6 +233,7 @@ describe.skipIf(!live)("api-keys", () => {
           scopes: ["deals:read"],
         },
       });
+
       expect(await s.value("better_supabase.has_scope('deals:read')")).toBe(
         true,
       );
@@ -219,7 +243,9 @@ describe.skipIf(!live)("api-keys", () => {
       expect(await s.value("better_supabase.api_key_tenant()")).toBe(
         organization,
       );
+
       await s.as(owner);
+
       expect(await s.value("better_supabase.has_scope('anything')")).toBe(true);
       expect(await s.value("better_supabase.api_key_tenant()")).toBeNull();
     } finally {
@@ -241,17 +267,20 @@ describe.skipIf(!live)("api-keys", () => {
       const keys = createApiKeys({ transport: sqlTransport(s.sql) });
 
       await s.as(both);
+
       expect(await keys.create({ name: "All", personal: true })).toMatchObject({
         ok: false,
         error: { kind: "forbidden", hint: "API_KEY_FORBIDDEN" },
       });
 
       await s.as(member);
+
       expect(
         (await keys.create({ name: "All", personal: true }).orThrow()).key,
       ).toMatchObject({ userId: member.id });
 
       await s.as(outsider);
+
       expect(
         (await keys.create({ name: "Own", personal: true }).orThrow()).key,
       ).toMatchObject({ userId: outsider.id });

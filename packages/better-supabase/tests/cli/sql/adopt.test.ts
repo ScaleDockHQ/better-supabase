@@ -62,6 +62,7 @@ const MEMBERS = table("team_members", {
 describe("proposeAdoption", () => {
   it("maps a block onto tables under its default names, guessing renamed columns", async () => {
     const proposal = await proposeAdoption("teams", [TEAMS, MEMBERS]);
+
     expect(proposal.errors).toEqual([]);
     expect(proposal.entry).toEqual({
       tables: { teams: "public.teams", members: "public.team_members" },
@@ -99,6 +100,7 @@ describe("proposeAdoption", () => {
     });
 
     const proposal = await proposeAdoption("organizations", [organizations]);
+
     expect(proposal.errors).toEqual([]);
     expect(proposal.entry.columns?.["organizations"]).toMatchObject({
       createdBy: null,
@@ -271,7 +273,9 @@ describe("proposeAdoption", () => {
     expect((await proposeAdoption("teams", [])).errors).toEqual([
       "None of the teams tables (teams, team_members) is in the database. Pass yours with --tables.",
     ]);
+
     const unrelated = table("invoices", { total: "numeric" });
+
     expect(
       (
         await proposeAdoption("teams", [unrelated, TEAMS, MEMBERS], {

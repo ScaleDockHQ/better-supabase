@@ -58,9 +58,11 @@ describe("batchFunction", () => {
 describe("partition helpers", () => {
   it("names and creates the default partition only for a partitioned table", () => {
     const name = defaultPartitionName({ schema: "app", name: "events" });
+
     expect(name).toBe('"app"."events_default"');
 
     const sql = defaultPartition('"app"."events"', name);
+
     expect(sql).toContain("c.relkind from pg_catalog.pg_class c");
     expect(sql).toContain(
       'create table if not exists "app"."events_default" partition of "app"."events" default;',

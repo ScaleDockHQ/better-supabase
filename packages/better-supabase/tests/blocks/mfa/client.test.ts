@@ -87,10 +87,12 @@ describe("createMfaController", () => {
     );
 
     await flush();
+
     expect(view().factors).toEqual([]);
     expect(view().level).toBe("aal1");
 
     const enrolled = await view().enroll({ name: "Phone" });
+
     expect(enrolled.ok && enrolled.data.qrCode).toBe("data:qr");
     expect(mfa.enroll).toHaveBeenCalledWith({
       factorType: "totp",
@@ -103,6 +105,7 @@ describe("createMfaController", () => {
     ]);
 
     const wrong = await view().verify("000000");
+
     expect(wrong.ok).toBe(false);
     expect(view().error).toMatchObject({
       kind: "invalid_input",
@@ -111,10 +114,12 @@ describe("createMfaController", () => {
     expect(view().enrollment).toBeDefined();
 
     const verified = await view().verify("123456");
+
     expect(verified.ok && verified.data.level).toBe("aal2");
     expect(view().enrollment).toBeUndefined();
     expect(view().level).toBe("aal2");
     expect(view().factors?.[0]?.verified).toBe(true);
+
     unmount();
   });
 
@@ -128,11 +133,15 @@ describe("createMfaController", () => {
     await flush();
     await view().enroll();
     await view().cancel();
+
     expect(mfa.unenroll).toHaveBeenCalledWith({ factorId: "f1" });
     expect(view().enrollment).toBeUndefined();
+
     const removed = await view().unenroll("f0");
+
     expect(removed.ok).toBe(true);
     expect(view().factors).toEqual([]);
+
     unmount();
   });
 
@@ -142,7 +151,9 @@ describe("createMfaController", () => {
     );
 
     const result = await view().verify("123456");
+
     expect(!result.ok && result.error.kind).toBe("invalid_input");
+
     unmount();
   });
 });
@@ -156,16 +167,20 @@ describe("createStepUpController", () => {
     );
 
     await flush();
+
     expect(view().factors?.map((each) => each.id)).toEqual(["f0"]);
     expect(view().satisfied).toBe(false);
     expect(view().nextLevel).toBe("aal2");
+
     const result = await view().verify({ code: "123456" });
+
     expect(result.ok).toBe(true);
     expect(mfa.challengeAndVerify).toHaveBeenCalledWith({
       factorId: "f0",
       code: "123456",
     });
     expect(view().satisfied).toBe(true);
+
     unmount();
   });
 
@@ -176,8 +191,10 @@ describe("createStepUpController", () => {
 
     await flush();
     const result = await view().verify({ code: "123456" });
+
     expect(result.ok).toBe(false);
     expect(view().error?.kind).toBe("invalid_input");
+
     unmount();
   });
 });
@@ -207,11 +224,17 @@ describe("MFA read failures", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ message: "Auth request failed" });
+
     view().dismiss();
+
     expect(view().error).toBeUndefined();
+
     await view().cancel();
+
     expect(mfa.unenroll).not.toHaveBeenCalled();
+
     unmount();
   });
 
@@ -227,7 +250,9 @@ describe("MFA read failures", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ message: "Auth request failed" });
+
     unmount();
   });
 
@@ -243,16 +268,22 @@ describe("MFA read failures", () => {
     );
 
     await flush();
+
     expect(view().error).toMatchObject({ message: "Auth request failed" });
+
     view().dismiss();
+
     expect(view().error).toBeUndefined();
+
     mfa.getAuthenticatorAssuranceLevel.mockResolvedValueOnce({
       data: null,
       error: failing,
     } as never);
     void view().refresh();
     await flush();
+
     expect(view().error).toMatchObject({ message: "Auth request failed" });
+
     unmount();
   });
 });

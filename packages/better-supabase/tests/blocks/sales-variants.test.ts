@@ -92,7 +92,9 @@ describe("order variants", () => {
         .setVariant({ orderId: "q2", variantOf: "q1", label: "Option B" })
         .orThrow(),
     ).toMatchObject({ id: "q2", variantOf: "q1" });
+
     await orders.setVariant({ orderId: "q2", variantOf: null }).orThrow();
+
     expect(t.calls.at(-1)?.[1]).toStrictEqual({
       id: "q2",
       variant_of: null,

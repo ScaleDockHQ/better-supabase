@@ -26,31 +26,42 @@ describe("createQuestionnaireController", () => {
   it("walks the steps and shows issues by field", () => {
     const { render } = mount();
     let view = render();
+
     expect(view).toMatchObject({
       isFirst: true,
       isLast: false,
       submitting: false,
     });
     expect(view.steps.map((step) => step.key)).toEqual(["contact", "extra"]);
+
     view.next();
     view = render();
+
     expect(view.issues).toEqual({
       name: ["is required"],
       email: ["is required"],
     });
+
     view.setAnswer({ key: "name", value: "Ada" });
     view.setAnswer({ key: "email", value: "ada@example.com" });
     view = render();
+
     expect(view.issues).toEqual({});
+
     view.next();
     view = render();
+
     expect(view.step?.key).toBe("extra");
     expect(view.isLast).toBe(true);
+
     view.back();
     view = render();
+
     expect(view.step?.key).toBe("contact");
+
     view.goTo("extra");
     view = render();
+
     expect(view.step?.key).toBe("extra");
   });
 
@@ -64,6 +75,7 @@ describe("createQuestionnaireController", () => {
     });
 
     const view = render();
+
     expect(await view.submit()).toBe(true);
     expect(onSubmit).toHaveBeenCalledWith({
       name: "Ada",
@@ -74,17 +86,26 @@ describe("createQuestionnaireController", () => {
 
   it("keeps every issue of a failed submit until the field changes", async () => {
     const { render, onSubmit } = mount();
+
     expect(await render().submit()).toBe(false);
     expect(onSubmit).not.toHaveBeenCalled();
+
     let view = render();
+
     expect(Object.keys(view.issues)).toEqual(["name", "email"]);
+
     view.setAnswer({ key: "name", value: "Ada" });
     view = render();
+
     expect(Object.keys(view.issues)).toEqual(["email"]);
+
     view.reset({ name: "Bo" });
     view = render();
+
     expect(view).toMatchObject({ answers: { name: "Bo" }, issues: {} });
+
     view.reset();
+
     expect(render().answers).toEqual({});
   });
 

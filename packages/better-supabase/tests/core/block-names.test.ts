@@ -71,7 +71,9 @@ describe("blockNames", () => {
         data: { active_organization_id: "w2" },
       },
     ]);
+
     const kept = { workspace_id: "w1" };
+
     expect((await call({}, "list_comments", kept)).result).toBe(kept);
   });
 });

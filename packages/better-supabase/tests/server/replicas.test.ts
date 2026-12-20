@@ -72,15 +72,20 @@ describe("routedExecutor", () => {
       {},
       { ...context, schema: "public", get: true },
     );
+
     expect(state.pinned).toBe(false);
+
     await executor.execute(insert, context);
+
     expect(state).toMatchObject({ pinned: true, wrote: true });
+
     await executor.execute(select, context);
     await executor.rpc!(
       "stats",
       {},
       { ...context, schema: "public", get: true },
     );
+
     expect(calls).toEqual([
       "replica:select",
       "replica:rpc:stats:get",
@@ -101,13 +106,17 @@ describe("routedExecutor", () => {
     );
 
     await failing.execute(insert, context);
+
     expect(state.pinned).toBe(false);
+
     await failing.rpc!("touch", {}, { ...context, schema: "public" });
+
     expect(state.pinned).toBe(true);
   });
 
   it("inherits a pin from the cookie until it expires", () => {
     const now = 1_000_000;
+
     expect(replicaState(now + 1, now)).toMatchObject({
       pinned: true,
       wrote: false,
@@ -165,6 +174,7 @@ describe("createServer read URL", () => {
       .create({ name: "Acme", organizationId: "o1" }, { select: ["id"] })
       .orThrow();
     await ctx.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(ctx.replica).toMatchObject({ pinned: true, wrote: true });
 
     const pinned = await server.context(
@@ -172,6 +182,7 @@ describe("createServer read URL", () => {
     );
 
     await pinned.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(pinned.replica).toMatchObject({ pinned: true, wrote: false });
 
     expect(seen).toEqual([
@@ -192,6 +203,7 @@ describe("createServer read URL", () => {
       const server = createServer(createSupabase(schema), options);
       const ctx = await server.context(new Request("https://app.test/"));
       await ctx.db.customers.list({ select: ["id"] }).orThrow();
+
       expect(ctx.replica).toBeUndefined();
     }
 

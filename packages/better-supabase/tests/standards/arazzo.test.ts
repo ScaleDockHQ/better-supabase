@@ -61,6 +61,7 @@ describe.each([
 
   it("the schema rejects a workflow without steps", () => {
     const document = minimal(pin);
+
     expect(
       problems(validatorFor(file), {
         ...document,

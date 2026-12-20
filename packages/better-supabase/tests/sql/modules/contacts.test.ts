@@ -15,6 +15,7 @@ const sqlOf = (
 describe("parties module", () => {
   it("renders the tables, dedupe indexes and functions", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       'create table "better_supabase"."companies"',
     );
@@ -32,6 +33,7 @@ describe("parties module", () => {
 
   it("adds extra columns to companies only and writes them on save", () => {
     const sql = sqlOf({ extraColumns: { segment: "text" } });
+
     expect(unnamedChecks(sql)).toContain(
       'alter table "better_supabase"."companies" add column "segment" text;',
     );
@@ -74,6 +76,7 @@ describe("parties module, custom mode", () => {
 describe("parties module identities", () => {
   it("keeps one person per address on a channel", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       'create table "better_supabase"."person_identities"',
     );
@@ -88,6 +91,7 @@ describe("parties module identities", () => {
 
   it("resolves people for other blocks only", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       'revoke execute on function "better_supabase"."resolve_person"(uuid, jsonb) from public, anon, authenticated;',
     );
@@ -107,6 +111,7 @@ describe("parties module identities", () => {
 describe("parties module with the inbox", () => {
   it("makes a conversation's contact a person only when the inbox is installed", () => {
     const sql = sqlOf({}, ["inbox"]);
+
     expect(unnamedChecks(sql)).toContain(
       `alter table "better_supabase"."inbox_conversations" add constraint "inbox_conversations_contact_id_fkey"\n  foreign key ("contact_id") references "better_supabase"."people" ("id") on delete cascade;`,
     );
@@ -121,6 +126,7 @@ describe("parties module with the inbox", () => {
 describe("parties module roles and suppliers", () => {
   it("adds the role and terms columns to companies and people", () => {
     const sql = sqlOf();
+
     expect(
       sql.match(/"roles" text\[\] not null default '\{\}'::text\[\],/g),
     ).toHaveLength(2);
@@ -151,6 +157,7 @@ describe("parties module roles and suppliers", () => {
 
   it("sets roles from options.roles and the status behind its own permission", () => {
     const sql = sqlOf({ roles: ["supplier", "carrier"] });
+
     expect(unnamedChecks(sql)).toContain(
       '"better_supabase"."set_party_roles"(party uuid, roles text[])',
     );
@@ -184,7 +191,9 @@ describe("parties module roles and suppliers", () => {
 
   it("derives a status from qualifications only when they are installed", () => {
     expect(sqlOf()).not.toContain("supplier_status_from_qualifications");
+
     const sql = sqlOf({}, ["qualifications"]);
+
     expect(unnamedChecks(sql)).toContain(
       `"better_supabase"."qualification_gaps"(v_tenant, 'company', jsonb_build_object('holderId', supplier_status_from_qualifications.party::text))`,
     );

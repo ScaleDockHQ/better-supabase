@@ -19,6 +19,7 @@ const sqlOf = (
 describe("sso module", () => {
   it("adds scim_sync_log and its functions only with options.syncLog", () => {
     const sql = sqlOf(["sso"], { syncLog: true });
+
     expect(sql).toContain(`create table "better_supabase"."scim_sync_log" (`);
     expect(sql).toContain("scim_log_sync");
     expect(sql).toContain("purge_scim_sync_log");
@@ -27,6 +28,7 @@ describe("sso module", () => {
 
   it("creates domains, providers and SCIM tables with role defaults", () => {
     const sql = sqlOf(["sso"]);
+
     expect(unnamedChecks(sql)).toContain(
       `"auto_join_role" text check ("auto_join_role" = any (array['admin', 'member', 'viewer']::text[]))`,
     );
@@ -160,6 +162,7 @@ describe("sso module", () => {
     expect(sql).not.toContain("end_sessions(v_user)");
 
     const withSessions = sqlOf(["sso", "sessions"]);
+
     expect(withSessions).toContain(
       "perform better_supabase.end_sessions(v_user);",
     );

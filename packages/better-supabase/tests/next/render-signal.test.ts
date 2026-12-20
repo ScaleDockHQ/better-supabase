@@ -34,6 +34,7 @@ describe("reactCacheSignal on React before 19.2", () => {
       await import("../../src/next/render-signal.ts");
 
     expect(read()).toBeUndefined();
+
     vi.doUnmock("react");
     vi.resetModules();
   });
@@ -48,6 +49,7 @@ describe("reactCacheSignal on React before 19.2", () => {
       await import("../../src/next/render-signal.ts");
 
     expect(read()?.()).toBe(signal);
+
     vi.doUnmock("react");
     vi.resetModules();
   });

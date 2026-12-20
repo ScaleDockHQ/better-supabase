@@ -107,6 +107,7 @@ describe("ConfigDocument", () => {
     );
 
     one.remove(["a", "y"]);
+
     expect(one.text).toBe(`export default { a: { x: 1 }, b: 1 };`);
 
     const many = ConfigDocument.parse(
@@ -114,6 +115,7 @@ describe("ConfigDocument", () => {
     );
 
     many.remove(["b"]);
+
     expect(many.text).toBe(`export default {\n  a: 1\n};\n`);
   });
 
@@ -424,10 +426,13 @@ describe("ConfigDocument edges", () => {
     const document = ConfigDocument.parse(`export default { a: 1 };`);
 
     document.rewrite(() => undefined);
+
     expect(document.text).toBe(`export default { a: 1 };`);
+
     document.rewrite(({ edit, text }) =>
       edit.overwrite(text.indexOf("1"), text.indexOf("1") + 1, "2"),
     );
+
     expect(document.valueText(["a"])).toBe("2");
     expect(() => {
       document.rewrite(({ edit }) => edit.append("{"));

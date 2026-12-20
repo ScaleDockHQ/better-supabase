@@ -34,6 +34,7 @@ describe("_count includes", () => {
       .orThrow();
 
     const params = query(last());
+
     expect(params[0]).toBe(
       "select=id,_count_notes:notes!notes_customer_id_fkey(count),_count_locations:locations!locations_customer_id_fkey(count)",
     );

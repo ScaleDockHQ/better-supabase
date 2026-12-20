@@ -105,6 +105,7 @@ describe("api-keys module", () => {
 
   it("adds the kind column, checks it against the kinds option and takes it on create", () => {
     const sql = render({ kinds: ["client", "admin", "export", "feed"] });
+
     expect(sql).toContain(
       `alter table "better_supabase"."api_keys" add column "kind" text;`,
     );
@@ -131,6 +132,7 @@ describe("api-keys module", () => {
 
   it("returns each key's state and successor by the database clock", () => {
     const sql = render({});
+
     expect(sql).toContain(
       `when k."revoked_at" is not null and k."revoked_at" <= now() then 'revoked'`,
     );
@@ -141,7 +143,9 @@ describe("api-keys module", () => {
     expect(sql).toContain(
       `'successor_id', (select s."id" from "better_supabase"."api_keys" s where s."rotated_from" = k."id" order by s."created_at" desc limit 1)`,
     );
+
     const verify = sql.slice(sql.indexOf('verify_api_key"(public_id text'));
+
     expect(verify.slice(0, verify.indexOf("$$;"))).not.toContain(
       "successor_id",
     );
@@ -153,6 +157,7 @@ describe("api-keys module", () => {
     })!;
 
     const create = sql.slice(sql.indexOf('create_api_key"('));
+
     expect(create.slice(0, create.indexOf("$$;"))).toContain(
       `if personal and tenant is null and exists (
       select 1 from better_supabase.member_organization_ids() as m(id)
@@ -164,6 +169,7 @@ describe("api-keys module", () => {
   it("refuses a personal key whose user is banned or deleted", () => {
     const sql = render({});
     const verify = sql.slice(sql.indexOf('verify_api_key"(public_id text'));
+
     expect(verify.slice(0, verify.indexOf("$$;"))).toContain(
       `where u.id = found."user_id" and (u.banned_until > now() or u.deleted_at is not null)`,
     );

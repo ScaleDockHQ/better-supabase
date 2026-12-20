@@ -56,6 +56,7 @@ describe("createReactionsController", () => {
     const { topic, summary, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().reactions).toEqual({ "comment:c1": [count("+1", false)] });
     expect(topic.open()).toEqual(["reactions:org-1"]);
 
@@ -71,26 +72,34 @@ describe("createReactionsController", () => {
       subjectType: "comment",
       subjectId: 7,
     });
+
     expect(summary).toHaveBeenCalledOnce();
+
     topic.emit("reactions:org-1", "reaction.added", {
       subjectType: "comment",
       subjectId: "c1",
     });
     topic.emit("reactions:org-1", "reaction.added", "opaque");
     topic.rejoin("reactions:org-1");
+
     expect(summary).toHaveBeenCalledTimes(4);
 
     view().setSubjects([comment("c1")]);
+
     expect(summary).toHaveBeenCalledTimes(4);
+
     view().setSubjects([comment("c1"), comment("c2")]);
     await flush();
+
     expect(summary).toHaveBeenLastCalledWith([comment("c1"), comment("c2")]);
     expect(Object.keys(view().reactions ?? {})).toEqual([
       "comment:c1",
       "comment:c2",
     ]);
+
     unmount();
     view().setSubjects([comment("c3")]);
+
     expect(summary).toHaveBeenCalledTimes(5);
   });
 
@@ -99,24 +108,32 @@ describe("createReactionsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     await view().toggle({ subject: comment("c1"), emoji: "+1" });
+
     expect(react).toHaveBeenLastCalledWith({
       subject: comment("c1"),
       emoji: "+1",
       present: true,
     });
     expect(view().reactions?.["comment:c1"]).toEqual([count("+1", true)]);
+
     await view().toggle({ subject: comment("c1"), emoji: "+1" });
+
     expect(react).toHaveBeenLastCalledWith({
       subject: comment("c1"),
       emoji: "+1",
       present: false,
     });
+
     react.mockReturnValue(failed("denied"));
     await view().toggle({ subject: comment("c1"), emoji: "+1" });
+
     expect(view().error?.message).toBe("denied");
+
     summary.mockReturnValue(failed("down"));
     await view().refresh();
+
     expect(view().error?.message).toBe("down");
+
     unmount();
   });
 
@@ -129,7 +146,9 @@ describe("createReactionsController", () => {
     await view().refresh();
     slow.release();
     await flush();
+
     expect(Object.keys(view().reactions ?? {})).toEqual(["comment:c1"]);
+
     unmount();
   });
 
@@ -138,9 +157,11 @@ describe("createReactionsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     await view().refresh();
+
     expect(summary).not.toHaveBeenCalled();
     expect(topic.open()).toEqual([]);
     expect(view().reactions).toBeUndefined();
+
     unmount();
   });
 });

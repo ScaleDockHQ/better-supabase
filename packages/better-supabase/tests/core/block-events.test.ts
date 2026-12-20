@@ -26,6 +26,7 @@ describe("blockEmitter", () => {
     const emit = blockEmitter<NotificationsEvents>({ events, actorId: "u9" });
     emit("notification.created", data, "notifications/n1", "t1");
     emit("notification.created", data, "notifications/n1", null);
+
     expect(seen[0]).toMatchObject({
       subject: "notifications/n1",
       tenant: "t1",
@@ -43,6 +44,7 @@ describe("blockEmitter", () => {
     const context = { tenant: "t1" };
     const emit = blockEmitter<NotificationsEvents>({ events, context });
     emit("notification.created", data, "notifications/n1");
+
     expect(seen[0]?.context).toBe(context);
   });
 
@@ -76,6 +78,7 @@ describe("block events", () => {
       subject: "notifications/n1",
       tenant: "t1",
     });
+
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       type: "notification.created",
@@ -104,6 +107,7 @@ describe("block events", () => {
           | "invitation.declined"
           | "invitation.revoked"
         >();
+
         types.push(event.type);
       },
     );
@@ -114,6 +118,7 @@ describe("block events", () => {
       "organization.created",
       (event) => {
         expectTypeOf(event.data.organizationId).toBeString();
+
         types.push(event.type);
       },
     );
@@ -130,6 +135,7 @@ describe("block events", () => {
     emitBlockEvent<OrganizationsEvents>(events, "invitation.revoked", {
       invitationId: "i1",
     });
+
     expect(types).toEqual(["invitation.accepted", "organization.created"]);
   });
 
@@ -154,17 +160,22 @@ describe("decide", () => {
     expect(await decide(() => Promise.resolve(true), [], false)).toEqual({
       allowed: true,
     });
+
     // SAFETY: a JavaScript caller can return any value.
     const loose = (() => "yes") as unknown as () => boolean;
+
     expect(await decide(loose, [], true)).toEqual({
       allowed: false,
       reason: "denied",
     });
+
     const cause = new Error("down");
+
     expect(
       await decide(
         (id: string) => {
           expect(id).toBe("u1");
+
           throw cause;
         },
         ["u1"],

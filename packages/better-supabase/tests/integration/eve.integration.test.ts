@@ -175,11 +175,13 @@ describe.skipIf(!live)("better-supabase/eve", () => {
 
       // A second pass from a rewound cursor writes the same rows.
       store.rewind("sess_live");
+
       expect((await sync.syncSession("sess_live")).status).toBe("synced");
       expect(store.cursorOf("sess_live")).toBe(8);
 
       await s.service();
       const chatId = await chatIdOf("sess_live");
+
       expect(
         await s.rows(
           "select tenant_id, owner_id, title from better_supabase.ai_chats where id = $1",
@@ -246,8 +248,11 @@ describe.skipIf(!live)("better-supabase/eve", () => {
 
       const first = await provider.recall["turn.started"](ctx("op1"));
       const replay = await provider.recall["turn.started"](ctx("op1"));
+
       expect(replay).toEqual(first);
+
       await s.service();
+
       expect(
         await s.rows(
           "select path from better_supabase.memory_documents where scope_key = 'eve-ops'",
@@ -288,6 +293,7 @@ describe.skipIf(!live)("better-supabase/eve", () => {
       await vault.set(app, "lin_app", { subject: { type: "app" } }).orThrow();
       const auth = credentialAuth({ provider: vault, ref: app, owner: "app" });
       const connection = { url: "https://mcp.linear.app/mcp" };
+
       expect(
         await auth.getToken({ principal: { type: "app" }, connection }),
       ).toEqual({ token: "lin_app" });
@@ -311,9 +317,11 @@ describe.skipIf(!live)("better-supabase/eve", () => {
       await expect(
         perUser.getToken({ principal: user, connection }),
       ).rejects.toBeInstanceOf(ConnectionAuthorizationRequiredError);
+
       await vault
         .set(userRef, "lin_user", { subject: { type: "user", id: user.id } })
         .orThrow();
+
       expect(await perUser.getToken({ principal: user, connection })).toEqual({
         token: "lin_user",
       });
@@ -391,7 +399,9 @@ describe.skipIf(!live)("better-supabase/eve", () => {
       await expect(
         scoped.execute({ title: "Ship it" }, call(member(owner.id, tenant))),
       ).resolves.toEqual(expect.any(Number));
+
       await s.service();
+
       expect(
         await s.rows("select title, created_by, agent from eve_it.tasks"),
       ).toEqual([{ title: "Ship it", created_by: owner.id, agent: "planner" }]);
@@ -480,6 +490,7 @@ describe.skipIf(!live)("better-supabase/eve", () => {
       await expect(request()).resolves.toMatchObject({ type: "approved" });
 
       await s.service();
+
       expect(
         await s.rows(
           "select status, requested_by from better_supabase.approval_requests where subject_id = 'call_appr'",

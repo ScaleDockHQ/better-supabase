@@ -67,7 +67,9 @@ describe("resendTransport", () => {
         { idempotencyKey: "d-1" },
       ),
     ).toEqual({ providerMessageId: "re_1" });
+
     const [request] = requests;
+
     expect(request?.url).toBe("https://resend.test/emails");
     expect(request?.init).toMatchObject({
       method: "POST",
@@ -97,6 +99,7 @@ describe("resendTransport", () => {
   it("defaults to api.resend.com and tolerates an answer without an id", async () => {
     const { fetch, requests } = fakeFetch(() => new Response("{}"));
     const transport = resendTransport({ apiKey: "re_test", fetch });
+
     expect(await transport.send(mail(), { idempotencyKey: "d-2" })).toEqual({});
     expect(requests[0]?.url).toBe("https://api.resend.com/emails");
   });
@@ -404,6 +407,7 @@ describe("resendWebhook", () => {
     const { written, notifications } = writer();
     const handle = resendWebhook({ secret: SECRET, notifications });
     const response = await handle(await signed(complaint));
+
     expect(response.status).toBe(204);
     expect(written).toEqual([
       expect.objectContaining({
@@ -459,7 +463,9 @@ describe("resendWebhook", () => {
     expect(
       (await handle(new Request(good.url, { method: "GET" }))).status,
     ).toBe(405);
+
     const big = await signed({ ...complaint, padding: "x".repeat(200) });
+
     expect((await handle(big)).status).toBe(413);
     expect(written).toEqual([]);
   });
@@ -497,6 +503,7 @@ describe("resendWebhook", () => {
   it("records every status on its delivery, then suppresses as before", async () => {
     const { recorded, written, notifications } = tracker();
     const handle = resendWebhook({ secret: SECRET, notifications });
+
     expect(
       (
         await handle(
@@ -545,6 +552,7 @@ describe("resendWebhook", () => {
     const { notifications } = writer(err(dbError("unexpected", "db down")));
     const handle = resendWebhook({ secret: SECRET, notifications });
     const response = await handle(await signed(complaint));
+
     expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).toMatch(/problem\+json/);
   });

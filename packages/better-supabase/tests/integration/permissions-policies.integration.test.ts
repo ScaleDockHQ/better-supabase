@@ -157,6 +157,7 @@ describe.skipIf(!live)("access policies on provider functions", async () => {
     expect(other.ok).toBe(false);
 
     const listed = await lister.list({ organizationId: ACME }).orThrow();
+
     expect(listed.map((object) => object.path)).toEqual([`${ACME}/a.txt`]);
     expect(await lister.list({ organizationId: OTHER }).orThrow()).toEqual([]);
 
@@ -220,6 +221,7 @@ describe.skipIf(!live)("access policies on provider functions", async () => {
     );
 
     await expect(shouting.ready).rejects.toThrow(/./);
+
     await shouting.unsubscribe();
     await client.removeAllChannels();
   }, 20_000);
@@ -233,6 +235,7 @@ describe.skipIf(!live)("access policies on provider functions", async () => {
     const elsewhere = board.subscribe(readOnly, { organizationId: OTHER }, {});
 
     await expect(elsewhere.ready).rejects.toThrow(/./);
+
     await elsewhere.unsubscribe();
 
     const denied = await board.send(
@@ -254,6 +257,7 @@ describe.skipIf(!live)("access policies on provider functions", async () => {
     );
 
     expect(sent.ok).toBe(true);
+
     await readOnly.removeAllChannels();
     await sender.removeAllChannels();
   }, 20_000);

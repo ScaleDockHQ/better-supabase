@@ -53,8 +53,10 @@ describe("useBlockController (Vue)", () => {
     app.runWithContext(() =>
       scope.run(() => useBlockController(counter.create, { label: "a" })),
     );
+
     expect(counter.given()).toMatchObject({ label: "a", auth: client.auth });
     expect(counter.given()?.ports.topic).toBe(client.ports?.topic);
+
     scope.stop();
 
     expect(() =>
@@ -92,9 +94,11 @@ describe("useBlockController (Vue)", () => {
 
     undo.actions.push({ token: { v: 1, calls: [] }, label: "Moved" });
     await nextTick();
+
     expect(undo.state.value.entries.map((entry) => entry.label)).toEqual([
       "Moved",
     ]);
+
     scope.stop();
   });
 });

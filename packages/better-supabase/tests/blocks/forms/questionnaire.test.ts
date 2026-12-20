@@ -117,45 +117,62 @@ describe("conditions", () => {
 describe("questionnaireReducer", () => {
   it("moves through the visible steps and blocks on issues", () => {
     let state = initialQuestionnaire(form);
+
     expect(state).toEqual({
       step: "contact",
       answers: {},
       completed: [],
       issues: [],
     });
+
     state = run(state, { type: "next" });
+
     expect(state.step).toBe("contact");
     expect(state.issues.map((issue) => issue.path?.[0])).toEqual([
       "name",
       "email",
     ]);
+
     state = run(state, answer("name", "Ada"));
+
     expect(state.issues.map((issue) => issue.path?.[0])).toEqual(["email"]);
+
     state = run(
       state,
       answer("email", "ada@example.com"),
       answer("plan", "team"),
       { type: "next" },
     );
+
     expect(state.issues.map((issue) => issue.path?.[0])).toEqual(["company"]);
+
     state = run(state, answer("company", "Acme"), { type: "next" });
+
     expect(state).toMatchObject({
       step: "team",
       completed: ["contact"],
       issues: [],
     });
+
     state = run(state, answer("seats", 3), answer("terms", true), {
       type: "next",
     });
+
     expect(state.step).toBe("extra");
+
     state = run(state, { type: "next" }, { type: "next" });
+
     expect(state).toMatchObject({
       step: "extra",
       completed: ["contact", "team", "extra"],
     });
+
     state = run(state, { type: "back" });
+
     expect(state.step).toBe("team");
+
     state = run(state, { type: "back" }, { type: "back" });
+
     expect(state.step).toBe("contact");
   });
 
@@ -168,15 +185,20 @@ describe("questionnaireReducer", () => {
     );
 
     expect(state.step).toBe("extra");
+
     state = run(state, answer("plan", "team"), { type: "back" });
+
     expect(state.step).toBe("team");
   });
 
   it("goes only to steps whose earlier steps are done", () => {
     const start = initialQuestionnaire(form, BASE_ANSWERS);
+
     expect(run(start, { type: "goTo", step: "extra" }).step).toBe("contact");
     expect(run(start, { type: "goTo", step: "missing" }).step).toBe("contact");
+
     const done = run(start, { type: "next" });
+
     expect(run(done, { type: "goTo", step: "contact" }).step).toBe("contact");
     expect(
       run(
@@ -222,10 +244,13 @@ describe("questionnaireReducer", () => {
 
     const own = { definition, schema: formSchema(definition) };
     const state = { step: "a", answers: { x: "1" }, completed: [], issues: [] };
+
     expect(questionnaireReducer(own, state, answer("x", undefined)).step).toBe(
       "b",
     );
+
     const gone = { step: "a", answers: {}, completed: [], issues: [] };
+
     expect(
       questionnaireReducer(
         { definition: { steps: [definition.steps[0]!] }, schema: {} },
@@ -237,6 +262,7 @@ describe("questionnaireReducer", () => {
 
   it("ignores next on a step that is no longer visible", () => {
     const hidden = { step: "team", answers: {}, completed: [], issues: [] };
+
     expect(run(hidden, { type: "next" })).toBe(hidden);
   });
 
@@ -291,7 +317,9 @@ describe("questionnaire views", () => {
         initialQuestionnaire(form, { ...BASE_ANSWERS, company: "x" }),
       ),
     ).toEqual({ ok: true, answers: BASE_ANSWERS });
+
     const failed = finishQuestionnaire(form, initialQuestionnaire(form));
+
     expect(failed.ok).toBe(false);
     expect(!failed.ok && failed.issues).toHaveLength(2);
   });

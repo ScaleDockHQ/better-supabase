@@ -57,12 +57,14 @@ describe("moveStage and move", () => {
   it("return a refused move as the error", async () => {
     const deals = createDeals({ transport: transport(REFUSED) });
     const moved = await deals.moveStage({ dealId: "d1", stageId: "s2" });
+
     expect(moved.ok ? undefined : moved.error).toMatchObject({
       hint: "LOCKED",
     });
 
     const tasks = createTasks({ transport: transport(REFUSED) });
     const result = await tasks.move({ taskId: "d1", stageId: "s2" });
+
     expect(result.ok).toBe(false);
   });
 });

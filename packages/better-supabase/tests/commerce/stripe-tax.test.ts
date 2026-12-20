@@ -218,6 +218,7 @@ describe("stripeTax", () => {
     });
 
     expect(report.subject).toBe('TaxProvider "stripe-tax"');
+
     await testTaxProvider(provider, {
       address: { country: "US", state: "CA", postalCode: "90001" },
       currency: "USD",
@@ -255,6 +256,7 @@ describe("stripeTax", () => {
         { idempotencyKey: "q1" },
       )
       .orThrow();
+
     expect(calls[0]?.params).toEqual({
       currency: "eur",
       line_items: [
@@ -469,7 +471,9 @@ describe("stripeTax", () => {
     };
 
     const result = await provider.quote(cart);
+
     expect(result.ok ? undefined : result.error.kind).toBe("unexpected");
+
     fake.client.tax.calculations.create = async () => {
       throw Object.assign(new Error("Invalid address"), {
         type: "StripeInvalidRequestError",
@@ -478,6 +482,7 @@ describe("stripeTax", () => {
     };
 
     const thrown = await provider.quote(cart);
+
     expect(thrown.ok ? undefined : thrown.error.kind).toBe("invalid_input");
 
     const precise = await provider.quote({

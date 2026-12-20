@@ -225,6 +225,7 @@ describe.skipIf(!live)("oauth-server module", () => {
         approved.status === "ok" ? approved.authorization.grantId : "";
 
       expect(await oauth.isRevoked("jti-1", grantId).orThrow()).toBe(false);
+
       await oauth
         .revokeToken({
           jti: "jti-1",
@@ -232,10 +233,12 @@ describe.skipIf(!live)("oauth-server module", () => {
           grantId,
         })
         .orThrow();
+
       expect(await oauth.isRevoked("jti-1", grantId).orThrow()).toBe(true);
       expect(await oauth.isRevoked("jti-2", "not-a-uuid").orThrow()).toBe(true);
 
       await s.asRole(user);
+
       expect(await s.value("better_supabase.my_oauth_grants()")).toMatchObject([
         { clientId: client.clientId, scopes: ["contacts:read"] },
       ]);

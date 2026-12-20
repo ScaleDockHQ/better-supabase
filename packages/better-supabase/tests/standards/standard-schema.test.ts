@@ -35,16 +35,19 @@ const nameCheck = (value: unknown): StandardSchemaV1.Result<{ name: string }> =>
 describe("Standard Schema v1", () => {
   it("uses the schema's output value, not the input", async () => {
     const result = await validate(handRolled(nameCheck), { name: "  Ada " });
+
     expect(result).toMatchObject({ ok: true, data: { name: "Ada" } });
   });
 
   it("awaits a schema whose validate returns a Promise", async () => {
     const result = await validate(handRolled(nameCheck, true), { name: "Ada" });
+
     expect(result.ok && result.data).toEqual({ name: "Ada" });
   });
 
   it("maps issues, flattening PathSegment objects to their keys", async () => {
     const result = await validate(handRolled(nameCheck), {}, "input");
+
     expect(result.ok).toBe(false);
 
     if (result.ok) {
@@ -69,6 +72,7 @@ describe("Standard Schema v1", () => {
     }));
 
     const result = await validate(schema, 1);
+
     expect(!result.ok && result.error).toMatchObject({
       issues: [{ message: "Nope", path: ["Symbol(meta)", "Symbol(tag)", 0] }],
     });
@@ -80,6 +84,7 @@ describe("Standard Schema v1", () => {
     }));
 
     const result = await validate(schema, 1);
+
     expect(!result.ok && (result.error as { issues?: unknown }).issues).toEqual(
       [{ message: "Nope" }],
     );
@@ -88,13 +93,18 @@ describe("Standard Schema v1", () => {
   it("envSchema() is itself a Standard Schema", () => {
     const schema = envSchema();
     const props = schema["~standard"];
+
     expect(props.version).toBe(1);
     expect(props.vendor).toBe("better-supabase");
+
     const bad = props.validate("not an object");
+
     expect(bad).toEqual({
       issues: [{ message: "Expected an environment object" }],
     });
+
     const missing = props.validate({});
+
     expect(missing).toHaveProperty("issues");
 
     if (missing instanceof Promise || !missing.issues) {
@@ -194,7 +204,9 @@ describe("tableSchema() (the standardSchema() generator output)", () => {
       ok: true,
       data: { name: "Ada" },
     });
+
     const result = await validate(schema, { name: "", tags: [1] }, "customer");
+
     expect(!result.ok && result.error).toMatchObject({
       kind: "validation",
       message: "Invalid customer",

@@ -80,7 +80,9 @@ describe("add --preset --adopt on the CRM schema", () => {
         "profiles",
         "teams",
       ]);
+
       const proposed = JSON.parse(data.contents) as { blocks: unknown };
+
       expect(proposed.blocks).toEqual((await committed()).blocks);
     },
   );
@@ -136,6 +138,7 @@ describe("add --preset --adopt on the CRM schema", () => {
     };
 
     const proposed = JSON.parse(data.contents) as { preset: PresetSpec };
+
     expect(proposed.preset.tenantName).toBe("workspace");
 
     // The CRM's tables keep their names: adopted tables are named in the

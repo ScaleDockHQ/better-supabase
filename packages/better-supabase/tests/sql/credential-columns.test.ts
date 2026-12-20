@@ -149,6 +149,7 @@ alter table public.grants add column if not exists api_key text;`),
   )("%s stores credentials as a credential_ref", (name) => {
     const sql = moduleBody(name) ?? "";
     const allowed = NOT_CREDENTIALS[name] ?? [];
+
     expect(
       credentialColumns(sql).filter((column) => !allowed.includes(column)),
     ).toEqual([]);

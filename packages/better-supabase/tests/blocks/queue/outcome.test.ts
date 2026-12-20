@@ -180,6 +180,7 @@ describe("job outcomes", () => {
     const jobs = createQueue({ backend, queues });
 
     await jobs.drain({ queue: "emails", handler: () => undefined });
+
     expect(backend.failed.map((entry) => entry.permanent)).toEqual([undefined]);
   });
 
@@ -270,6 +271,7 @@ describe("job outcomes", () => {
     await provider.complete(job, { outcome: "skipped", reason: "empty" });
     await provider.fail(job, "boom", undefined);
     await provider.fail(job, "boom", undefined, true);
+
     expect(calls).toEqual([
       ["complete_job", { queue: "emails", job_id: 3, attempt: 1 }],
       [
@@ -319,6 +321,7 @@ describe("job outcomes", () => {
       reason: "empty",
     });
     await provider.fail(firstAttempt, "gone", undefined, true);
+
     expect(fake.calls).toEqual([
       {
         text: "select better_supabase.complete_job($1, $2, $3, $4, $5) as done",

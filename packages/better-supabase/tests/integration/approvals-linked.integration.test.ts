@@ -75,6 +75,7 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       });
 
       await s.asRole(member);
+
       expect(
         await s.rows("select 1 from better_supabase.approval_requests"),
       ).toHaveLength(0);
@@ -87,10 +88,13 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       // Approving in the approvals block decides the tool call.
       const first = await linked(s, "ap1");
       await s.as(member);
+
       expect(await s.hint(DECIDE, [first.id, "approved", null])).toBe(
         "APPROVAL_FORBIDDEN",
       );
+
       await s.as(owner);
+
       expect(
         await s.value<unknown[]>(
           "better_supabase.list_approvals($1, 'pending', true)",
@@ -113,6 +117,7 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       const second = await linked(s, "ap2");
       await s.as(owner);
       await s.value(DECIDE, [second.id, "rejected", "no"]);
+
       expect(
         await s.value("better_supabase.get_ai_tool_approvals($1, $2)", [
           chat.id,
@@ -121,6 +126,7 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       ).toMatchObject([{ decision: "denied", reason: "no" }]);
 
       await s.as(owner, { act: { kind: "support" } });
+
       expect(
         await s.hint("better_supabase.decide_ai_tool_approval('ap3', true)"),
       ).toBe("ACTOR_READ_ONLY");
@@ -128,6 +134,7 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       // Deciding the tool call closes the request.
       await s.as(owner);
       await s.value("better_supabase.decide_ai_tool_approval('ap3', false)");
+
       expect(await linked(s, "ap3")).toMatchObject({
         status: "rejected",
         canDecide: false,
@@ -157,29 +164,39 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       ]);
 
       const request = await linked(s, first.id);
+
       expect(request).toMatchObject({
         status: "pending",
         subjectType: "support_request",
       });
+
       await s.as(requester, staff);
+
       expect(await s.hint(DECIDE, [request.id, "approved", null])).toBe(
         "APPROVAL_FORBIDDEN",
       );
+
       await s.as(member);
+
       expect(await s.hint(DECIDE, [request.id, "approved", null])).toBe(
         "APPROVAL_FORBIDDEN",
       );
+
       await s.asRole(member);
+
       expect(
         await s.rows("select 1 from better_supabase.approval_requests"),
       ).toHaveLength(0);
 
       // Approving in the approvals block lets the requester start.
       await s.as(approver, staff);
+
       expect(
         await s.value(DECIDE, [request.id, "approved", null]),
       ).toMatchObject({ status: "approved" });
+
       await s.as(requester, staff);
+
       expect(
         await s.value<{ id: string }>(START, [target.id, "ticket 1", tenant]),
       ).toHaveProperty("id");
@@ -192,12 +209,15 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       ]);
 
       await s.as(approver, { ...staff, act: { kind: "support" } });
+
       // Any act claim is refused before the read-only check: actors can't approve.
       expect(await s.hint(APPROVE, [second.id])).toBe(
         "ACTOR_APPROVAL_FORBIDDEN",
       );
+
       await s.as(approver, staff);
       await s.value(APPROVE, [second.id]);
+
       expect(await linked(s, second.id)).toMatchObject({ status: "approved" });
 
       // Rejecting it in the approvals block closes the support request.
@@ -212,6 +232,7 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       const rejected = await linked(s, third.id);
       await s.as(approver, staff);
       await s.value(DECIDE, [rejected.id, "rejected", "not now"]);
+
       expect(await s.hint(APPROVE, [third.id])).toBe(
         "IMPERSONATION_REQUEST_CLOSED",
       );
@@ -227,6 +248,7 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
 
       const pending = await linked(s, fourth.id);
       await s.as(approver, staff);
+
       expect(
         await s.hint("better_supabase.delegate_approval($1, $2)", [
           pending.id,

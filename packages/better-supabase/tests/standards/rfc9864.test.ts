@@ -32,6 +32,7 @@ describe(`JWS with fully specified algorithms (RFC 9864, ${SPEC_PINS.rfc9864})`,
       );
 
       const verified = await verifyCompact(token, jwks);
+
       expect(verified.header["alg"]).toBe(alg);
     }
   });
@@ -40,6 +41,7 @@ describe(`JWS with fully specified algorithms (RFC 9864, ${SPEC_PINS.rfc9864})`,
     const key = await generateSigningKey("ES256");
     const kid = await jwkThumbprint(key.publicKey);
     const token = `${segment({ alg: "Ed25519", kid })}.${segment({})}.AA`;
+
     await expect(
       verifyCompact(token, { keys: [{ ...key.publicKey, kid }] }),
     ).rejects.toBeInstanceOf(JwsError);

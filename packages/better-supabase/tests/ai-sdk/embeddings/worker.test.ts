@@ -73,10 +73,13 @@ describe("embeddingWorker", () => {
     });
 
     const refused = await worker(post({}, "nope"));
+
     expect(refused.status).toBe(401);
     expect(refused.headers.get("www-authenticate")).toContain("Bearer");
     expect(isProblem(await refused.json())).toBe(true);
+
     const invalid = await worker(post({ nope: 1 }));
+
     expect(invalid.status).toBe(400);
     expect(isProblem(await invalid.json())).toBe(true);
   });

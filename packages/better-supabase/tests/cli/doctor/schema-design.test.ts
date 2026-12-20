@@ -611,6 +611,7 @@ create trigger notes_customer before insert or update on public.notes for each r
     ];
 
     const findings = await run(context(base, { envFiles, sources }), "BS221");
+
     expect(findings).toMatchObject([
       {
         target: ".env.local:DATABASE_URL",

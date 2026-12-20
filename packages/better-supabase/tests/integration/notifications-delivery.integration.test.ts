@@ -48,6 +48,7 @@ describe.skipIf(!live)("notification email delivery", () => {
   let member: TestUser;
   let bounced: TestUser;
   let organization: string;
+
   beforeEach(async () => {
     s = await BlockSession.open(pool);
     await s.install(["organizations", "notifications"], LAYOUT);
@@ -56,6 +57,7 @@ describe.skipIf(!live)("notification email delivery", () => {
     bounced = await s.user("bounced");
     organization = await s.organization(owner, { member, member2: bounced });
   });
+
   afterEach(() => s.close());
 
   afterAll(() => pool.end());
@@ -125,6 +127,7 @@ describe.skipIf(!live)("notification email delivery", () => {
   it("skips a suppressed address, records why, and keys each send by its delivery id", async () => {
     const { notifications, sent } = mailer();
     await s.service();
+
     expect(
       await notifications
         .suppress({
@@ -142,6 +145,7 @@ describe.skipIf(!live)("notification email delivery", () => {
     ).toBe(false);
 
     await notify(notifications);
+
     expect(await notifications.deliver()).toEqual({
       sent: 1,
       skipped: 1,
@@ -151,6 +155,7 @@ describe.skipIf(!live)("notification email delivery", () => {
     const rows = await deliveries();
     const memberRow = rows.find((row) => row.user_id === member.id)!;
     const bouncedRow = rows.find((row) => row.user_id === bounced.id)!;
+
     expect(bouncedRow).toMatchObject({
       status: "skipped",
       error: "suppressed: bounce",
@@ -181,6 +186,7 @@ describe.skipIf(!live)("notification email delivery", () => {
     );
 
     await notify(notifications);
+
     expect(await notifications.deliver()).toEqual({
       sent: 1,
       skipped: 1,
@@ -203,6 +209,7 @@ describe.skipIf(!live)("notification email delivery", () => {
     );
 
     await s.asRole(bounced);
+
     expect(
       await s.rows(
         "select address, user_id, reason from better_supabase.notification_suppressions",
@@ -217,6 +224,7 @@ describe.skipIf(!live)("notification email delivery", () => {
     ).toMatchObject([{ address: bounced.email, reason: "bounce" }]);
 
     await s.asRole(member);
+
     expect(
       await s.rows("select 1 from better_supabase.notification_suppressions"),
     ).toEqual([]);
@@ -246,6 +254,7 @@ describe.skipIf(!live)("notification email delivery", () => {
 
     await s.client.query("reset role");
     await s.client.query("set local role service_role");
+
     expect(
       await s.value<boolean>(
         "better_supabase.suppress_notification_address($1, 'complaint')",

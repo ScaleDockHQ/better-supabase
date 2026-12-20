@@ -14,6 +14,7 @@ const sqlOf = (modules: AnyBlocksConfig = {}): string =>
 describe("number sequences", () => {
   it("allocates inside the caller's transaction and keeps the function service-only", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("on conflict");
     expect(sql).toContain("last_number");
     expect(sql).toContain("grant execute on function");

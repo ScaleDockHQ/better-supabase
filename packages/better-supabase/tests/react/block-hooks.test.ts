@@ -46,12 +46,18 @@ describe("block hooks", () => {
     );
 
     await flush();
+
     expect(view.result.data).toEqual(["open"]);
+
     view.rerender("open");
+
     expect(calls).toEqual(["open"]);
+
     view.rerender("done");
     await flush();
+
     expect(calls).toEqual(["open", "done"]);
+
     view.unmount();
   });
 
@@ -61,6 +67,7 @@ describe("block hooks", () => {
     const renamed = await view.result.mutate("t1", "Ship");
 
     expect(renamed.ok && renamed.data).toBe("t1:Ship");
+
     view.unmount();
   });
 
@@ -86,6 +93,7 @@ describe("block hooks", () => {
     emitBlockEvent<OrganizationsEvents>(events, "invitation.revoked", {
       invitationId: "i1",
     });
+
     expect(seen).toEqual(["invitation.accepted"]);
   });
 });

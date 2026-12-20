@@ -21,6 +21,7 @@ describe("signedFetch", () => {
     await call(`${SHOP}/a`);
 
     const [post, get] = agent.sent;
+
     expect(post!.headers.get("signature-agent")).toBe(`sig1="${AGENT}"`);
     expect(post!.headers.get("content-digest")).toBe(
       "sha-256=:RBNvo1WzZ4oRRq0W9+hknpT7T8If536DEMBg9hyq/4o=:",
@@ -48,6 +49,7 @@ describe("signedFetch", () => {
     await call(`${SHOP}/old`, { method: "POST", body: "{}" });
 
     const [first, second] = agent.sent;
+
     expect([second!.method, second!.url]).toEqual(["GET", `${SHOP}/new`]);
     expect(second!.headers.has("content-digest")).toBe(false);
     expect(second!.headers.get("signature")).not.toBe(
@@ -58,6 +60,7 @@ describe("signedFetch", () => {
     await keeps.fetch((request) =>
       request.url.endsWith("/old") ? redirect(308, "/new") : new Response("ok"),
     )(`${SHOP}/old`, { method: "POST", body: "{}" });
+
     expect([keeps.sent[1]!.method, await keeps.sent[1]!.text()]).toEqual([
       "POST",
       "{}",
@@ -95,6 +98,7 @@ describe("signedFetch", () => {
     const agent = await signingAgent();
 
     await agent.request(SHOP, undefined, { keyId: old.kid });
+
     expect(agent.sent[0]!.headers.get("signature-input")).toContain(
       `keyid="${agent.kid}"`,
     );
@@ -108,6 +112,7 @@ describe("signedFetch", () => {
     ).rejects.toThrow("https");
 
     const base = { signer: agent.signer, signatureAgent: AGENT };
+
     expect(() =>
       signedFetch({ ...base, signatureAgent: "http://agent.example.com" }),
     ).toThrow("https");

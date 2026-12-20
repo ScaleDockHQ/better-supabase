@@ -39,6 +39,7 @@ describe("entityFlagHooks", () => {
     });
 
     enabled.add("notes");
+
     expect(await list?.before?.([], info)).toBeUndefined();
   });
 
@@ -141,6 +142,7 @@ describe("entityPlanHooks", () => {
     });
 
     plans.add("pro");
+
     expect(await hooks["list"]?.before?.([], info)).toBeUndefined();
     expect(check).toHaveBeenCalledWith("pro");
   });

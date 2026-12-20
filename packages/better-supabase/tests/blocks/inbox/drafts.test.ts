@@ -83,7 +83,9 @@ describe("inbox drafts", () => {
 
     expect(await drafts.list().orThrow()).toHaveLength(1);
     expect(call.mock.calls[2]?.[2]).toEqual({ conversation: null });
+
     await drafts.list("c1").orThrow();
+
     expect(call.mock.calls[3]?.[2]).toEqual({ conversation: "c1" });
   });
 
@@ -106,9 +108,11 @@ describe("inbox drafts", () => {
     });
 
     await drafts.send({ draftId: "d1" }).orThrow();
+
     expect(call.mock.calls[1]?.[2]).toEqual({ draft: "d1", input: null });
 
     await drafts.discard("d1").orThrow();
+
     expect(call.mock.calls[2]?.[2]).toEqual({ draft: "d1" });
   });
 });

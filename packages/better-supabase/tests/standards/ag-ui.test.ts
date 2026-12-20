@@ -58,7 +58,9 @@ describe("AG-UI 1.0", () => {
     });
 
     const first = input();
+
     expect(problems(runInput, first)).toEqual([]);
+
     const paused = await eventsOf(await handler(postJson(first)));
     await Promise.all(made.pending);
 
@@ -78,6 +80,7 @@ describe("AG-UI 1.0", () => {
     });
 
     expect(problems(runInput, second)).toEqual([]);
+
     const resumed = await eventsOf(await handler(postJson(second)));
     const events = [...paused, ...resumed];
 

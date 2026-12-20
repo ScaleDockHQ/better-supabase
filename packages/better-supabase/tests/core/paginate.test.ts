@@ -25,6 +25,7 @@ describe("pageWindow", () => {
 describe("offsetEnvelope", () => {
   it("drops the look-ahead row and counts pages", () => {
     const out = offsetEnvelope([{ a: 1 }, { a: 2 }, { a: 3 }], 25, 2, 2);
+
     expect(out.items).toHaveLength(2);
     expect(out.page).toEqual({
       number: 2,

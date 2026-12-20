@@ -55,6 +55,7 @@ describe("createQueries", () => {
     expect(q.$key).toEqual(["bsb"]);
 
     const queryClient = new QueryClient();
+
     expect(await queryClient.query(options)).toEqual([
       { id: "c1", name: "Acme" },
     ]);
@@ -67,15 +68,18 @@ describe("createQueries", () => {
     const local = createQueries(betterSupabase, db, { scope: "local" });
     const remoteKey = remote.customers.list({}).queryKey;
     const localKey = local.customers.list({}).queryKey;
+
     expect(localKey).toEqual([...remoteKey, { scope: "local" }]);
     expect(local.$rpc("lookup" as never, {} as never).queryKey.at(-1)).toEqual({
       scope: "local",
     });
     expect(hashKey(localKey)).not.toBe(hashKey(remoteKey));
+
     const client = new QueryClient();
     client.setQueryData(localKey, []);
     client.setQueryData(remoteKey, []);
     await invalidateTables(client, ["customers"]);
+
     expect(isInvalid(client, localKey)).toBe(true);
     expect(isInvalid(client, remoteKey)).toBe(true);
   });
@@ -87,6 +91,7 @@ describe("createQueries", () => {
     }));
 
     const q = createQueries(betterSupabase, betterSupabase.connect(client));
+
     await expect(
       new QueryClient().query(q.customers.count()),
     ).rejects.toBeInstanceOf(DbException);
@@ -151,7 +156,9 @@ describe("createQueries", () => {
         q.notes.list({ where: { id: { in: ["9007199254740992"] } } }).queryKey,
       ),
     );
+
     await new QueryClient().query(options[0] as never);
+
     expect(last().params.get("id")).toBe("in.(9007199254740993)");
   });
 
@@ -183,6 +190,7 @@ describe("createQueries", () => {
     });
 
     const data = await new QueryClient().infiniteQuery(options);
+
     expect(data.pages[0]).toMatchObject({
       items: [{ id: "a", name: "A" }],
       hasMore: true,
@@ -207,7 +215,9 @@ describe("createQueries", () => {
     });
 
     expect(options.initialPageParam).toBe(2);
+
     const data = await new QueryClient().infiniteQuery(options);
+
     expect(requests[0]!.params.get("offset")).toBe("2");
     expect(options.getNextPageParam(data.pages[0]!)).toBe(3);
   });
@@ -217,11 +227,14 @@ describe("createQueries", () => {
     const q = createQueries(betterSupabase, betterSupabase.connect(client));
     const spec = betterSupabase.spec.customers.list({ select: ["id"] });
     const shipped = JSON.parse(JSON.stringify(spec)) as typeof spec;
+
     expect(q.$spec(shipped).queryKey).toEqual(
       q.customers.list({ select: ["id"] }).queryKey,
     );
+
     const queryClient = new QueryClient();
     await q.$prefetch(queryClient, shipped);
+
     expect(queryClient.getQueryData(q.$spec(shipped).queryKey)).toEqual([
       { id: "c1" },
     ]);
@@ -255,6 +268,7 @@ describe("createQueries", () => {
       undefined,
       { client: queryClient },
     );
+
     expect(isInvalid(queryClient, withNotes.queryKey)).toBe(true);
     expect(isInvalid(queryClient, ["bsb", "customers", "custom"])).toBe(true);
     expect(isInvalid(queryClient, organizations.queryKey)).toBe(false);
@@ -265,7 +279,9 @@ describe("createQueries", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
+
     expect(isInvalid(queryClient, ["bsb", "customerTags", "x"])).toBe(true);
+
     stop();
   });
 
@@ -273,6 +289,7 @@ describe("createQueries", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["bsb", "customers"], 1);
     await invalidateTables(queryClient, []);
+
     expect(isInvalid(queryClient, ["bsb", "customers"])).toBe(false);
   });
 
@@ -301,7 +318,9 @@ describe("createQueries", () => {
 
     expect(rpc.queryKey).toEqual(["bsb", "$rpc", "customer_stats", {}]);
     expect(rpc.meta.bsTables).toEqual(["customers"]);
+
     const queryClient = new QueryClient();
+
     expect(await queryClient.query(rpc)).toBe(42);
 
     const mutation = q.$rpcMutation("archive_customer" as never);
@@ -309,6 +328,7 @@ describe("createQueries", () => {
     await mutation.onSuccess(42 as never, {} as never, undefined, {
       client: queryClient,
     });
+
     expect(isInvalid(queryClient, rpc.queryKey)).toBe(true);
     expect(calls).toEqual(["customer_stats", "archive_customer"]);
   });
@@ -322,6 +342,7 @@ describe("query helpers", () => {
     );
 
     const pages = q.customers.infinitePages({ size: 2 }, { maxPages: 3 });
+
     expect(pages.maxPages).toBe(3);
 
     const page = (number: number) => ({
@@ -346,6 +367,7 @@ describe("query helpers", () => {
     const input = { organizationId: "o1", name: "Acme" };
     const row = await create.mutationFn(input);
     await create.onSuccess(row, input, undefined, { client: queryClient });
+
     expect(queryClient.getQueryData(q.customers.get("c1").queryKey)).toEqual({
       id: "c1",
       name: "Acme",
@@ -355,6 +377,7 @@ describe("query helpers", () => {
     await narrow.onSuccess({ id: "c2" }, { id: "c2", patch: {} }, undefined, {
       client: queryClient,
     });
+
     expect(
       queryClient.getQueryData(q.customers.get("c2").queryKey),
     ).toBeUndefined();
@@ -365,15 +388,18 @@ describe("query helpers", () => {
     const cache = queryClient.getQueryCache();
     queryClient.setQueryData(["bsb", "customers", "a"], 1);
     await invalidateTables(queryClient, ["customers"]);
+
     expect(isInvalid(queryClient, ["bsb", "customers", "a"])).toBe(true);
 
     queryClient.setQueryData(["bsb", "notes", "b"], 1);
     await invalidateTables(queryClient, ["notes"]);
+
     expect(isInvalid(queryClient, ["bsb", "notes", "b"])).toBe(true);
 
     queryClient.removeQueries({ queryKey: ["bsb", "notes"] });
     const findAll = vi.spyOn(cache, "findAll");
     await invalidateTables(queryClient, ["notes", "organizations"]);
+
     expect(findAll).not.toHaveBeenCalled();
   });
 
@@ -397,26 +423,36 @@ describe("query helpers", () => {
     );
 
     const created = await create.onMutate({ name: "C" }, context);
+
     expect(data()?.map((row) => row.id)).toEqual(["tmp", "a", "b"]);
+
     create.onError(new Error("x"), { name: "C" }, created, context);
+
     expect(data()?.map((row) => row.id)).toEqual(["a", "b"]);
 
     const update = optimistic.update<Row>(list);
     await update.onMutate({ id: "a", patch: { name: "Z" } }, context);
+
     expect(data()?.[0]).toEqual({ id: "a", name: "Z" });
 
     const remove = optimistic.remove<Row>(list);
     await remove.onMutate("b", context);
+
     expect(data()?.map((row) => row.id)).toEqual(["a"]);
+
     await remove.onSettled(undefined, null, "b", undefined, context);
+
     expect(isInvalid(queryClient, list.queryKey)).toBe(true);
 
     const empty = { queryKey: ["bsb", "notes", "list"] as never };
 
     const rewrite = optimistic<Row[], string>([empty], (rows) => rows);
     const snapshot = await rewrite.onMutate("x", context);
+
     expect(queryClient.getQueryData<Row[]>(empty.queryKey)).toBeUndefined();
+
     rewrite.onError(new Error("failed"), "x", snapshot, context);
+
     expect(queryClient.getQueryData<Row[]>(empty.queryKey)).toBeUndefined();
   });
 

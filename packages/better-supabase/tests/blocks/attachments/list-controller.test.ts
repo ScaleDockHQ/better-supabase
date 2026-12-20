@@ -49,6 +49,7 @@ describe("createAttachmentListController", () => {
     const { topic, list, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(list).toHaveBeenLastCalledWith(task);
     expect(view().attachments).toEqual([]);
     expect(topic.open()).toEqual(["attachments:org-1"]);
@@ -61,14 +62,19 @@ describe("createAttachmentListController", () => {
       subjectType: "deal",
       subjectId: "t1",
     });
+
     expect(list).toHaveBeenCalledOnce();
+
     topic.emit("attachments:org-1", "changed", {
       subjectType: "task",
       subjectId: "t1",
     });
     topic.rejoin("attachments:org-1");
+
     expect(list).toHaveBeenCalledTimes(3);
+
     unmount();
+
     expect(topic.open()).toEqual([]);
   });
 
@@ -76,7 +82,9 @@ describe("createAttachmentListController", () => {
     const { topic, list, controller } = setup("files", "org-1", null);
     const { unmount } = mount(controller);
     await flush();
+
     expect(topic.open()).toEqual(["files:org-1"]);
+
     topic.emit("files:org-1", "changed", {
       subjectType: "task",
       subjectId: "t1",
@@ -85,7 +93,9 @@ describe("createAttachmentListController", () => {
       subjectType: null,
       subjectId: null,
     });
+
     expect(list).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 
@@ -97,11 +107,15 @@ describe("createAttachmentListController", () => {
       const { topic, list, controller } = setup(name, tenant);
       const { view, unmount } = mount(controller);
       await flush();
+
       expect(list).toHaveBeenCalledOnce();
       expect(topic.open()).toEqual([]);
+
       list.mockReturnValue(failed("down"));
       await view().refresh();
+
       expect(view().error?.message).toBe("down");
+
       unmount();
     }
   });

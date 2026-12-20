@@ -228,6 +228,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       });
 
       await s.as("member");
+
       expect(
         await s.value("better_supabase.accept_invitation($1)", [
           memberInvite.token,
@@ -246,17 +247,20 @@ describe.skipIf(!live)("organizations and invitations", () => {
       ).toBe("ORGANIZATION_FORBIDDEN");
 
       await s.as("owner");
+
       expect(
         await s.hint("better_supabase.invite_member($1, $2, 'member')", [
           organization,
           email("member"),
         ]),
       ).toBe("INVITATION_ALREADY_MEMBER");
+
       const adminInvite = await invite("admin", "admin");
       await s.as("admin");
       await s.value("better_supabase.accept_invitation($1)", [
         adminInvite.token,
       ]);
+
       expect(
         await s.hint("better_supabase.update_member_role($1, $2, 'owner')", [
           organization,
@@ -284,6 +288,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
         USERS.admin,
       ]);
       await s.as("outsider");
+
       expect(
         await s.hint("better_supabase.accept_invitation($1)", [
           outsiderInvite.token,
@@ -301,18 +306,23 @@ describe.skipIf(!live)("organizations and invitations", () => {
       ).toBe("declined");
 
       await s.as("owner");
+
       expect(
         await s.hint("better_supabase.leave_organization($1)", [organization]),
       ).toBe("ORGANIZATION_OWNER_REQUIRED");
+
       await s.value("better_supabase.transfer_ownership($1, $2)", [
         organization,
         USERS.admin,
       ]);
+
       expect(await s.role(organization, "admin")).toBe("owner");
       expect(await s.role(organization, "owner")).toBe("admin");
+
       await client.query("set constraints all immediate");
 
       await s.as("admin");
+
       expect(
         await s.value("better_supabase.mark_used($1)", [organization]),
       ).toBe(true);
@@ -380,12 +390,14 @@ describe.skipIf(!live)("organizations and invitations", () => {
 
       await s.as("member");
       await s.value("better_supabase.switch_organization($1)", [organization]);
+
       expect(
         await s.value(
           "(select raw_app_meta_data ->> 'tenant_id' from auth.users where id = $1)",
           [USERS.member],
         ),
       ).toBe(organization);
+
       await client.query("select set_config('request.jwt.claims', $1, true)", [
         JSON.stringify({
           sub: USERS.member,
@@ -393,6 +405,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
           tenant_id: organization,
         }),
       ]);
+
       expect(await s.value("better_supabase.current_tenant_id()")).toBe(
         organization,
       );
@@ -402,12 +415,14 @@ describe.skipIf(!live)("organizations and invitations", () => {
         organization,
         USERS.member,
       ]);
+
       expect(
         await s.value(
           "(select raw_app_meta_data ->> 'tenant_id' from auth.users where id = $1)",
           [USERS.member],
         ),
       ).toBeNull();
+
       await client.query("select set_config('request.jwt.claims', $1, true)", [
         JSON.stringify({
           sub: USERS.member,
@@ -415,9 +430,11 @@ describe.skipIf(!live)("organizations and invitations", () => {
           tenant_id: organization,
         }),
       ]);
+
       expect(await s.value("better_supabase.current_tenant_id()")).toBeNull();
 
       await s.as("admin");
+
       expect(
         await s.hint("better_supabase.transfer_ownership($1, $2)", [
           organization,
@@ -430,6 +447,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
         [organization],
       );
       await s.as("owner");
+
       expect(
         await s.value("better_supabase.has_organization_role($1, '{owner}')", [
           organization,
@@ -446,10 +464,13 @@ describe.skipIf(!live)("organizations and invitations", () => {
           "array(select better_supabase.member_organization_ids())::text[]",
         ),
       ).toEqual([]);
+
       await client.query("set local role authenticated");
+
       expect(
         await s.hint("better_supabase.tenant_disabled($1)", [organization]),
       ).toMatch(/permission denied/);
+
       await client.query("reset role");
     } finally {
       await client.query("rollback");
@@ -516,8 +537,10 @@ describe.skipIf(!live)("organizations and invitations", () => {
       );
 
       expect(invite.role).toBe("00000000-0000-4000-8000-00000000f002");
+
       await s.as("member");
       await s.value(`${schema}.accept_invitation($1)`, [invite.token]);
+
       expect(
         await s.value(
           `(select role::text from ${schema}.memberships where organization_id = $1 and user_id = $2)`,
@@ -529,9 +552,11 @@ describe.skipIf(!live)("organizations and invitations", () => {
       // organization's rows go with it.
       await s.as("owner");
       await client.query("savepoint role_delete");
+
       await expect(
         client.query(`delete from ${schema}.roles where key = 'member'`),
       ).rejects.toMatchObject({ code: "23503" });
+
       await client.query("rollback to savepoint role_delete");
       await s.value(`${schema}.invite_member($1, $2, 'member')`, [
         organization,
@@ -540,15 +565,18 @@ describe.skipIf(!live)("organizations and invitations", () => {
       await client.query(`delete from ${schema}.organizations where id = $1`, [
         organization,
       ]);
+
       expect(
         await s.value(
           `(select (select count(*) from ${schema}.memberships where organization_id = $1) + (select count(*) from ${schema}.invitations where tenant_id = $1))::int`,
           [organization],
         ),
       ).toBe(0);
+
       await client.query("select set_config('request.jwt.claims', $1, true)", [
         JSON.stringify({ role: "service_role" }),
       ]);
+
       expect(
         await s.hint(`${schema}.invite_member($1, $2, 'member')`, [
           organization,
@@ -667,14 +695,18 @@ describe.skipIf(!live)("organizations and invitations", () => {
       );
 
       expect(invite.role).toBe(ids.member);
+
       await s.as("member");
       await s.value(`${schema}.accept_invitation($1)`, [invite.token]);
+
       expect(await roleOf(organization, "member")).toBe(ids.member);
+
       await s.as("owner");
       await s.value(`${schema}.update_member_role($1, $2, 'admin')`, [
         organization,
         USERS.member,
       ]);
+
       expect(await roleOf(organization, "member")).toBe(ids.admin);
       expect(
         await s.hint(`${schema}.update_member_role($1, $2, 'superuser')`, [
@@ -742,6 +774,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
           `(select count(*)::int from pg_trigger where tgrelid = '${schema}.team_members'::regclass and tgname = 'bsb_organization_role_guard')`,
         ),
       ).toBe(0);
+
       await s.as("owner");
 
       const organization = await s.value<string>(
@@ -754,6 +787,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
         [organization, USERS.member],
       );
       await s.as("member");
+
       expect(
         await s.hint(`${schema}.update_member_role($1, $2, 'owner')`, [
           organization,
@@ -847,12 +881,15 @@ describe.skipIf(!live)("organizations and invitations", () => {
       }
 
       await s.as("member");
+
       expect(
         await s.hint(`${schema}.invite_member(null, $1, 'support')`, [
           email("outsider"),
         ]),
       ).toBe("INVITATION_FORBIDDEN");
+
       await s.as("owner");
+
       expect(
         await s.hint(`${schema}.invite_member(null, $1, 'superadmin')`, [
           email("member"),
@@ -870,7 +907,9 @@ describe.skipIf(!live)("organizations and invitations", () => {
       );
 
       expect(invite.role).toBe(support);
+
       await s.as("member");
+
       expect(
         await s.value(`${schema}.accept_invitation($1)`, [invite.token]),
       ).toBeNull();
@@ -1021,17 +1060,22 @@ describe.skipIf(!live)("organizations and invitations", () => {
         );
 
       await expire("-1 minute");
+
       expect(
         await s.hint(`${schema}.update_invitation($1, null, 'support')`, [
           platform.id,
         ]),
       ).toBe("INVITATION_EXPIRED");
+
       await s.as("member");
+
       expect(
         await s.hint(`${schema}.accept_invitation_by_id($1)`, [platform.id]),
       ).toBe("INVITATION_EXPIRED");
+
       await expire("1 day");
       await s.as("outsider");
+
       // Without platform.invite the outsider can't read the invitation, so it
       // gets the answer for a missing id.
       expect(
@@ -1046,6 +1090,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
         await s.value(`${schema}.decline_invitation_by_id($1)`, [declined.id]),
       ).toBe(false);
       expect(await s.value(`${schema}.my_invitations()`)).toEqual([]);
+
       await s.as("member");
 
       const inbox = await s.value<Record<string, unknown>[]>(
@@ -1073,7 +1118,9 @@ describe.skipIf(!live)("organizations and invitations", () => {
       expect(
         await s.value(`${schema}.accept_invitation_by_id($1)`, [tenant.id]),
       ).toBe(organization);
+
       await s.as("admin");
+
       expect(
         await s.value(`${schema}.decline_invitation_by_id($1)`, [declined.id]),
       ).toBe(true);
@@ -1162,6 +1209,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       }
 
       await s.as("owner");
+
       expect(
         await s.value(
           "better_supabase.can_user($1, 'organization', $2, 'members.invite')",
@@ -1182,10 +1230,12 @@ describe.skipIf(!live)("organizations and invitations", () => {
       );
 
       expect(lost.token).not.toBe(kept.token);
+
       await client.query(`delete from ${schema}.grants where user_id = $1`, [
         USERS.owner,
       ]);
       await s.as("member");
+
       expect(
         await s.hint(`${schema}.accept_invitation($1)`, [kept.token]),
       ).toBe("INVITATION_INVITER_REVOKED");
@@ -1233,6 +1283,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       expect(await exists("update_invitation(uuid, text, text, jsonb)")).toBe(
         true,
       );
+
       await s.as("owner");
 
       const organization = await s.value<string>(
@@ -1292,6 +1343,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       await s.value("better_supabase.accept_invitation($1)", [admin.token]);
 
       await s.as("outsider");
+
       // The outsider can't read the organization's invitations, so it gets the
       // answer for a missing id.
       expect(
@@ -1299,7 +1351,9 @@ describe.skipIf(!live)("organizations and invitations", () => {
           open.id,
         ]),
       ).toBe("INVITATION_INVALID");
+
       await s.as("admin");
+
       expect(
         await s.hint("better_supabase.update_invitation($1, null, 'member')", [
           owner.id,
@@ -1341,7 +1395,9 @@ describe.skipIf(!live)("organizations and invitations", () => {
           [other.id],
         ),
       ).toBe(0);
+
       await s.as("anon");
+
       expect(
         await s.value("better_supabase.invitation_preview($1)", [open.token]),
       ).toMatchObject({
@@ -1352,33 +1408,42 @@ describe.skipIf(!live)("organizations and invitations", () => {
       });
 
       await s.as("owner");
+
       expect(
         await s.value(
           "better_supabase.update_invitation($1, null, null, null)",
           [open.id],
         ),
       ).toMatchObject({ role: "viewer", prefill: { name: "Renamed" } });
+
       await client.query(
         "update better_supabase.invitations set expires_at = now() - interval '1 minute' where id = $1",
         [open.id],
       );
+
       expect(
         await s.hint("better_supabase.update_invitation($1, null, 'member')", [
           open.id,
         ]),
       ).toBe("INVITATION_EXPIRED");
+
       await s.as("outsider");
+
       expect(
         await s.hint("better_supabase.accept_invitation($1)", [open.token]),
       ).toBe("INVITATION_EXPIRED");
+
       await s.as("owner");
       await s.value("better_supabase.resend_invitation($1)", [open.id]);
+
       expect(
         await s.value("better_supabase.update_invitation($1, null, 'member')", [
           open.id,
         ]),
       ).toMatchObject({ role: "member" });
+
       await s.value("better_supabase.revoke_invitation($1)", [open.id]);
+
       expect(
         await s.hint("better_supabase.update_invitation($1, null, 'member')", [
           open.id,
@@ -1440,6 +1505,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       );
 
       await s.as("owner");
+
       expect(
         await s.hint(`${schema}.create_organization($1)`, [
           { name: "x", slug: "dashboard-beta" },
@@ -1473,8 +1539,10 @@ describe.skipIf(!live)("organizations and invitations", () => {
         inviter: { id: USERS.owner, fullName: "Grace Hopper" },
         extra: { roleLabel: "Team member", invitation: invite.id },
       });
+
       invite.token = resent.token;
       await s.as("anon");
+
       expect(
         await s.value(`${schema}.invitation_preview($1)`, [invite.token]),
       ).toMatchObject({
@@ -1495,6 +1563,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
         roleLabel: "Team member",
         invitation: invite.id,
       });
+
       await s.as("member");
 
       const [inbox] = await createOrganizations({
@@ -1514,9 +1583,11 @@ describe.skipIf(!live)("organizations and invitations", () => {
       expect(inbox?.createdAt).toBeDefined();
 
       await s.as("outsider");
+
       expect(
         await s.hint(`${schema}.delete_organization($1)`, [organization]),
       ).toBe("ORGANIZATION_FORBIDDEN");
+
       await client.query("select set_config('request.jwt.claims', $1, true)", [
         JSON.stringify({
           sub: USERS.outsider,
@@ -1524,6 +1595,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
           platform_permissions: ["platform.organization.delete"],
         }),
       ]);
+
       expect(
         await s.value(`${schema}.delete_organization($1)`, [organization]),
       ).toBe(true);
@@ -1636,6 +1708,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
           act: { sub: USERS.outsider },
         }),
       ]);
+
       expect(
         await s.value("better_supabase.is_platform('platform.invite')"),
       ).toBe(false);
@@ -1646,6 +1719,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       );
       await client.query(`delete from ${schema}.platform_roles`);
       await s.as("outsider");
+
       expect(
         await s.hint(`${schema}.accept_invitation($1)`, [lead.token]),
       ).toBe("INVITATION_INVITER_REVOKED");
@@ -1657,6 +1731,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
         `insert into ${schema}.platform_roles (user_id, role_id) values ($1, $2)`,
         [USERS.owner, role(4)],
       );
+
       expect(
         await s.value(`${schema}.accept_invitation($1)`, [platform.token]),
       ).toBeNull();
@@ -1734,6 +1809,7 @@ describe.skipIf(!live)("organizations and invitations", () => {
       expect(taken.error).toMatchObject({ hint: "ORGANIZATION_SLUG_TAKEN" });
 
       const switched = await organizations.switch(created.id).orThrow();
+
       expect(switched).toEqual({ organizationId: created.id, refresh: false });
 
       const sent = await organizations
@@ -1772,13 +1848,16 @@ describe.skipIf(!live)("organizations and invitations", () => {
         await organizations.acceptInvitation(sent.token).orThrow(),
       ).toEqual({ organizationId: created.id });
       expect(await s.role(created.id, "member")).toBe("member");
+
       await organizations.leave(created.id).orThrow();
+
       expect(await s.role(created.id, "member")).toBeNull();
 
       await s.as("owner");
       await organizations
         .update({ organizationId: created.id, attributes: { name: "Api 2" } })
         .orThrow();
+
       expect(await organizations.delete(created.id).orThrow()).toBe(true);
       expect(seen).toEqual([
         "organization.created",

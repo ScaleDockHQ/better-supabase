@@ -592,6 +592,7 @@ describe("transitions and the client", () => {
     ]);
 
     await admin.timedRules({ organizationId: "org-1" }).orThrow();
+
     expect(calls[2]).toEqual(["timed_rules", { tenant: "org-1" }]);
   });
 });

@@ -63,8 +63,11 @@ describe.skipIf(!live)("knowledge module", () => {
       expect(textOnly.map((hit) => hit.index)).toEqual([1]);
 
       await s.service();
+
       expect(await knowledge.process({ documentId: doc.id }).orThrow()).toBe(0);
+
       await s.asRole(member);
+
       expect((await knowledge.documents.get(doc.id).orThrow()).status).toBe(
         "ready",
       );
@@ -106,23 +109,30 @@ describe.skipIf(!live)("knowledge module", () => {
         .orThrow();
 
       expect(edited.status).toBe("pending");
+
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::integer from better_supabase.knowledge_chunks where document_id = $1 and embedding is null)",
           [doc.id],
         ),
       ).toBe(1);
+
       await knowledge.process({ documentId: doc.id }).orThrow();
+
       expect(embedder.calls).toBe(calls + 1);
 
       await s.asRole(outsider);
+
       expect(
         await knowledge
           .search({ organizationId: tenant, query: "penguins" })
           .orThrow(),
       ).toEqual([]);
+
       const foreign = await knowledge.documents.get(doc.id);
+
       expect(foreign.ok ? undefined : foreign.error.hint).toBe(
         "KNOWLEDGE_NOT_FOUND",
       );
@@ -170,6 +180,7 @@ describe.skipIf(!live)("knowledge module", () => {
       expect(badScope.ok ? undefined : badScope.error.hint).toBe(
         "KNOWLEDGE_FORBIDDEN",
       );
+
       await s.asRole(owner);
 
       const noAgent = await knowledge.documents.create({
@@ -182,6 +193,7 @@ describe.skipIf(!live)("knowledge module", () => {
       );
 
       await s.service();
+
       expect(
         await knowledge.reembed({ organizationId: tenant }).orThrow(),
       ).toBe(2);
@@ -272,6 +284,7 @@ describe.skipIf(!live)("knowledge module", () => {
       expect((await search()).map((hit) => hit.documentId)).toEqual([doc.id]);
 
       await s.asRole(member);
+
       expect(await search()).toEqual([]);
       expect(
         await knowledge.documents
@@ -300,6 +313,7 @@ describe.skipIf(!live)("knowledge module", () => {
         member.id,
       ]);
       await s.asRole(member);
+
       expect((await search()).map((hit) => hit.documentId)).toEqual([doc.id]);
     } finally {
       await s.close();
@@ -346,6 +360,7 @@ describe.skipIf(!live)("knowledge module", () => {
         .orThrow();
 
       await s.service();
+
       expect(await knowledge.process({ documentId: doc.id }).orThrow()).toBe(0);
 
       const [row] = await s.rows<{ fresh: boolean }>(
@@ -391,6 +406,7 @@ describe.skipIf(!live)("knowledge module", () => {
       await s.service();
       const handler = knowledge.embedJob();
       const job = { attempts: 3, maxAttempts: 3 };
+
       await expect(
         Promise.resolve(
           handler(
@@ -462,6 +478,7 @@ describe.skipIf(!live)("knowledge module", () => {
       ).toBe(tenant);
 
       await s.as(rep);
+
       expect(
         await s.value<boolean>(
           "better_supabase.knowledge_collection_readable($1)",
@@ -470,6 +487,7 @@ describe.skipIf(!live)("knowledge module", () => {
       ).toBe(true);
 
       await s.as(peer);
+
       expect(
         await s.value<boolean>(
           "better_supabase.knowledge_collection_readable($1)",
@@ -622,6 +640,7 @@ describe.skipIf(!live)("knowledge module", () => {
       );
 
       await s.as(ownerA);
+
       expect(
         await s.value<unknown[]>(
           "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3)",

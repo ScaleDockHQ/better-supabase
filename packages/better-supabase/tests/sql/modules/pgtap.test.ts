@@ -54,6 +54,7 @@ describe("pgtap module", () => {
 
     const helper = (name: string): string => {
       const start = sql.indexOf(`function tests.${name}(`);
+
       expect(start).toBeGreaterThan(-1);
 
       return sql.slice(start, sql.indexOf("$$;", start));
@@ -129,6 +130,7 @@ insert into better_supabase.import_records (entity) values ('invoice'), ('invoic
 describe("pgtap module in Postgres", BOOT, () => {
   it("loads with only the pgtap block installed", async () => {
     const files = renderBlocks(["pgtap"], {});
+
     expect(files.length).toBeGreaterThan(0);
 
     await using stack = await liteStack({
@@ -215,6 +217,7 @@ $$;`,
       .join("\n");
 
     const start = text.indexOf("function tests.age_import_run");
+
     expect(start).toBeGreaterThan(-1);
     expect(text.slice(start, start + 200)).toContain("language plpgsql");
   });

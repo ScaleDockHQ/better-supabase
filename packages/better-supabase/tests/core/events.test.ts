@@ -7,6 +7,7 @@ describe("EventHub", () => {
   it("ignores the failure of tracked work and settles", async () => {
     const hub = new EventHub(silentLogger);
     hub.track(Promise.reject(new Error("sink down")));
+
     expect(hub.pending).toBe(true);
     await expect(hub.settled()).resolves.toBeUndefined();
     expect(hub.pending).toBe(false);
@@ -16,6 +17,7 @@ describe("EventHub", () => {
     const logger = { ...silentLogger, warn: vi.fn() };
     const hub = new EventHub(logger);
     const offs = Array.from({ length: 60 }, () => hub.on("query", () => {}));
+
     expect(logger.warn).toHaveBeenCalledOnce();
     expect(logger.warn.mock.calls[0]?.[0]).toContain('51 "query" handlers');
 
@@ -35,6 +37,7 @@ describe("EventHub", () => {
     });
     hub.on("error", seen);
     hub.emit("error", { error: { kind: "unknown", message: "x" } as never });
+
     expect(logger.error).toHaveBeenCalledOnce();
     expect(seen).toHaveBeenCalledOnce();
   });

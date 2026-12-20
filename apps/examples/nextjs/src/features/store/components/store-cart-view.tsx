@@ -22,6 +22,8 @@ import { StoreLoadError } from "./store-load-error";
 import { priceText } from "./store-price";
 import { StoreStockBadge } from "./store-stock-badge";
 
+const ZERO = 0n;
+
 /**
  * Render inside `<Suspense>`: the visitor's cart priced from the catalog.
  * Reading the cookie is what makes this region dynamic.
@@ -82,7 +84,7 @@ export async function StoreCartView({ slug }: { slug: string }) {
     (sum, item) =>
       sum +
       BigInt(item.amount ?? "0") * BigInt(quantity.get(item.variantId) ?? 0),
-    0n,
+    ZERO,
   );
 
   const blocked = items.some(

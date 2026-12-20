@@ -70,6 +70,7 @@ describe("driveOffboardingSink", () => {
         data: { organizationId: "o", userId: "u2" },
       },
     ]);
+
     expect(skipped.transferOwnership).not.toHaveBeenCalled();
 
     await expect(
@@ -104,6 +105,7 @@ describe("driveOffboardingSink", () => {
     }).send([leaving]);
 
     expect(warn).toHaveBeenCalledWith("driveOffboardingSink: u1 keeps d1");
+
     warn.mockRestore();
   });
 });

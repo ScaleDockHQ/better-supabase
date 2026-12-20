@@ -219,7 +219,9 @@ describe("requestOf claims", () => {
     expect(() => {
       copy["roles"] = ["owner"];
     }).toThrow(TypeError);
+
     const memberships = copy["memberships"] as Record<string, unknown>[];
+
     expect(() => {
       memberships[0]!["role"] = "guest";
     }).toThrow(TypeError);
@@ -312,6 +314,7 @@ describe("bindAuthorizer", () => {
     const { authorizer } = recording();
 
     expect(bindAuthorizer(authorizer, {})).toBe(authorizer);
+
     const none: Authorizer | undefined = undefined;
 
     expect(
@@ -414,12 +417,14 @@ describe("outcomesOf and outcomesOfMany without evaluations", () => {
 
   it("evaluates at most FAN_OUT_LIMIT requests at once, in order", async () => {
     const one = counting();
+
     expect(await outcomesOf(one.authorizer, "p", resources, undefined)).toEqual(
       expected,
     );
     expect(one.state.peak).toBe(FAN_OUT_LIMIT);
 
     const many = counting();
+
     expect(
       await outcomesOfMany(
         many.authorizer,

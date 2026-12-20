@@ -95,6 +95,7 @@ describe("billing module", () => {
 
   it("reads invoices, payment methods and the customer from the Sync Engine", () => {
     const sql = billing();
+
     expect(unnamedChecks(sql)).toContain(
       "'invoices', 'payment_methods', 'subscriptions', 'customers', 'tax_ids'",
     );
@@ -143,6 +144,7 @@ describe("billing module", () => {
 
   it("composes the billing page from the status, invoice and usage reads", () => {
     const sql = billing();
+
     expect(unnamedChecks(sql)).toContain(
       `"billing_status"(billing_overview.tenant)`,
     );
@@ -156,6 +158,7 @@ describe("billing module", () => {
 
   it("reads a tenant's subscription unchecked for the owner's functions only", () => {
     const sql = billing();
+
     expect(unnamedChecks(sql)).toContain(
       'create or replace function "better_supabase"."billing_tenant_subscription"(tenant uuid)',
     );
@@ -172,6 +175,7 @@ describe("billing module", () => {
 
   it("lists every linked customer for platform staff", () => {
     const sql = billing();
+
     expect(unnamedChecks(sql)).toContain(
       'create or replace function "better_supabase"."billing_platform_customers"()',
     );

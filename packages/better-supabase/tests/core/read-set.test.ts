@@ -120,13 +120,16 @@ describe("defineReadSet", () => {
     defineReadSet(scoped, "scoped", {}, (s) => ({
       customers: s.customers.count(),
     }));
+
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]?.[0]).toContain(
       'read set "scoped" reads customers, which tenant scope at runtime',
     );
+
     defineReadSet(createSupabase(schema, { logger }), "plain", {}, (s) => ({
       customers: s.customers.count(),
     }));
+
     expect(warn).toHaveBeenCalledOnce();
   });
 
@@ -152,10 +155,13 @@ describe("defineReadSet", () => {
     defineReadSet(base.use(inspector).use(versioned), "quiet", {}, (s) => ({
       tags: s.tags.count(),
     }));
+
     expect(warn).not.toHaveBeenCalled();
+
     defineReadSet(base.use(inspector).use(opaque), "loud", {}, (s) => ({
       tags: s.tags.count(),
     }));
+
     expect(warn.mock.calls[0]?.[0]).toContain(
       'read set "loud" reads tags, which opaque scope at runtime',
     );
@@ -169,6 +175,7 @@ describe("defineReadSet", () => {
 describe("compileReadSet", () => {
   it("writes a stable, security invoker function that reads p", async () => {
     const { sql } = await compileReadSet(chrome);
+
     expect(sql).toContain(
       "create or replace function public.rs_app_chrome(p jsonb)",
     );
@@ -230,6 +237,7 @@ describe("compileReadSet", () => {
     }));
 
     const { sql } = await compileReadSet(set);
+
     expect(sql).toContain("true");
     expect(sql).toContain("false");
     expect(sql).toContain("'2026-01-02T03:04:05Z'");
@@ -311,6 +319,7 @@ describe("compileReadSet", () => {
 describe("auth.uid", () => {
   it("compiles to auth.uid() in the function, also inside a string", async () => {
     const { sql } = await compileReadSet(mine);
+
     expect(sql).toContain('t0."created_by" = (select auth.uid())');
     expect(sql).toContain("((select auth.uid())::text)");
     expect(sql).not.toContain("p->>");
@@ -337,6 +346,7 @@ describe("auth.uid", () => {
     }));
 
     const result = await betterSupabase.connect(client).$many(mine, {});
+
     expect(result.ok && result.data).toEqual({ mine: 2, named: 0 });
     expect(JSON.parse(requests[0]!.params.get("p")!)).toEqual({});
   });
@@ -349,7 +359,9 @@ describe("auth.uid", () => {
       .$many(mine, {});
 
     expect(result.ok).toBe(true);
+
     const text = JSON.stringify(executor.batches[0]);
+
     expect(text).toContain(USER);
     expect(text).not.toContain("\\u0000");
   });
@@ -357,6 +369,7 @@ describe("auth.uid", () => {
   it("fails on a batch executor without user claims", async () => {
     const executor = fakeExecutor();
     const result = await betterSupabase.connect(executor).$many(mine, {});
+
     expect(!result.ok && result.error.kind).toBe("invalid_request");
     expect(!result.ok && result.error.message).toMatch(/reads auth\.uid/);
     expect(executor.batches).toHaveLength(0);
@@ -374,6 +387,7 @@ describe("compileReadSets", () => {
 
   it("compiles each set once, sorted by name", async () => {
     const compiled = await compileReadSets([a, b, a]);
+
     expect(compiled.map((set) => set.name)).toEqual(["a_set", "b_set"]);
   });
 
@@ -486,7 +500,9 @@ describe("db.$many with Executor.batch", () => {
 
     expect(result.ok).toBe(true);
     expect(executor.batches).toHaveLength(1);
+
     const text = JSON.stringify(executor.batches[0]);
+
     expect(text).toContain(USER);
     expect(text).toContain("email");
     expect(text).not.toContain("\\u0000");
@@ -517,6 +533,7 @@ describe("batchingExecutor", () => {
     })();
 
     await Promise.all([first, second]);
+
     expect(executor.batches.map((batch) => batch.length)).toEqual([2, 1]);
   });
 
@@ -559,11 +576,15 @@ describe("batchingExecutor", () => {
 
     const batchSignal = signals[0];
     a.abort();
+
     expect(await first).toMatchObject({ error: { kind: "aborted" } });
     expect(batchSignal?.aborted).toBe(false);
+
     b.abort();
+
     expect(batchSignal?.aborted).toBe(true);
     expect(await second).toMatchObject({ error: { kind: "aborted" } });
+
     release();
   });
 
@@ -592,6 +613,7 @@ describe("batchingExecutor", () => {
       }),
       batcher.executor.execute(op, { errorMappers: [] }),
     ]);
+
     expect(signals).toEqual([undefined]);
   });
 });
@@ -761,6 +783,7 @@ describe("nested includes", () => {
 
   it("compiles to correlated subqueries, one level inside the next", async () => {
     const { sql } = await compileReadSet(nested);
+
     expect(sql).toContain(
       `'organization', (select json_build_object('name', t1."name") from "public"."organizations" as t1`,
     );
@@ -791,6 +814,7 @@ describe("auth.can gates", () => {
 
   it("wraps a gated entry in a case on better_supabase.can", async () => {
     const { sql } = await compileReadSet(gated);
+
     expect(sql).toContain(
       `'current', case when (select better_supabase.can('tenant', better_supabase.current_tenant_id(), 'customer.read')) then jsonb_build_object(`,
     );
@@ -904,6 +928,7 @@ describe("defineReadSet over an app built from a block set", () => {
 
     expect(full.functionName).toBe(lean.functionName);
     expect(Object.keys(full.specs)).toEqual(Object.keys(lean.specs));
+
     expectTypeOf(full.name).toEqualTypeOf<"block_set_probe">();
   });
 });

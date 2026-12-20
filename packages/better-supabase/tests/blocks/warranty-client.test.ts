@@ -210,6 +210,7 @@ describe("warranty client", () => {
         ],
       })
       .orThrow();
+
     expect(t.calls[0]?.args).toMatchObject({
       input: {
         lines: [{ labourCode: "T-21-04", labourMinutes: 180, amount: "300" }],

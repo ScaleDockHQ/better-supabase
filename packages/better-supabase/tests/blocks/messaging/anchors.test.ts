@@ -122,6 +122,7 @@ describe("messaging.anchoredTo", () => {
     expect(isFileAnchor(messages[0]?.anchor)).toBe(true);
 
     await messaging.anchoredTo({ attachmentId: FILE }).orThrow();
+
     expect(calls[1]?.[1]).toEqual({ attachment: FILE, max_rows: null });
   });
 });

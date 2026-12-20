@@ -136,6 +136,7 @@ describe("meteringHooks", () => {
       [{ organizationId: "org" }],
       info,
     );
+
     expect(usage.record).not.toHaveBeenCalled();
 
     await add?.after?.(
@@ -143,6 +144,7 @@ describe("meteringHooks", () => {
       [{ organizationId: "org" }],
       info,
     );
+
     expect(usage.record).toHaveBeenCalledWith({
       organizationId: "org",
       meter: "seats",
@@ -175,6 +177,7 @@ describe("meteringHooks", () => {
 
     await merged?.before?.([], info);
     await merged?.after?.({ ok: true, data: null, error: null }, [], info);
+
     expect(order).toEqual(["declared", "user", "declared after", "user after"]);
 
     const refusal = dbError("quota_exceeded", "full");
@@ -271,6 +274,7 @@ describe("createBlocks metering", () => {
     );
 
     await on.seats.add({ organizationId: "org" });
+
     expect(usage.record).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: "org", meter: "seats" }),
     );

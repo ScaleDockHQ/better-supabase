@@ -100,10 +100,12 @@ describe("cold start report", () => {
     expect(takeColdStart()).toBeUndefined();
 
     recordCold("create", 2);
+
     expect(takeColdStart()).toBe("create:2");
     expect(takeColdStart()).toBeUndefined();
 
     recordCold("query", 70);
+
     expect(takeColdStart()).toBe("create:2,query:70");
   });
 

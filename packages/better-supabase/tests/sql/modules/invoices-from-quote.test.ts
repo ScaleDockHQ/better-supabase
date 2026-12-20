@@ -368,6 +368,7 @@ $$;`,
 
   it("keeps the discount lines and the deposit markers by default", () => {
     const sql = sqlOf({});
+
     expect(sql).toContain("'description', 'Discount'");
     expect(sql).toContain(`x."deposit_bps" is null and`);
     expect(sql).not.toContain("v_header");
@@ -621,6 +622,7 @@ $$;`,
   it("deducts from the deposit totals per rate without the column", () => {
     for (const modules of [{}, SHARED]) {
       const sql = sqlOf(modules);
+
       expect(sql).not.toContain("fixedTax");
       expect(sql).not.toContain("INVOICE_DEPOSIT_EXCEEDS_RATE");
       expect(sql).toContain(`"better_supabase"."invoice_totals_by_rate"(e.id)`);

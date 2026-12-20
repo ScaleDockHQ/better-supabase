@@ -13,6 +13,7 @@ describe("specReferenceHtml", () => {
   it.each(SPEC_UIS)("pins %s on jsDelivr with Subresource Integrity", (ui) => {
     const html = specReferenceHtml({ specUrl: "/api/openapi.json", ui });
     const { name, version } = SPEC_UI_PACKAGES[ui];
+
     expect(html).toContain(`https://cdn.jsdelivr.net/npm/${name}@${version}/`);
     expect(html).toMatch(/integrity="sha384-[\w+/=]+" crossorigin="anonymous"/);
     expect(html).toContain("/api/openapi.json");
@@ -76,12 +77,15 @@ describe("specReferenceHtml", () => {
 describe("specReference", () => {
   it("serves the page with a nonce-based policy", async () => {
     const response = specReference({ specUrl: "/o.json", csp: true });
+
     expect(response.headers.get("content-type")).toBe(
       "text/html; charset=utf-8",
     );
     expect(response.headers.get("cache-control")).toBe("no-cache");
+
     const policy = response.headers.get("content-security-policy") ?? "";
     const nonce = /'nonce-(\w+)'/.exec(policy)?.[1];
+
     expect(nonce).toBeDefined();
     expect(policy).toContain("https://cdn.jsdelivr.net");
     expect(await response.text()).toContain(`nonce="${nonce}"`);

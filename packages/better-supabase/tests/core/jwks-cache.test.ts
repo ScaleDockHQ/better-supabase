@@ -26,11 +26,14 @@ describe("jwksSource", () => {
       ok: true,
       data: { keys: [KEY] },
     });
+
     await source(false);
+
     expect(loader).toHaveBeenCalledOnce();
 
     clock = 301_000;
     await source(false);
+
     expect(loader).toHaveBeenCalledTimes(2);
   });
 
@@ -109,10 +112,12 @@ describe("sharedJwks", () => {
     await sharedJwks(url, false, options);
     clock = 599_000;
     await sharedJwks(url, false, options);
+
     expect(fetch).toHaveBeenCalledOnce();
 
     clock = 601_000;
     await sharedJwks(url, false, options);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -126,6 +131,7 @@ describe("sharedJwks", () => {
     await sharedJwks(JWKS_URL, false, options);
     clock = 3_000_000;
     await sharedJwks(JWKS_URL, false, options);
+
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -139,10 +145,12 @@ describe("sharedJwks", () => {
     await sharedJwks(JWKS_URL, false, options);
     clock = 10_000;
     await sharedJwks(JWKS_URL, true, options);
+
     expect(fetch).toHaveBeenCalledOnce();
 
     clock = 31_000;
     await sharedJwks(JWKS_URL, true, options);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -162,6 +170,7 @@ describe("sharedJwks", () => {
     await Promise.all(
       Array.from({ length: 50 }, () => sharedJwks(JWKS_URL, true, options)),
     );
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -176,6 +185,7 @@ describe("sharedJwks", () => {
     purgeJwks(JWKS_URL);
     await sharedJwks(JWKS_URL, false, { fetch });
     await sharedJwks(other, false, { fetch });
+
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
@@ -207,6 +217,7 @@ describe("sharedJwks", () => {
 
     expect(Date.now() - started).toBeLessThan(500);
     expect(result.ok && result.data).toEqual(keys);
+
     release?.();
   });
 
@@ -282,6 +293,7 @@ describe("sharedJwks", () => {
     await sharedJwks(JWKS_URL, false, { fetch });
     purgeJwks();
     await sharedJwks(JWKS_URL, false, { fetch });
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
@@ -306,10 +318,12 @@ describe("jwksSource with a loader function", () => {
     await source(false);
     clock = 10_000;
     await source(true);
+
     expect(load).toHaveBeenCalledOnce();
 
     clock = 31_000;
     await source(true);
+
     expect(load).toHaveBeenCalledTimes(2);
   });
 
@@ -338,9 +352,11 @@ describe("jwksSource with a loader function", () => {
 
     await source(false);
     clock = 15_000;
+
     expect(await source(false)).toMatchObject({ ok: true });
 
     clock = 35_000;
+
     expect(await source(false)).toMatchObject({
       ok: false,
       error: { code: "JWKS_FETCH_FAILED" },
@@ -441,6 +457,7 @@ describe("sharedJwks with a store", () => {
       data: { keys: [KEY] },
     });
     expect(fetch).toHaveBeenCalledOnce();
+
     release?.();
     await vi.waitFor(() => {
       expect(store.set).toHaveBeenCalledOnce();
@@ -614,6 +631,7 @@ describe("sharedJwks with a store", () => {
     store.values.set(STORE_KEY, { keys: { keys: [OTHER] }, at: 60_000 });
 
     await sharedJwks(JWKS_URL, true, options);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -630,6 +648,7 @@ describe("sharedJwks with a store", () => {
     clock = 31_000;
 
     await sharedJwks(JWKS_URL, true, options);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -655,6 +674,7 @@ describe("sharedJwks with a store", () => {
 
     const afterAll = serving([KEY]);
     await sharedJwks(JWKS_URL, false, { ...options, fetch: afterAll });
+
     expect(afterAll).toHaveBeenCalledOnce();
   });
 
@@ -717,6 +737,7 @@ describe("sharedJwks with a store", () => {
 
     await sharedJwks(JWKS_URL, false, { fetch });
     await sharedJwks(JWKS_URL, false, { fetch });
+
     expect(fetch).toHaveBeenCalledOnce();
   });
 });

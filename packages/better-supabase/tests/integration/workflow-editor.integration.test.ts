@@ -83,13 +83,16 @@ describe.skipIf(!live)("workflow-editor module", () => {
         )[0]?.p;
 
       expect(await permissionsOf()).toEqual(["workflow_editor.run"]);
+
       await service.steps
         .sync([STEPS[0]!, { ...STEPS[1]!, operation: "invoices.void" }])
         .orThrow();
+
       expect(await permissionsOf()).toEqual([
         "invoices.void",
         "workflow_editor.run",
       ]);
+
       await service.steps.sync().orThrow();
 
       await s.asRole(member);
@@ -153,7 +156,9 @@ describe.skipIf(!live)("workflow-editor module", () => {
         .orThrow();
 
       expect(broken).toMatchObject({ version: 1, status: "draft" });
+
       const refused = await builder.versions.publish({ version: broken.id });
+
       expect(!refused.ok && refused.error.hint).toBe("WORKFLOW_GRAPH_INVALID");
       expect(!refused.ok && refused.error.message).toContain(
         "not in the step library",
@@ -178,13 +183,16 @@ describe.skipIf(!live)("workflow-editor module", () => {
           [v1.id],
         ),
       ).toBe("WORKFLOW_COMPILED_FORBIDDEN");
+
       await s.service();
+
       expect(
         await s.value<{ compiled: unknown }>(
           `better_supabase.publish_workflow_version($1, '{"engine": "test"}'::jsonb)`,
           [v1.id],
         ),
       ).toMatchObject({ compiled: { engine: "test" } });
+
       await s.asRole(owner);
 
       const next = await builder.versions
@@ -211,7 +219,9 @@ describe.skipIf(!live)("workflow-editor module", () => {
         nodes: { added: ["wait"], removed: [], changed: [] },
         edges: { added: ["welcome->wait"], removed: [] },
       });
+
       await builder.versions.publish({ version: next.id }).orThrow();
+
       expect(
         (await builder.versions.list(definition.id).orThrow()).map((v) => [
           v.version,
@@ -243,8 +253,11 @@ describe.skipIf(!live)("workflow-editor module", () => {
       expect(starts[0]?.version.graph?.nodes).toHaveLength(5);
 
       await s.asRole(member);
+
       expect(await asMember.definitions.list({ tenant }).orThrow()).toEqual([]);
+
       await s.asRole(outsider);
+
       expect(
         await asMember.definitions.getDefinition(definition.id).orNull(),
       ).toBeNull();
@@ -303,6 +316,7 @@ describe.skipIf(!live)("workflow-editor module", () => {
         .orThrow();
 
       const token = await builder.triggers.rotateToken(webhook.id).orThrow();
+
       expect(token).toMatch(/^wfh_[0-9a-f]{48}$/);
 
       const schedule = await builder.triggers
@@ -381,11 +395,13 @@ describe.skipIf(!live)("workflow-editor module", () => {
         workflow: `builder:${definition.id}`,
         cron: "@daily",
       });
+
       await s.client.query(
         "update better_supabase.workflow_schedules set next_run_at = now() - interval '1 minute' where id = $1",
         [synced.id],
       );
       const workflows = createWorkflows({ transport: sqlTransport(s.sql) });
+
       expect(
         await workflows.schedules
           .tick({ start: service.triggers.starter() })
@@ -397,8 +413,11 @@ describe.skipIf(!live)("workflow-editor module", () => {
       );
 
       await s.asRole(owner);
+
       expect(await builder.triggers.remove(webhook.id).orThrow()).toBe(true);
+
       await s.service();
+
       expect(
         (
           await service.triggers.webhook(
@@ -523,10 +542,13 @@ describe.skipIf(!live)("workflow-editor module", () => {
       ).toBe("unsupported");
 
       await s.asRole(member);
+
       expect(
         (await asMember.credentials.list(tenant).orThrow()).map((c) => c.name),
       ).toEqual([]);
+
       await s.asRole(owner);
+
       expect(
         (await builder.credentials.list(tenant).orThrow()).map((c) => c.name),
       ).toEqual(["CRM"]);
@@ -594,6 +616,7 @@ describe.skipIf(!live)("workflow-editor module", () => {
           .orThrow();
 
       const runId = await record("wrun_a", "running");
+
       expect(
         await service.nodeRuns
           .record({
@@ -604,6 +627,7 @@ describe.skipIf(!live)("workflow-editor module", () => {
           })
           .orThrow(),
       ).toBe(true);
+
       await service.nodeRuns
         .record({
           run: runId,
@@ -622,6 +646,7 @@ describe.skipIf(!live)("workflow-editor module", () => {
           error: "SMTP down",
         })
         .orThrow();
+
       expect(
         await service.nodeRuns
           .record({ run: "wrun_missing", node: "x", status: "running" })
@@ -630,6 +655,7 @@ describe.skipIf(!live)("workflow-editor module", () => {
 
       await s.asRole(owner);
       const nodes = await builder.nodeRuns.list("wrun_a").orThrow();
+
       expect(
         nodes.map((node) => [node.node, node.status, node.attempts]),
       ).toEqual([
@@ -638,7 +664,9 @@ describe.skipIf(!live)("workflow-editor module", () => {
       ]);
       expect(nodes[0]?.output).toEqual({ plan: "pro" });
       expect(nodes[0]?.endedAt).toBeDefined();
+
       await s.asRole(outsider);
+
       expect(await builder.nodeRuns.list("wrun_a").orThrow()).toEqual([]);
 
       await s.service();
@@ -660,14 +688,18 @@ describe.skipIf(!live)("workflow-editor module", () => {
       ]);
 
       await record("wrun_b", "running");
+
       expect(await service.alerts.check().orThrow()).toBe(0);
+
       await s.client.query(
         "update better_supabase.workflow_runs set created_at = now() - interval '2 minutes' where external_id = 'wrun_b'",
       );
+
       expect(await service.alerts.check().orThrow()).toBe(1);
       expect(await service.alerts.check().orThrow()).toBe(0);
 
       await s.asRole(owner);
+
       expect(await builder.alerts.remove(slow.id).orThrow()).toBe(true);
       expect(await builder.definitions.remove(definition.id).orThrow()).toBe(
         true,

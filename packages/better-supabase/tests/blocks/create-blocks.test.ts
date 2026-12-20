@@ -75,6 +75,7 @@ const recorder = <const C extends Record<string, "optional" | "required">>(
 describe("createBlocks sinks", () => {
   it("has none without a block that provides one", () => {
     const blocks = createBlocks({ transport }, { audit: auditBlock });
+
     expect(blocks.sinks).toEqual({});
   });
 
@@ -94,6 +95,7 @@ describe("createBlocks sinks", () => {
       cloudEvent("subject.trashed", { subjectType: "task", subjectId: "t1" }),
       cloudEvent("subject.restored", { subjectType: "task", subjectId: "t2" }),
     ]);
+
     expect(remove).toHaveBeenCalledWith({
       subjectType: "task",
       subjectId: "t1",
@@ -122,6 +124,7 @@ describe("createBlocks sinks", () => {
       .mockReturnValue(AsyncResult.ok(1));
 
     await blocks.sinks.metrics?.send([cloudEvent("time_entry.recorded", {})]);
+
     expect(rollup.mock.calls[0]?.[0]).toMatchObject({ metric: "time_tracked" });
     expect(rollup.mock.calls[0]?.[0]?.since?.toString()).toBe(
       "2026-09-28T09:00:00Z",
@@ -130,6 +133,7 @@ describe("createBlocks sinks", () => {
 
   it("leaves the metrics sink out without the sink option", () => {
     const blocks = createBlocks({ transport }, { metrics: metricsBlock });
+
     expect(blocks.sinks).toEqual({});
   });
 });
@@ -152,6 +156,7 @@ describe("createBlocks hooks", () => {
       block: "organizations",
       method: "create",
     });
+
     blocks.close();
   });
 
@@ -171,6 +176,7 @@ describe("createBlocks hooks", () => {
       type: "x",
       input: { recipients: [], tenant: "o", key: "k", data: {} },
     });
+
     expect(before).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
   });
@@ -185,9 +191,11 @@ describe("createBlocks", () => {
 
     expect(typeof blocks.organizations.create).toBe("function");
     expect(typeof blocks.audit.sink).toBe("function");
+
     expectTypeOf(blocks.organizations).toEqualTypeOf<
       ReturnType<NonNullable<(typeof organizationsBlock)["create"]>>
     >();
+
     blocks.close();
   });
 
@@ -224,6 +232,7 @@ describe("createBlocks", () => {
         },
       ],
     ]);
+
     blocks.close();
   });
 
@@ -256,6 +265,7 @@ describe("createBlocks", () => {
         connectors: recorder(seen),
       },
     );
+
     expect(seen[0]).toMatchObject({
       transport,
       credentials,
@@ -275,6 +285,7 @@ describe("createBlocks", () => {
       },
       { a: recorder(seen).with({ schema: "own", extra: 1 }) },
     );
+
     expect(seen[0]).toMatchObject({ schema: "own", extra: 1 });
   });
 
@@ -293,6 +304,7 @@ describe("createBlocks", () => {
       },
       { mine: recorder(seen) },
     );
+
     expect(seen[0]).toMatchObject({ schema: "api", requireScan: false });
   });
 
@@ -305,6 +317,7 @@ describe("createBlocks", () => {
       },
       { mine: recorder(seen) },
     );
+
     expect(seen[0]).toMatchObject({ schema: "app_blocks" });
   });
 
@@ -320,6 +333,7 @@ describe("createBlocks", () => {
         notifications: notifier(send),
       },
     );
+
     expect(seen[0]).toMatchObject({ notification: "ai_task.finished" });
     expect(seen[0]?.["notifier"]).toHaveProperty("send");
   });
@@ -353,6 +367,7 @@ describe("createBlocks", () => {
         subject: { type: "task", id: "42" },
       })
       .orThrow();
+
     expect(send).toHaveBeenCalledWith({
       type: "reminder.due",
       input: {
@@ -421,6 +436,7 @@ describe("createBlocks", () => {
         needs: recorder(seen, { notifier: "required" }),
       },
     );
+
     expect(seen[0]?.["notifier"]).toEqual({ send: second });
 
     createBlocks(
@@ -431,6 +447,7 @@ describe("createBlocks", () => {
         needs: recorder(seen, { notifier: "required" }),
       },
     );
+
     expect(seen[1]?.["notifier"]).toEqual({ send: first });
   });
 
@@ -447,6 +464,7 @@ describe("createBlocks", () => {
       },
       { recorder: recorder(seen), second: recorder(seen) },
     );
+
     expect(seen).toMatchObject([
       { schema: "public", limit: 1 },
       { schema: "work", limit: 2 },
@@ -483,11 +501,13 @@ describe("createBlocks", () => {
       created,
     );
     await events.settled();
+
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       source: BLOCK_EVENT_SOURCE,
       type: "dev.better-supabase.organization.created",
     });
+
     blocks.close();
     emitBlockEvent<OrganizationsEvents>(
       events,
@@ -495,6 +515,7 @@ describe("createBlocks", () => {
       created,
     );
     await events.settled();
+
     expect(sent).toHaveLength(1);
   });
 
@@ -562,11 +583,13 @@ describe("defineBlocks", () => {
 
     const stop = set.on({ events }, "invoice.*", (sent) => {
       expectTypeOf(sent.data.invoiceId).toBeString();
+
       seen.push(sent.data.invoiceId);
     });
 
     set.on({ events }, "organization.created", (created) => {
       expectTypeOf(created.data.organizationId).toBeString();
+
       seen.push(created.type);
     });
     emitBlockEvent<{ readonly "invoice.sent": { invoiceId: string } }>(
@@ -585,6 +608,7 @@ describe("defineBlocks", () => {
       { invoiceId: "i2" },
     );
     await events.settled();
+
     expect(seen).toEqual(["i1", "organization.created"]);
   });
 
@@ -613,14 +637,18 @@ describe("defineBlocks", () => {
     });
 
     await blocks.organizations.mine();
+
     expect(calls).toEqual(["list_my_workspaces"]);
+
     blocks.close();
   });
 
   it("creates the blocks with the generated config", () => {
     const blocks = set.create({ transport });
+
     expect(set.config).toBe(config);
     expect(typeof blocks.organizations.create).toBe("function");
+
     blocks.close();
   });
 

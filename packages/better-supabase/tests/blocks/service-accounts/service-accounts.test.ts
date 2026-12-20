@@ -71,7 +71,9 @@ describe("createServiceAccounts", () => {
       isDefault: true,
       fields: {},
     });
+
     const attributes = auth.createUser.mock.calls[0]?.[0];
+
     expect(attributes?.email).toMatch(/@service-accounts\.invalid$/);
     expect(attributes?.ban_duration).toBe("876000h");
     expect(attributes?.app_metadata).toEqual({
@@ -167,7 +169,9 @@ describe("createServiceAccounts", () => {
       await principals.disable({ id: "sp-1", createdBy: "u-1" }).orThrow(),
     ).toBe(true);
     expect(await principals.defaultFor("org-1").orThrow()).toBe("sp-1");
+
     const [listed] = await principals.list("org-1").orThrow();
+
     expect(listed?.createdAt.toString()).toBe("2026-10-14T07:00:00Z");
     expect(listed?.disabledAt).toBeNull();
     expect(call.mock.calls.map(([, fn, args]) => [fn, args])).toEqual([

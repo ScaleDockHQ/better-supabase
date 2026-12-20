@@ -8,6 +8,7 @@ const usage = (options?: Record<string, unknown>) =>
 describe("usage module", () => {
   it("allows billing periods through the app's hook", () => {
     const sql = usage();
+
     expect(sql).toContain("'day', 'week', 'month', 'year', 'billing'");
     expect(sql).toContain(
       `to_regprocedure('"public"."usage_billing_period"(uuid)')`,
@@ -72,6 +73,7 @@ describe("usage module", () => {
 
   it("refuses meters outside options.meters and returns the catalog", () => {
     const sql = usage({ meters: { "api.requests": { unit: "requests" } } });
+
     expect(sql).toContain(`'{"api.requests":{"unit":"requests"}}'::jsonb`);
     expect(sql).toContain("USAGE_METER_UNKNOWN");
     expect(() => usage({ meters: [] })).toThrow(/must be an object of meter/);
@@ -182,6 +184,7 @@ describe("usage module under the provider access model", () => {
 describe("usage partitioned history", () => {
   it("partitions usage_history by month and drops expired months", () => {
     const sql = usage({ history: true, partitioned: true });
+
     expect(sql).toContain('primary key ("id", "recorded_at")');
     expect(sql).toContain(') partition by range ("recorded_at");');
     expect(sql).toContain(
@@ -267,6 +270,7 @@ describe("usage partitioned history", () => {
     );
 
     const recordBody = sql.slice(recordStart, sql.indexOf("$$;", recordStart));
+
     expect(recordBody).toContain("returning");
     expect(recordBody).toContain("into v_today");
     expect(recordBody).toContain("case when v_period = 'day' then v_today");

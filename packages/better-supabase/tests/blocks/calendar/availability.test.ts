@@ -256,6 +256,7 @@ describe("calendar availability client", () => {
     await calendar
       .workingHours({ organizationId: "org", userIds: ["ada"] })
       .orThrow();
+
     expect(calls[1]?.args).toEqual({ tenant: "org", user_ids: null });
     expect(calls[2]?.args).toEqual({ tenant: "org", user_ids: ["ada"] });
   });
@@ -329,6 +330,7 @@ describe("calendar availability client", () => {
         },
       })
       .orThrow();
+
     expect(calls[1]?.args["item"]).toMatchObject({
       kind: "out_of_office",
       transparency: "opaque",
@@ -441,6 +443,7 @@ describe("default working hours", () => {
         .orThrow(),
     ).toBe(3);
     expect(await calendar.defaultWorkingHours("org").orThrow()).toBeNull();
+
     await calendar
       .workingHours({ organizationId: "org", employeeIds: ["emp"] })
       .orThrow();

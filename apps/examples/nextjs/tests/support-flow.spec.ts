@@ -118,6 +118,7 @@ test("a change request moves through the published change workflow", async ({
 
   if (await setUp.isVisible()) {
     await setUp.click();
+
     await expect(page.getByText("Change workflow published")).toBeVisible();
   }
 
@@ -127,6 +128,7 @@ test("a change request moves through the published change workflow", async ({
 
   await dialog.getByLabel("Title").fill(title);
   await dialog.getByRole("button", { name: "Submit" }).click();
+
   await expect(page.getByText("Change request submitted")).toBeVisible();
 
   const row = main.getByRole("row", { name: new RegExp(title, "u") });

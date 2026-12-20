@@ -179,6 +179,7 @@ describe("domain columns", { timeout: 60_000 }, () => {
     });
 
     const insert = /Insert: \{([^}]*)\}/.exec(types)?.[1] ?? "";
+
     expect(insert).toMatch(/\brate\?: number\b/);
     expect(insert).toMatch(/\bnote: string\b/);
   });
@@ -201,6 +202,7 @@ describe("baseTypeOf", () => {
 
     for (const base_type_id of [null, 2]) {
       const entry = { ...type, base_type_id };
+
       expect(baseTypeOf([entry], entry)).toBe(entry);
     }
   });
@@ -247,8 +249,10 @@ describe("baseTypeOf", () => {
 
     // Metadata-only snapshot reports unavailable domain constraints and invents no bounds.
     expect(METADATA_GAPS).toContain("domain constraints");
+
     const metaOnly = fromMetadata(snapshot.generator);
     const metaModel = buildModel(metaOnly, resolveConfig({}, "/app"));
+
     expect(
       metaModel.meta.tables["games"]?.columns["points"]?.minimum,
     ).toBeUndefined();
@@ -294,7 +298,9 @@ describe("baseTypeOf", () => {
     );
     expect(fn?.returnsFields?.["id"]?.nullable).toBeUndefined();
     expect(fn?.returnsFields?.["occurred_at"]?.nullable).toBeUndefined();
+
     const fnResult = built.meta.functions["recent_events"]?.result;
+
     expect(
       fnResult && "columns" in fnResult ? fnResult.columns : [],
     ).toMatchObject([{ db: "id" }, { db: "occurred_at", codec: "instant" }]);

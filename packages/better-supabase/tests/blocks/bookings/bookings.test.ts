@@ -24,6 +24,7 @@ function recorder(
   const transport = {
     call(schema: string, fn: string, args: Readonly<Record<string, unknown>>) {
       expect(schema).toBe("app");
+
       calls.push({ fn, args });
       const result = results[fn];
 
@@ -97,6 +98,7 @@ describe("bookings client", () => {
         })
         .orThrow(),
     ).toEqual({ id: "r1" });
+
     await bookings
       .saveService({
         organizationId: "o1",
@@ -109,6 +111,7 @@ describe("bookings client", () => {
         },
       })
       .orThrow();
+
     expect(
       await bookings
         .setAvailability({
@@ -154,6 +157,7 @@ describe("bookings client", () => {
         },
       })
       .orThrow();
+
     expect(await bookings.deleteException("e1").orThrow()).toBe(true);
     expect(calls[0]?.args).toEqual({
       resource: "r1",
@@ -303,7 +307,9 @@ describe("bookings client", () => {
     });
 
     expect(await bookings.expireHolds().orThrow()).toBe(3);
+
     await bookings.job({}, {} as never, new AbortController().signal);
+
     expect(serviceCalls).toEqual([
       "expire_booking_holds",
       "expire_booking_holds",
@@ -325,7 +331,9 @@ describe("bookings client", () => {
     });
 
     const service = await bookings.public.service("tok").orThrow();
+
     expect(service.resources[0]?.name).toBe("Ann");
+
     await bookings.public.slots({ token: "tok", range }).orThrow();
     await bookings.public
       .hold({
@@ -341,6 +349,7 @@ describe("bookings client", () => {
     await bookings.public
       .cancel({ bookingId: "b1", accessToken: "a".repeat(48) })
       .orThrow();
+
     expect(calls.map((call) => call.fn)).toEqual([
       "public_booking_service",
       "public_available_slots",

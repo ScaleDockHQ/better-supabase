@@ -124,6 +124,7 @@ describe("betterSupabase.mapError", () => {
 
   it("throws a DbException without a mapper", async () => {
     const db = createSupabase(schema).connect(conflict().client);
+
     await expect(
       db.customers.create({ name: "Acme", organizationId: "o1" }).orThrow(),
     ).rejects.toBeInstanceOf(DbException);
@@ -133,15 +134,19 @@ describe("betterSupabase.mapError", () => {
 describe("toBetterResult", () => {
   it("builds Ok and Err with the namespace passed in", () => {
     const good = toBetterResult(ok(1), Result);
+
     expect(good).toBeInstanceOf(StandInOk);
     expect(good).toMatchObject({ status: "ok", value: 1 });
 
     const failure = dbError("not_found", "gone");
+
     expect(toBetterResult(err(failure), Result)).toMatchObject({
       status: "error",
       error: failure,
     });
+
     const mapped = toBetterResult(err(failure), Result, toAppError);
+
     expect(mapped.status === "error" && mapped.error).toBeInstanceOf(AppError);
   });
 
@@ -158,6 +163,7 @@ describe("toBetterResult", () => {
     expect(mapped.status === "error" && mapped.error).toBeInstanceOf(AppError);
 
     const plain = await toBetterResult(AsyncResult.ok("x"), Result);
+
     expect(plain).toMatchObject({ status: "ok", value: "x" });
   });
 });
@@ -165,12 +171,15 @@ describe("toBetterResult", () => {
 describe("fromBetterResult", () => {
   it("converts by status and keeps DbErrors", () => {
     expect(fromBetterResult(Result.ok(2))).toEqual(ok(2));
+
     const failure = dbError("conflict", "taken");
+
     expect(fromBetterResult(Result.err(failure))).toEqual(err(failure));
   });
 
   it("turns other errors into DbErrors", () => {
     const converted = fromBetterResult(Result.err(new Error("boom")));
+
     expect(converted.error).toMatchObject({
       kind: "unexpected",
       message: "boom",
@@ -185,6 +194,7 @@ describe("fromBetterResult", () => {
 
   it("round-trips", () => {
     const original = ok({ id: "c1" });
+
     expect(fromBetterResult(toBetterResult(original, Result))).toEqual(
       original,
     );
@@ -291,6 +301,7 @@ describe("defineBetterResultErrors", () => {
   it("maps each kind to its class and the rest to the fallback", () => {
     const missing = dbError("not_found", "No customer c1");
     const mapped = toResult.map(missing);
+
     expect(mapped).toBeInstanceOf(NotFound);
     expect(mapped).toMatchObject({ message: "No customer c1", error: missing });
     expect(toResult.map(dbError("forbidden", "Not yours"))).toBeInstanceOf(
@@ -300,10 +311,14 @@ describe("defineBetterResultErrors", () => {
 
   it("converts sync and async results", async () => {
     expect(toResult(ok(1))).toEqual(new StandInOk(1));
+
     const failed = toResult(err(dbError("not_found", "gone")));
+
     expect(failed).toBeInstanceOf(StandInErr);
     expect((failed as StandInErr<unknown>).error).toBeInstanceOf(NotFound);
+
     const later = await toResult(AsyncResult.err(dbError("conflict", "dup")));
+
     expect((later as StandInErr<unknown>).error).toBeInstanceOf(DbFailure);
     expect(await toResult(AsyncResult.ok("x"))).toEqual(new StandInOk("x"));
   });
@@ -435,6 +450,7 @@ describe("defineBetterResultErrors factories", () => {
 
   it("converts results with factory errors", async () => {
     const later = await toResult(AsyncResult.err(dbError("not_found", "gone")));
+
     expect((later as StandInErr<unknown>).error).toBeInstanceOf(DomainError);
   });
 });

@@ -89,6 +89,7 @@ describe("data hooks", () => {
     }, firstPage);
 
     await flush();
+
     expect(view.result.page.items).toEqual([{ id: "a" }]);
     expect(view.result.page.hasMore).toBe(true);
     expect(view.result.page.isPending).toBe(false);
@@ -96,13 +97,17 @@ describe("data hooks", () => {
 
     view.result.page.fetchNextPage();
     await flush();
+
     expect(view.result.page.items).toEqual([{ id: "a" }, { id: "b" }]);
     expect(view.result.page.hasMore).toBe(false);
+
     view.result.page.fetchNextPage();
 
     view.rerender(20);
     await flush();
+
     expect(view.result.page.items).toEqual([{ id: "b" }]);
+
     view.unmount();
   });
 
@@ -133,8 +138,10 @@ describe("data hooks", () => {
     }, undefined);
 
     await flush();
+
     expect(view.result.items).toEqual([]);
     expect(view.result.error).toBeUndefined();
+
     view.unmount();
   });
 });

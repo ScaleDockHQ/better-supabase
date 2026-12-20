@@ -69,7 +69,9 @@ describe("createCompletionRoute", () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('{"title":"Hi"}');
+
     await Promise.all(ctx.pending);
+
     expect(run.mock.lastCall?.[0]).toMatchObject({
       input: "Say hi",
       model: "openai/gpt-5",
@@ -103,7 +105,9 @@ describe("createCompletionRoute", () => {
       400,
     );
     expect((await route.respond(post([]), context())).status).toBe(400);
+
     const limited = await route.respond(post({ prompt: "x" }), context());
+
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("60");
   });
@@ -163,6 +167,7 @@ describe("createCompletionRoute", () => {
     });
 
     controller.abort();
+
     expect(signal?.aborted).toBe(true);
     expect(await response.text()).toBe("a");
   });
@@ -187,6 +192,7 @@ describe("createCompletionRoute", () => {
 
     await (await route.respond(post({ prompt: "x" }), ctx)).text();
     await Promise.all(ctx.pending);
+
     expect(onFinish).toHaveBeenCalledWith(
       expect.objectContaining({
         text: "",
@@ -201,12 +207,14 @@ describe("createObjectRoute", () => {
     const route = createObjectRoute({ model: "m", run, input: titleSchema });
 
     const bad = await route.respond(post({ subject: 1 }), context());
+
     expect(bad.status).toBe(422);
     expect(await bad.json()).toMatchObject({
       issues: [{ message: "Expected a topic", path: ["topic"] }],
     });
 
     const good = await route.respond(post({ topic: "cats" }), context());
+
     expect(good.status).toBe(200);
     expect(await good.text()).toBe('{"title":"Hi"}');
     expect(run.mock.lastCall?.[0]).toMatchObject({
@@ -220,6 +228,7 @@ describe("createObjectRoute", () => {
     const response = await route.respond(post({ any: true }), context());
 
     await response.text();
+
     expect(run.mock.lastCall?.[0].input).toEqual({ any: true });
   });
 });

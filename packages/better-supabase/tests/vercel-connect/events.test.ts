@@ -360,6 +360,7 @@ describe("postgresConnectEventSubscriptions", () => {
       .orThrow();
 
     await store.listByTenant("org_1").orThrow();
+
     expect(await store.setStatus("sub_2", "stopped", "done").orThrow()).toBe(
       true,
     );
@@ -853,12 +854,14 @@ describe("connectEvents", () => {
 
     // Authorization returning false or throwing fails closed.
     const denied = await events.list({ tenantId: "org_1", userId: "blocked" });
+
     expect(denied).toMatchObject({
       ok: false,
       error: { kind: "forbidden", hint: "CONNECT_EVENTS_FORBIDDEN" },
     });
 
     const thrown = await events.list({ tenantId: "org_1", userId: "throws" });
+
     expect(thrown).toMatchObject({
       ok: false,
       error: { kind: "forbidden", hint: "CONNECT_EVENTS_FORBIDDEN" },

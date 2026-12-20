@@ -72,6 +72,7 @@ async function report(): Promise<Sarif> {
 describe("SARIF 2.1.0", () => {
   it("version and $schema follow SPEC_PINS.sarif", async () => {
     const sarif = await report();
+
     expect(sarif.version).toBe(SPEC_PINS.sarif);
     expect(sarif.$schema).toContain(`sarif-schema-${SPEC_PINS.sarif}.json`);
   });
@@ -84,9 +85,12 @@ describe("SARIF 2.1.0", () => {
 
   it("lists every doctor rule in tool.driver.rules and every result points at a listed rule", async () => {
     const [run] = (await report()).runs;
+
     expect(run!.tool.driver.name).toBe("better-supabase doctor");
     expect(run!.tool.driver.version).toBe("1.2.3");
+
     const ids = run!.tool.driver.rules.map((rule) => rule.id);
+
     expect(ids).toEqual(RULES.map((rule) => rule.code));
 
     for (const result of run!.results) {

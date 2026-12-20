@@ -8,6 +8,7 @@ import {
 describe("orderMetrics", () => {
   it("counts placed orders and measures paid ones in one currency", () => {
     const [orders, revenue, average] = orderMetrics({ currency: "EUR" });
+
     expect(orders).toMatchObject({
       key: "orders",
       table: "better_supabase.orders",

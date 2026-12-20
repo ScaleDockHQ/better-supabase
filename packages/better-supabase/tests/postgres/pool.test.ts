@@ -63,6 +63,7 @@ describe("round trips", () => {
     );
 
     const claims = settings?.[settings.indexOf("request.jwt.claims") + 1];
+
     expect(JSON.parse(String(claims))).toMatchObject({ sub: nasty });
   });
 });
@@ -86,6 +87,7 @@ describe("createPostgres", () => {
     );
 
     const pg = createPostgres({ pool: fake.pool });
+
     expect(await pg.admin.queryRaw("select $1::int as n", [1])).toEqual([
       { n: 1 },
     ]);
@@ -103,6 +105,7 @@ describe("createPostgres", () => {
     });
 
     const pg = createPostgres({ pool: fake.pool });
+
     await expect(pg.admin.queryRaw("selec 1")).rejects.toBe(failure);
     expect(fake.log).toEqual(["selec 1"]);
     expect(fake.released).toBe(1);
@@ -186,6 +189,7 @@ describe("createPostgres", () => {
 
     await pg.admin.queryRaw("select 1");
     await pg.anon.queryRaw("select 2");
+
     expect(fake.log).toEqual([
       "begin",
       settingsSql(2),
@@ -295,9 +299,11 @@ describe("createPostgres", () => {
       .map((values) => values[1]);
 
     expect(timeouts).toEqual(["60000", "5000", "3000"]);
+
     const defaults = recordingPool();
     const plain = createPostgres({ pool: defaults.pool });
     await plain.admin.queryRaw("select 1");
+
     expect(defaults.log).toEqual(["select 1"]);
   });
 
@@ -305,8 +311,11 @@ describe("createPostgres", () => {
     const fake = recordingPool();
     const pg = createPostgres({ pool: fake.pool });
     const executor = pg.executorFor({ sub: "u1" });
+
     expect(executor.name).toBe("postgres");
+
     await createSupabase(schema).connect(executor).customers.list();
+
     expect(fake.log[1]).toBe(USER_SQL);
   });
 
@@ -314,8 +323,11 @@ describe("createPostgres", () => {
     const fake = recordingPool();
     const pg = createPostgres({ pool: fake.pool });
     await pg.asUser({ sub: "u1", tenant_id: "t1" }).queryRaw("select 1");
+
     expect(fake.log).toEqual(["begin", USER_SQL, "select 1", "commit"]);
+
     const [, , claimsKey, claims, roleKey, role] = fake.values[1]!;
+
     expect([claimsKey, roleKey, role]).toEqual([
       "request.jwt.claims",
       "role",
@@ -342,6 +354,7 @@ describe("createPostgres", () => {
       claims: { sub: "u1" },
       settings: { "app.channel": "api" },
     });
+
     expect(fake.log[0]).toBe("begin read only");
     expect(fake.log[1]).toBe(settingsSql(5));
     expect(fake.values[1]!.slice(0, 2)).toEqual([
@@ -366,7 +379,9 @@ describe("createPostgres", () => {
 
     for (const at of [1, 5]) {
       expect(fake.log[at]).toBe(USER_SQL);
+
       const values = fake.values[at]!;
+
       expect(values.slice(0, 2)).toEqual(["statement_timeout", "3000"]);
       expect(JSON.parse(String(values[3]))).toEqual({ role: "anon" });
       expect(values.slice(4, 6)).toEqual(["role", "anon"]);
@@ -377,11 +392,13 @@ describe("createPostgres", () => {
     const fake = recordingPool();
     const pg = createPostgres({ pool: fake.pool });
     await pg.asUser({ sub: "u1", role: "anon" }).queryRaw("select 1");
+
     expect(fake.values[1]!.slice(4, 6)).toEqual(["role", "anon"]);
   });
 
   it("refuses roles other than authenticated and anon", () => {
     const pg = createPostgres({ pool: fakePgPool().pool });
+
     expect(() => pg.asUser({ sub: "u1", role: "service_role" })).toThrow(
       'Cannot run as role "service_role"',
     );
@@ -426,6 +443,7 @@ describe("createPostgres", () => {
     const pg = createPostgres({ pool: fake.pool });
     await pg.transaction((tx) => tx.queryRaw("select 1"));
     await pg.admin.transaction!((tx) => tx.queryRaw("select 2"));
+
     expect(fake.log).toEqual([
       "begin",
       settingsSql(1),
@@ -441,6 +459,7 @@ describe("createPostgres", () => {
   it("rolls back, releases and rethrows when the callback fails", async () => {
     const fake = recordingPool();
     const pg = createPostgres({ pool: fake.pool });
+
     await expect(
       pg.transaction(async (tx) => {
         await tx.queryRaw("insert into a values (1)");
@@ -474,6 +493,7 @@ describe("createPostgres", () => {
     });
 
     const pg = createPostgres({ pool: fake.pool });
+
     await expect(pg.transaction((tx) => tx.queryRaw("insert"))).rejects.toBe(
       failure,
     );
@@ -485,6 +505,7 @@ describe("createPostgres", () => {
     const fake = fakePgPool();
     fake.pool.connect = () => Promise.reject(new Error("too many clients"));
     const pg = createPostgres({ pool: fake.pool });
+
     await expect(pg.admin.queryRaw("select 1")).rejects.toThrow(
       "too many clients",
     );
@@ -496,6 +517,7 @@ describe("createPostgres", () => {
     const pg = createPostgres({ pool: fake.pool });
     await pg.end();
     await pg[Symbol.asyncDispose]();
+
     expect(fake.ended).toBe(2);
   });
 
@@ -527,6 +549,7 @@ describe("createPostgres", () => {
     expect(attached).toHaveLength(1);
     expect(attached[0]?.options?.idleTimeoutMillis).toBe(5000);
     expect(typeof attached[0]?.on).toBe("function");
+
     await pg.end();
   });
 
@@ -539,6 +562,7 @@ describe("createPostgres", () => {
     });
 
     expect(attach).not.toHaveBeenCalled();
+
     await pg.end();
   });
 
@@ -568,6 +592,7 @@ describe("createPostgres", () => {
     vi.stubEnv("DATABASE_URL", undefined);
     vi.stubEnv("POSTGRES_URL", undefined);
     vi.stubEnv("POSTGRES_URL_NON_POOLING", undefined);
+
     expect(() => createPostgres()).toThrow(
       "createPostgres needs a connectionString or one of $SUPABASE_DB_URL, $DATABASE_URL, $POSTGRES_URL, $POSTGRES_URL_NON_POOLING",
     );
@@ -586,6 +611,7 @@ describe("nested transactions", () => {
           throw new Error("step failed");
         }),
       ).rejects.toThrow("step failed");
+
       await tx.transaction?.((inner) => inner.queryRaw("select 2"));
     });
 

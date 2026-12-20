@@ -47,11 +47,13 @@ describe("timestamps", () => {
       message: expect.stringContaining("override: true"),
     });
     expect(requests).toHaveLength(0);
+
     await db.customers.create(
       { organizationId: ORG, name: "A", createdAt: "2020-01-01T00:00:00Z" },
       { select: ["id"], override: true },
     );
     await db.customers.update("c", { name: "B" }, { select: ["id"] });
+
     expect(requests[0]?.body).toEqual({
       organization_id: ORG,
       name: "A",
@@ -76,6 +78,7 @@ describe("timestamps", () => {
         { organizationId: ORG, name: "A", kvk: "1" },
         { onConflict: "customers_organization_id_kvk_key", select: ["id"] },
       );
+
     expect(last().body).toEqual({
       organization_id: ORG,
       name: "A",
@@ -99,6 +102,7 @@ describe("timestamps", () => {
     await clockless
       .connect(client)
       .customers.create({ organizationId: ORG, name: "A" }, { select: ["id"] });
+
     expect(last().body).toEqual({ organization_id: ORG, name: "A" });
   });
 });
@@ -121,6 +125,7 @@ describe("trigger stamps", () => {
       { select: ["id"] },
     );
     await connected.customers.update("c", { name: "B" }, { select: ["id"] });
+
     expect(requests[0]?.body).toEqual({ organization_id: ORG, name: "A" });
     expect(requests[1]?.body).toEqual({ name: "B" });
 
@@ -142,6 +147,7 @@ describe("trigger stamps", () => {
       { updatedBy: USER },
       { select: ["id"], override: true },
     );
+
     expect(requests[2]?.body).toEqual({ updated_by: USER });
   });
 });
@@ -155,6 +161,7 @@ describe("softDelete", () => {
     await db.customers.list({ select: ["id"] });
     await db.customers.list({ select: ["id"], withDeleted: true });
     await db.customers.list({ select: ["id"], onlyDeleted: true });
+
     expect(requests.map(query)).toEqual([
       ["select=id", "archived_at=is.null", "order=id.asc"],
       ["select=id", "order=id.asc"],
@@ -170,6 +177,7 @@ describe("softDelete", () => {
       where: { customers: { every: { status: "active" } } },
       include: { customers: { select: ["id"] } },
     });
+
     expect(query(last())).toEqual([
       "select=id,customers:customers!customers_organization_id_fkey(id),_bs1:customers!customers_organization_id_fkey()",
       "customers.archived_at=is.null",
@@ -187,6 +195,7 @@ describe("softDelete", () => {
     }));
 
     const result = await betterSupabase.connect(client).customers.delete("c");
+
     expect(result.ok).toBe(true);
     expect(last().method).toBe("PATCH");
     expect(last().body).toEqual({ archived_at: NOW.toString() });
@@ -207,6 +216,7 @@ describe("softDelete", () => {
     }).use(trashExtension());
 
     const result = await clockless.connect(client).customers.delete("c");
+
     expect(result.ok).toBe(true);
     expect(last().body).toEqual({
       archived_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/),
@@ -242,6 +252,7 @@ describe("softDelete", () => {
     const db = betterSupabase.connect(client);
     await db.customers.delete("c", { hard: true });
     await db.customers.restore("c");
+
     expect(requests[0]?.method).toBe("DELETE");
     expect(query(requests[0] ?? (undefined as never))).toEqual([
       "id=eq.c",
@@ -275,6 +286,7 @@ describe("softDelete", () => {
       { organizationId: ORG, name: "A" },
       { select: ["id"] },
     );
+
     expect(requests.map((request) => request.body)).toEqual([
       { organization_id: ORG, name: "A", kvk: "1", archived_at: null },
       { organization_id: ORG, name: "A", kvk: "1" },
@@ -289,6 +301,7 @@ describe("softDelete", () => {
     }));
 
     await betterSupabase.connect(client).tags.delete("t");
+
     expect(last().method).toBe("DELETE");
   });
 });
@@ -299,6 +312,7 @@ describe("tenant", () => {
   it("fails closed without a tenant and sends nothing", async () => {
     const { client, requests } = capturingClient();
     const result = await betterSupabase.connect(client).customers.list();
+
     expect(result.error?.kind).toBe("forbidden");
     expect(requests).toHaveLength(0);
   });
@@ -334,6 +348,7 @@ describe("tenant", () => {
     await betterSupabase
       .connect(client, { claims: { tenant_id: ORG } })
       .tags.list({ select: ["id"] });
+
     expect(query(requests[0] ?? (undefined as never))).toEqual([
       "select=id",
       `organization_id=eq.${ORG}`,
@@ -367,8 +382,11 @@ describe("tenant", () => {
 
     const db = betterSupabase.connect(client, { tenant: ORG });
     await db.tags.create({ name: "vip" } as never, { select: ["id"] });
+
     expect(last().body).toEqual({ name: "vip", organization_id: ORG });
+
     const other = await db.tags.create({ organizationId: "other", name: "x" });
+
     expect(other.error?.kind).toBe("forbidden");
     expect(requests).toHaveLength(1);
   });
@@ -448,6 +466,7 @@ describe("tenant", () => {
     await betterSupabase
       .connect(client)
       .customers.list({ select: ["id"], allTenants: true });
+
     expect(query(last())).toEqual(["select=id", "order=id.asc"]);
   });
 
@@ -462,11 +481,14 @@ describe("tenant", () => {
       .$with({ actor: { id: USER, kind: "service" } });
 
     await db.customers.list({ select: ["id"] });
+
     expect(query(last())).toEqual(["select=id", "order=id.asc"]);
+
     await db.customers.create(
       { organizationId: ORG, name: "A" },
       { select: ["id"] },
     );
+
     expect(requests.at(-1)?.body).toEqual({ organization_id: ORG, name: "A" });
 
     const spoofed = await betterSupabase
@@ -495,6 +517,7 @@ describe("actor", () => {
       { select: ["id"] },
     );
     await db.customers.update("c", { name: "B" }, { select: ["id"] });
+
     expect(requests[0]?.body).toEqual({
       organization_id: ORG,
       name: "A",
@@ -554,6 +577,7 @@ describe("actor", () => {
     await impersonation
       .connect(client, { actor: { id: USER, kind: "user" } })
       .customers.update("c", { name: "B" }, { select: ["id"] });
+
     expect(requests[0]?.body).toMatchObject({
       created_by: USER,
       updated_by: USER,
@@ -582,6 +606,7 @@ describe("actor", () => {
     });
 
     const forged = await db.customers.update("c", { updatedBy: "someone" });
+
     expect(forged.error?.message).toContain("actor()");
 
     const archived = await db.customers.update("c", {
@@ -605,6 +630,7 @@ describe("actor", () => {
     await betterSupabase
       .connect(client, { actor: { id: USER, kind: "user" } })
       .customers.delete("c");
+
     expect(last().body).toEqual({
       archived_at: NOW.toString(),
       updated_by: USER,
@@ -723,6 +749,7 @@ describe("validation", () => {
     }));
 
     const db = betterSupabase.connect(client, { tenant: ORG });
+
     expect(
       (await db.customers.create({ name: "A" } as never, { returning: false }))
         .ok,

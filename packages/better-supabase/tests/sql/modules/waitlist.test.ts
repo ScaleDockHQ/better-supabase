@@ -17,6 +17,7 @@ const sqlOf = (
 describe("waitlist module", () => {
   it("writes the tables, the sign-up trigger and the admit check", () => {
     const sql = sqlOf(["waitlist"]);
+
     expect(sql).toMatch(/create table \S+waitlist_entries/);
     expect(sql).toMatch(/create table \S+invite_codes/);
     expect(sql).toMatch(/create table \S+invite_code_redemptions/);
@@ -32,6 +33,7 @@ describe("waitlist module", () => {
 
   it("emits waitlist_entry.approved and member_added with the outbox", () => {
     const sql = sqlOf(["outbox", "waitlist"]);
+
     expect(sql).toContain("'waitlist_entry.approved'");
     expect(sql).toContain("'organization.member_added'");
   });
@@ -81,6 +83,7 @@ describe("waitlist module", () => {
     };
 
     const sql = sqlOf(["waitlist"], modules);
+
     expect(sql).toContain("array['staff', 'viewer']::text[]");
     expect(sql).toContain(
       "better_supabase.can_assign(create_invite_code.tenant, create_invite_code.role)",

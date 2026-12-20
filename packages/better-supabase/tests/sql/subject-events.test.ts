@@ -437,6 +437,7 @@ describe("subject-bound events in the SQL catalogs", () => {
     "%s carries the tenant and the subject",
     (type) => {
       const entries = catalog.filter((entry) => entry.type === type);
+
       expect(entries.length).toBeGreaterThan(0);
 
       for (const entry of entries) {

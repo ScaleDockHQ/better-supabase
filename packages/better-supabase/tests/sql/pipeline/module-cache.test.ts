@@ -89,6 +89,7 @@ describe(
       expect(changed.hits).toBeGreaterThan(100);
 
       const files = renderBlocks(names, { realtimeTables: ["public.live"] });
+
       expect(files).toEqual(plain({ realtimeTables: ["public.live"] }));
       expect(
         files.find((file) => file.module === "realtime-tables")?.contents,
@@ -138,8 +139,10 @@ describe(
       const changed = measured(() => void renderBlocks(modules, layout("b")));
 
       expect(changed.misses).toBe(1);
+
       const cached = renderBlocks(modules, layout("b"));
       setModuleRenderStore(undefined);
+
       expect(cached).toEqual(renderBlocks(modules, layout("b")));
     });
 

@@ -71,6 +71,7 @@ describe("NextOptions.actions", () => {
       error: null,
       message: "Saved",
     });
+
     expectTypeOf(outcome.message).toBeString();
   });
 
@@ -106,10 +107,13 @@ describe("createNextActions", () => {
     );
 
     const result = await run(undefined);
+
     expectTypeOf(result.saved).toBeBoolean();
+
     expect(result).toEqual({ ok: true, data: "org", error: null, saved: true });
 
     mocks.headers = new Headers();
+
     expect(await run(undefined)).toMatchObject({ ok: false, saved: false });
     expect(body).toHaveBeenCalledOnce();
   });
@@ -131,6 +135,7 @@ describe("createNextActions", () => {
     });
 
     await db.customers.update("c1", { name: "Acme" }).orThrow();
+
     expect(expire).toHaveBeenCalledExactlyOnceWith([
       "bsb:customers",
       "bsb:customers@*",

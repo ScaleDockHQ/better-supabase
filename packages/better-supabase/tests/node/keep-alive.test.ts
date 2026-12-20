@@ -38,6 +38,7 @@ describe("keepAliveFetch", () => {
     });
 
     expect(await (await fetcher("https://x.test/a")).text()).toBe("pooled");
+
     await fetcher("https://x.test/b", { method: "POST" });
 
     expect(agents).toEqual([{ connections: 32, pipelining: 4 }]);

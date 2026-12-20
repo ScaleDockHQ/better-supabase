@@ -221,6 +221,7 @@ describe("verifyAgentSignature", () => {
     await verify(
       changed(await agent.request(CHECKOUT, post), { method: "PUT" }),
     );
+
     expect(seen).not.toHaveBeenCalled();
   });
 
@@ -239,12 +240,14 @@ describe("verifyAgentSignature", () => {
 
     const strict = await shop(agent);
     const error = (await strict.verify(request.clone())).error;
+
     expect(error?.code).toBe("AGENT_SIGNATURE_COVERAGE");
     expect(error?.message).toContain(
       '"@method", "@path", "@query", "content-digest"',
     );
 
     const host = await shop(agent, { coverage: "authority" });
+
     expect((await host.verify(request.clone())).error?.code).toBe(
       "AGENT_SIGNATURE_INVALID",
     );
@@ -288,6 +291,7 @@ describe("verifyAgentSignature", () => {
     const signed = await agent.request("https://other.example/pay", post);
 
     const request = changed(signed, { url: `${SHOP}//other.example/pay` });
+
     expect((await verify(request)).error?.code).toBe("AGENT_SIGNATURE_INVALID");
   });
 
@@ -322,6 +326,7 @@ describe("verifyAgentSignature", () => {
 
     agent.published.length = 0;
     const empty = await shop(agent);
+
     expect((await empty.verify(signed)).error?.code).toBe(
       "AGENT_KEY_UNRESOLVED",
     );
@@ -391,13 +396,16 @@ describe("withSignedAgent", () => {
 
     const request = await agent.request(CHECKOUT, post);
     const first = await handler(request.clone());
+
     expect(first.status).toBe(200);
 
     const replay = await handler(request);
+
     expect(replay.status).toBe(429);
     expect(replay.headers.get("accept-signature")).toContain("nonce");
 
     const unsigned = await handler(new Request(CHECKOUT));
+
     expect(unsigned.status).toBe(403);
     expect(unsigned.headers.get("accept-signature")).toContain(
       'tag="web-bot-auth"',

@@ -52,6 +52,7 @@ describe("the default service probe", () => {
     expect(await probe.storage()).toBe(false);
 
     answers.rest = 0;
+
     expect(await probe.rest()).toBe(false);
   });
 });

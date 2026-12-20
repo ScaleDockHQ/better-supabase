@@ -27,7 +27,9 @@ const withOptions = (options: Record<string, unknown>): Layout => ({
 describe("inspections module", () => {
   it("raises cases only with the cases block installed", () => {
     expect(sqlOf()).toContain("INSPECTION_CASES_NOT_INSTALLED");
+
     const sql = sqlOf({}, WITH_CASES);
+
     expect(sql).not.toContain("INSPECTION_CASES_NOT_INSTALLED");
     expect(sql).toContain("open_case_as");
     expect(sql).toContain("'source', 'inspection'");
@@ -138,11 +140,16 @@ describe("inspections module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { inspections: { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(INSPECTIONS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["inspections"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "schedule_inspection",

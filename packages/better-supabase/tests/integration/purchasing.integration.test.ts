@@ -75,6 +75,7 @@ describe.skipIf(!live)("purchasing", () => {
       await parties
         .setSupplierStatus({ partyId: supplier.id, status: "blocked" })
         .orThrow();
+
       expect(
         await inventory
           .savePurchaseOrder({
@@ -90,6 +91,7 @@ describe.skipIf(!live)("purchasing", () => {
           })
           .then(hint),
       ).toBe("PURCHASE_ORDER_SUPPLIER_BLOCKED");
+
       await parties
         .setSupplierStatus({ partyId: supplier.id, status: "approved" })
         .orThrow();
@@ -164,6 +166,7 @@ describe.skipIf(!live)("purchasing", () => {
       ];
 
       await s.as(member);
+
       expect(
         await invoices
           .create({ organizationId: org, input: billInput, lines: billLines })
@@ -191,6 +194,7 @@ describe.skipIf(!live)("purchasing", () => {
       expect(match.status).toBe("quantity_variance");
 
       await s.service();
+
       expect(
         (
           await s.rows<{ type: string }>(

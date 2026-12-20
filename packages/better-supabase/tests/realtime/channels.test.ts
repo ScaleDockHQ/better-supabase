@@ -96,17 +96,21 @@ describe("joinTopic replay", () => {
     await shared.ready;
     send({ event: "said", payload: 1, meta: { id: "a" } });
     status("CHANNEL_ERROR");
+
     expect(payload()).toMatchObject({
       config: { broadcast: { replay: { limit: 5 } } },
     });
+
     status("SUBSCRIBED");
     send({ event: "said", payload: 1, meta: { id: "a", replayed: true } });
     send({ event: "said", payload: 2, meta: { id: "b", replayed: true } });
+
     expect(messages).toEqual([
       { event: "said", payload: 1, topic: "room:r1" },
       { event: "said", payload: 2, topic: "room:r1", replayed: true },
     ]);
     expect(resync).not.toHaveBeenCalled();
+
     await leave();
   });
 
@@ -127,7 +131,9 @@ describe("joinTopic replay", () => {
     await shared.ready;
     status("CHANNEL_ERROR");
     status("SUBSCRIBED");
+
     expect(resync).toHaveBeenCalledOnce();
+
     await leave();
   });
 
@@ -147,9 +153,13 @@ describe("joinTopic replay", () => {
 
     await shared.ready;
     status("CHANNEL_ERROR");
+
     expect(payload()).not.toHaveProperty("config.broadcast.replay");
+
     status("SUBSCRIBED");
+
     expect(resync).toHaveBeenCalledOnce();
+
     await leave();
   });
 });
@@ -172,6 +182,7 @@ describe("joinTopic linger", () => {
     await joined.shared.ready;
     joined.shared.tracker = first.value;
     await joined.leave();
+
     expect(raw.removeChannel).not.toHaveBeenCalled();
 
     const again = joinTopic(
@@ -186,11 +197,15 @@ describe("joinTopic linger", () => {
 
     expect(again.shared).toBe(joined.shared);
     expect(again.shared.tracker).toBe(first.value);
+
     await new Promise((resolve) => {
       setTimeout(resolve, 30);
     });
+
     expect(raw.removeChannel).not.toHaveBeenCalled();
+
     await again.leave();
+
     expect(raw.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -227,6 +242,7 @@ describe("joinTopic linger", () => {
 
     expect(again.shared).not.toBe(joined.shared);
     expect(raw.removeChannel).toHaveBeenCalledOnce();
+
     await tick();
     await again.leave();
   });

@@ -181,6 +181,7 @@ describe("createCarePlans", () => {
     const [problem] = created.problems;
     const [goal] = problem?.goals ?? [];
     const [measure, walk] = goal?.actions ?? [];
+
     expect(problem).toMatchObject({
       code: "10029395",
       description: "Fell twice",

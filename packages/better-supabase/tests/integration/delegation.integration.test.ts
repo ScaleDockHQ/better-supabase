@@ -54,6 +54,7 @@ describe.skipIf(!live)("delegated jobs under RLS", () => {
 
     await jobs.enqueue({ queue, payload: { id: 1 }, context }).orThrow();
     const [job] = await jobs.claim({ queue }).orThrow();
+
     expect(job?.payload).toEqual({ id: 1 });
 
     return job!.context;
@@ -130,6 +131,7 @@ describe.skipIf(!live)("delegated jobs under RLS", () => {
       expect(await updateAs(session, table, writer)).toBe(1);
 
       const own = await roundTrip(session, { actor, claims: {} });
+
       expect(own.claims).toBeUndefined();
       expect(await updateAs(session, table, own)).toBe(1);
 
@@ -190,7 +192,9 @@ describe.skipIf(!live)("delegated jobs under RLS", () => {
           scope: "x",
         }),
       ).toBe(false);
+
       await session.service();
+
       expect(
         await session.value<boolean>(
           "better_supabase.token_scope_allows('posts:write')",

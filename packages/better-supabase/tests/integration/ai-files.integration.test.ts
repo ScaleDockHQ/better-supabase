@@ -57,12 +57,14 @@ describe.skipIf(!live)("ai-files module", () => {
       const member = await s.user("member");
       const outsider = await s.user("outsider");
       const tenant = await s.organization(owner, { member });
+
       expect(
         await s.value<boolean>(
           "exists (select 1 from storage.buckets where id = $1 and not public)",
           [BUCKET],
         ),
       ).toBe(true);
+
       const files = createAiFiles({ transport: sqlTransport(s.sql), storage });
 
       await s.asRole(member);
@@ -100,7 +102,9 @@ describe.skipIf(!live)("ai-files module", () => {
         path: `${tenant}/${member.id}/${file.id}/cat.png`,
       });
       expect(signedUrl).toContain(file.path);
+
       const early = await files.files.confirm({ fileId: file.id });
+
       expect(early.ok ? undefined : early.error.hint).toBe(
         "AI_FILE_NOT_UPLOADED",
       );
@@ -115,9 +119,13 @@ describe.skipIf(!live)("ai-files module", () => {
       expect(
         await store(`${tenant}/${member.id}/${crypto.randomUUID()}/x.png`),
       ).not.toBe("no error");
+
       await s.asRole(owner);
+
       expect(await store(file.path)).not.toBe("no error");
+
       await s.asRole(member);
+
       expect(await store(file.path)).toBe("no error");
 
       const ready = await files.files
@@ -139,20 +147,25 @@ describe.skipIf(!live)("ai-files module", () => {
       );
 
       await s.asRole(outsider);
+
       expect(await visible()).toBe(0);
       expect((await files.files.resolve(aiFileUrl(file))).ok).toBe(false);
       expect(await files.files.list(chat.id).orThrow()).toEqual([]);
 
       // The owner is an ai_chat admin of the organization.
       await s.asRole(owner);
+
       expect(await visible()).toBe(1);
       expect(
         (await files.files.list(chat.id).orThrow()).map((row) => row.id),
       ).toEqual([file.id]);
 
       await s.asRole(outsider);
+
       expect(await files.files.remove(file.id).orThrow()).toBe(false);
+
       await s.asRole(member);
+
       expect(await files.files.remove(file.id).orThrow()).toBe(true);
       expect((await files.files.get(file.id)).ok).toBe(false);
     } finally {
@@ -203,6 +216,7 @@ describe.skipIf(!live)("ai-files module", () => {
           .get({ fileId: generated.id, provider: "openai" })
           .orThrow(),
       ).toBeUndefined();
+
       await files.providerFiles
         .upsert({
           fileId: generated.id,
@@ -211,6 +225,7 @@ describe.skipIf(!live)("ai-files module", () => {
           expiresAt: Temporal.Now.instant().add({ minutes: 30 }),
         })
         .orThrow();
+
       expect(
         (
           await files.providerFiles
@@ -223,6 +238,7 @@ describe.skipIf(!live)("ai-files module", () => {
           await files.providerFiles.expiring({ horizon: "1 hour" }).orThrow()
         ).map((row) => row.fileId),
       ).toContain(generated.id);
+
       await files.providerFiles
         .upsert({
           fileId: generated.id,
@@ -231,6 +247,7 @@ describe.skipIf(!live)("ai-files module", () => {
           expiresAt: Temporal.Now.instant().subtract({ minutes: 1 }),
         })
         .orThrow();
+
       expect(
         await files.providerFiles
           .get({ fileId: generated.id, provider: "openai" })
@@ -249,10 +266,13 @@ describe.skipIf(!live)("ai-files module", () => {
         "update better_supabase.ai_files set created_at = now() - interval '2 days' where id = $1",
         [stale.id],
       );
+
       expect(await files.files.purge().orThrow()).toBe(1);
+
       await s.rows("delete from better_supabase.ai_chats where id = $1", [
         chat.id,
       ]);
+
       expect(await files.files.purge().orThrow()).toBe(1);
       expect(
         await s.value<number>(
@@ -262,6 +282,7 @@ describe.skipIf(!live)("ai-files module", () => {
       ).toBe(0);
 
       await s.asRole(owner);
+
       expect(await s.hint("better_supabase.purge_ai_files()")).toMatch(
         /permission denied/,
       );
@@ -291,6 +312,7 @@ describe.skipIf(!live)("ai-files module", () => {
         .orThrow();
 
       expect(doc.version).toBe(1);
+
       await files.documents
         .update({
           documentId: doc.id,
@@ -333,14 +355,17 @@ describe.skipIf(!live)("ai-files module", () => {
         .orThrow();
 
       expect(suggestion.version).toBe(3);
+
       await files.documents
         .resolve({ suggestionId: suggestion.id, accepted: true })
         .orThrow();
+
       expect(
         await files.documents.suggestions({ documentId: doc.id }).orThrow(),
       ).toEqual([]);
 
       await s.asRole(outsider);
+
       expect((await files.documents.get(doc.id)).ok).toBe(false);
 
       const foreign = await files.documents.update({
@@ -363,6 +388,7 @@ describe.skipIf(!live)("ai-files module", () => {
       expect(await files.documents.remove(doc.id).orThrow()).toBe(false);
 
       await s.asRole(member);
+
       expect(
         await s.hint(
           `select better_supabase.list_versions('${tenant}', 'ai_document', '${doc.id}')`,
@@ -376,6 +402,7 @@ describe.skipIf(!live)("ai-files module", () => {
       ).toEqual([]);
 
       await s.service();
+
       expect(
         await s.rows<{ number: number; source: string }>(
           "select number, source from better_supabase.versions where subject_type = 'ai_document' and subject_id = $1 order by number",
@@ -388,8 +415,11 @@ describe.skipIf(!live)("ai-files module", () => {
       ]);
 
       await s.asRole(member);
+
       expect(await files.documents.remove(doc.id).orThrow()).toBe(true);
+
       await s.service();
+
       expect(
         await s.rows(
           "select id from better_supabase.versions where subject_id = $1",

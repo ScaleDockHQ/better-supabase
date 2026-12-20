@@ -64,7 +64,9 @@ describe("CRM latency ports", () => {
     // Each facet's counts apply the other facets' selection, not its own.
     expect(page.facetCounts.status).toMatchObject({ active: 5, prospect: 2 });
     expect(db.$stats()).toMatchObject({ calls: 3, waves: 1 });
+
     const selects = urls().map((url) => url.searchParams.get("select") ?? "");
+
     expect(selects.some((select) => select.includes("count()"))).toBe(true);
     expect(selects.some((select) => select.includes("updated_at.max()"))).toBe(
       true,
@@ -91,7 +93,9 @@ describe("CRM latency ports", () => {
 
     expect(badges).toEqual({ unread: 3, openTasks: 8, approvals: 1 });
     expect(db.$stats()).toMatchObject({ calls: 1, waves: 1 });
+
     const [call] = urls();
+
     expect(call!.pathname).toBe("/rest/v1/rpc/rs_app_chrome");
     expect(JSON.parse(call!.searchParams.get("p")!)).toEqual({ userId: USER });
   });

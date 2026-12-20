@@ -100,6 +100,7 @@ describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${S
 
     const first = await idempotency.handle({ request: post("k1"), handler });
     const second = await idempotency.handle({ request: post("k1"), handler });
+
     expect(calls).toBe(1);
     expect(first.status).toBe(201);
     expect(second.status).toBe(201);
@@ -157,7 +158,9 @@ describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${S
 
     expect(concurrent.status).toBe(409);
     expect(concurrent.headers.get("retry-after")).toBe("1");
+
     release();
+
     expect((await slow).status).toBe(200);
   });
 
@@ -202,7 +205,9 @@ describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${S
     expect(await missing.json()).toMatchObject({
       code: "IDEMPOTENCY_KEY_MISSING",
     });
+
     const optional = createIdempotency({ sql: store().sql });
+
     expect(
       await (
         await optional.handle({
@@ -227,6 +232,7 @@ describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${S
 
   it("releases the key when the handler fails, so a retry can run (server errors are not stored)", async () => {
     const idempotency = createIdempotency({ sql: store().sql });
+
     expect(
       (
         await idempotency.handle({
@@ -271,6 +277,7 @@ describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${S
       request: post("k6", "{}", "/a"),
       handler: () => new Response("a"),
     });
+
     expect(
       await (
         await idempotency.handle({
@@ -298,6 +305,7 @@ describe(`Idempotency-Key header (draft-ietf-httpapi-idempotency-key-header, ${S
     });
 
     await idempotency.handle({ request, handler: () => new Response("ok") });
+
     expect(sql.calls[0]!.values.slice(3)).toEqual(["60 seconds", "5 seconds"]);
   });
 });

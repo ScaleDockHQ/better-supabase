@@ -117,6 +117,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
       ).toBe("AI_RUN_NOT_FOUND");
 
       await s.as(owner);
+
       expect(
         await s.value<{ engine: string; external_run_id: string }>(
           "better_supabase.get_ai_run($1)",
@@ -153,6 +154,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
       ).toBe("AI_CHAT_FORBIDDEN");
 
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.get_ai_run($1)", [claim.run_id]),
       ).toBe("AI_RUN_NOT_FOUND");
@@ -185,7 +187,9 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
         .orThrow();
 
       expect(claim.runId).toBeDefined();
+
       const runId = claim.runId ?? "";
+
       expect(
         await runs.attach({ runId, externalRunId: "wrun_9" }).orThrow(),
       ).toBe(true);
@@ -196,6 +200,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
 
       expect(step).toMatchObject({ key: "plan", status: "running" });
       expect(step.endedAt).toBeUndefined();
+
       await runs.steps
         .record({
           runId,
@@ -204,6 +209,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
         .orThrow();
 
       const run = await runs.get(runId).orThrow();
+
       expect(run).toMatchObject({
         chatId: chat,
         externalRunId: "wrun_9",
@@ -215,7 +221,9 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
           (r) => r.id,
         ),
       ).toEqual([runId]);
+
       const steps = await runs.steps.list(runId).orThrow();
+
       expect(steps).toEqual([
         expect.objectContaining({
           key: "plan",
@@ -251,6 +259,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
         .decide({ approvalId: "ap-2", approved: true })
         .orThrow();
       const pending = await runs.pendingApprovals().orThrow();
+
       expect(pending).toEqual([
         expect.objectContaining({
           approvalId: "ap-1",
@@ -262,8 +271,11 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
 
       caller = outsider;
       await s.as(outsider);
+
       expect(await runs.pendingApprovals().orThrow()).toEqual([]);
+
       const hidden = await runs.get(runId);
+
       expect(hidden.ok ? undefined : hidden.error.kind).toBe("not_found");
 
       const denied = await createAiChat({ transport: user }).runs.attach({
@@ -283,6 +295,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
     try {
       const { owner, chat } = await setUp(s);
       await s.service();
+
       expect(
         await s.value("better_supabase.get_ai_harness_session($1, 'claude')", [
           chat,
@@ -380,10 +393,12 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
           [chat],
         ),
       ).toBe(true);
+
       await s.rows(
         "update better_supabase.ai_harness_sessions set lock_expires_at = now() - interval '1 second' where chat_id = $1",
         [chat],
       );
+
       expect(
         await s.value(
           "better_supabase.lock_ai_harness_session($1, 'claude', 'turn-3', 60)",
@@ -403,6 +418,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
       }
 
       await s.asRole(owner);
+
       expect(
         await s.hint(
           "select harness_id from better_supabase.ai_harness_sessions",
@@ -434,6 +450,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
         [chat],
       );
       await s.as(owner);
+
       expect(
         await sessions.load({ chatId: chat, harnessId: "claude" }).orThrow(),
       ).toMatchObject({ status: "idle" });
@@ -443,6 +460,7 @@ describe.skipIf(!live)("ai-chat durable runs and harness sessions", () => {
           .lock({ chatId: chat, harnessId: "claude", holder: "turn-1" })
           .orThrow(),
       ).toBe(true);
+
       await sessions
         .upsert({
           chatId: chat,

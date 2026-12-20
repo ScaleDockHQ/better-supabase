@@ -117,6 +117,7 @@ describe.skipIf(!live)("knowledge freshness and feedback", () => {
       expect(aiReadiness(changed).score).toBe(70);
 
       await s.asRole(outsider);
+
       expect(
         await s.hint("select better_supabase.knowledge_document_quality($1)", [
           doc.id,

@@ -38,6 +38,7 @@ describe("promotions block", () => {
   it("saves a fixed promotion with its currency and limits", async () => {
     const { calls, transport } = recorder({ id: "p1" });
     const promotions = createPromotions({ transport });
+
     expect(
       await promotions
         .savePromotion({
@@ -114,6 +115,7 @@ describe("promotions block", () => {
         },
       })
       .orThrow();
+
     expect(calls.map((entry) => entry.args)).toMatchObject([
       {
         promotion: "p2",
@@ -164,6 +166,7 @@ describe("promotions block", () => {
   it("activates and deletes promotions and codes", async () => {
     const { calls, transport } = recorder(true, false, true);
     const promotions = createPromotions({ transport });
+
     expect(
       await promotions
         .setPromotionActive({ promotionId: "p1", active: false })
@@ -189,6 +192,7 @@ describe("promotions block", () => {
     );
 
     const promotions = createPromotions({ transport });
+
     expect(
       await promotions
         .createCodes({ promotionId: "p1", input: { codes: ["save10"] } })
@@ -233,6 +237,7 @@ describe("promotions block", () => {
     );
 
     const promotions = createPromotions({ transport });
+
     expect(
       await promotions.applyCode({ cartId: "c1", code: "save10" }).orThrow(),
     ).toEqual({ codeId: "k1", code: "SAVE10", promotionId: "p1" });
@@ -265,6 +270,7 @@ describe("promotions block", () => {
     await promotions
       .setPromotionActive({ promotionId: "p1", active: true })
       .orThrow();
+
     expect(seen).toEqual(["before p1"]);
   });
 });

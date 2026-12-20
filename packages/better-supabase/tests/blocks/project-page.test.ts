@@ -233,6 +233,7 @@ describe("project page", () => {
       .orThrow();
 
     const saved = calls.find(([fn]) => fn === "save_initiative");
+
     expect(saved?.[1]["attrs"]).toMatchObject({
       description: null,
       parentId: null,
@@ -255,11 +256,13 @@ describe("project page", () => {
 
   it("returns the first failed read", async () => {
     const broken = client(transport, { ...tasks, getProject: failure });
+
     expect(
       (await broken.overview({ organizationId: "org", projectId: "p" })).ok,
     ).toBe(false);
 
     const noFacets = client(transport, { ...tasks, facets: failure });
+
     expect(
       (await noFacets.overview({ organizationId: "org", projectId: "p" })).ok,
     ).toBe(false);
@@ -347,6 +350,7 @@ describe("project page", () => {
     ).toBe(false);
 
     const noTags = client(transport, tasks, { tags: { forSubjects: failure } });
+
     expect(
       (await noTags.cards({ organizationId: "org", taskIds: ["t1"] })).ok,
     ).toBe(false);

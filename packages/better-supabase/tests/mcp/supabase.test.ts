@@ -147,6 +147,7 @@ describe("supabaseMcpHandler", () => {
     );
 
     const { tools } = await client.listTools();
+
     expect(tools.map((tool) => tool.name).toSorted()).toEqual([
       "execute_sql",
       "list_extensions",
@@ -154,9 +155,12 @@ describe("supabaseMcpHandler", () => {
       "list_tables",
       "search_docs",
     ]);
+
     await client.close();
+
     expect(tokens.every((token) => token === "sbp_test")).toBe(true);
     expect(getToken).toHaveBeenCalledWith(REF, { subject: { type: "app" } });
+
     await vi.waitFor(() => {
       expect(closed).toHaveBeenCalledWith();
     });
@@ -184,6 +188,7 @@ describe("supabaseMcpHandler", () => {
   it("challenges a request without a bearer token", async () => {
     const { app } = setup();
     const response = await app(new Request(ENDPOINT, { method: "POST" }));
+
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain(
       "resource_metadata=",
@@ -243,6 +248,7 @@ describe("supabaseMcpHandler", () => {
 
     await client.listTools();
     await client.close();
+
     expect(seen[0]).toEqual(["database", "debugging", "docs"]);
   });
 
@@ -408,6 +414,7 @@ describe("supabaseMcpHandler", () => {
     });
 
     await client.close();
+
     expect(result.isError).not.toBe(true);
     expect(deleted).toEqual(["branch-of-another-project"]);
   });

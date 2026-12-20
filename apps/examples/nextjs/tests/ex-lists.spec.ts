@@ -74,6 +74,8 @@ test("the pick list overview searches by document", async ({ page }) => {
   const search = page.getByRole("main").getByRole("searchbox");
 
   await expect(search).toBeVisible();
+
   await search.fill("zzz-no-such-list");
+
   await expect(page.getByText("No pick lists found")).toBeVisible();
 });

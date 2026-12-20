@@ -59,6 +59,7 @@ describe.skipIf(!live)("ai-chat module", () => {
         ]);
 
       const first = await append({ id: "u1", role: "user", parts: text("Hi") });
+
       expect(first).toEqual({
         message_id: "u1",
         parent_id: null,
@@ -69,6 +70,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toMatchObject({ message_id: "u1", created: false });
 
       await s.service();
+
       expect(
         await s.value(
           "better_supabase.upsert_ai_assistant_message($1, $2, $3)",
@@ -182,6 +184,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toMatch(/check constraint/);
 
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.ai_message_path($1)", [chat.id]),
       ).toBe("AI_CHAT_NOT_FOUND");
@@ -271,6 +274,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       ]);
 
       await s.as(member);
+
       expect(
         (
           await s.value<{ items: unknown[] }>(
@@ -282,12 +286,14 @@ describe.skipIf(!live)("ai-chat module", () => {
       expect(await s.hint("better_supabase.get_ai_chat($1)", [ids[0]])).toBe(
         "AI_CHAT_NOT_FOUND",
       );
+
       await s.as(owner);
       await s.value("better_supabase.update_ai_chat($1, $2)", [
         ids[0],
         { visibility: "organization" },
       ]);
       await s.asRole(member);
+
       expect(
         await s.rows("select title from better_supabase.ai_chats"),
       ).toEqual([{ title: "Alpha" }]);
@@ -296,13 +302,16 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toEqual([{ id: "m1" }]);
 
       await s.as(owner);
+
       expect(
         await s.value("better_supabase.delete_ai_chat($1)", [ids[2]]),
       ).toBe(true);
+
       await s.service();
       await s.rows(
         "update better_supabase.ai_chats set expires_at = now() - interval '1 minute' where is_temporary",
       );
+
       expect(await s.value("better_supabase.purge_ai_chats()")).toBe(1);
     } finally {
       await s.close();
@@ -342,14 +351,19 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toMatchObject({ claimed: true, run_id: claim.run_id });
 
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.request_ai_chat_stop($1)", [chat.id]),
       ).toBe("AI_CHAT_NOT_FOUND");
+
       await s.as(owner);
+
       expect(
         await s.value("better_supabase.request_ai_chat_stop($1)", [chat.id]),
       ).toEqual({ stream_id: "s1", run_id: claim.run_id });
+
       await s.service();
+
       expect(
         await s.value<{ cancelled: boolean }>(
           "better_supabase.stream_status('s1')",
@@ -383,12 +397,15 @@ describe.skipIf(!live)("ai-chat module", () => {
       await s.rows(
         "update better_supabase.ai_runs set started_at = now() - interval '1 hour' where stream_id = 's3'",
       );
+
       expect(
         await s.value("better_supabase.claim_ai_chat_stream($1, 's4')", [
           chat.id,
         ]),
       ).toMatchObject({ claimed: true, stream_id: "s4" });
+
       await s.as(owner);
+
       expect(
         await s.hint("better_supabase.claim_ai_chat_stream($1, 's5')", [
           chat.id,
@@ -428,10 +445,13 @@ describe.skipIf(!live)("ai-chat module", () => {
       );
 
       await s.as(member);
+
       expect(
         await s.hint("better_supabase.decide_ai_tool_approval('ap1', true)"),
       ).toBe("AI_APPROVAL_NOT_FOUND");
+
       await s.as(owner);
+
       expect(
         await s.value(
           "better_supabase.decide_ai_tool_approval('ap1', true, 'ok')",
@@ -471,7 +491,9 @@ describe.skipIf(!live)("ai-chat module", () => {
           [tenant],
         ),
       ).toEqual({ tool: "send_email", policy: "ask" });
+
       await s.as(member);
+
       expect(
         await s.value("better_supabase.ai_tool_policies_for($1)", [tenant]),
       ).toEqual({ send_email: "ask" });
@@ -501,6 +523,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       expect(await s.hint("better_supabase.share_ai_chat($1)", [chat.id])).toBe(
         "AI_MESSAGE_NOT_FOUND",
       );
+
       await s.value("better_supabase.append_ai_user_message($1, $2)", [
         chat.id,
         { id: "u1", role: "user", parts: text("Hi") },
@@ -539,6 +562,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toBeNull();
 
       await s.as(owner);
+
       expect(
         await s.value(
           "better_supabase.rate_ai_message($1, 'a1', -1, 'wrong')",
@@ -561,7 +585,9 @@ describe.skipIf(!live)("ai-chat module", () => {
           chat.id,
         ]),
       ).toHaveLength(1);
+
       await s.service();
+
       expect(
         await s.rows(
           "select type from better_supabase.outbox_events where type = 'ai_chat.shared'",
@@ -579,6 +605,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       const { owner, member, tenant } = await setUp(s);
       await s.service();
       await s.rows("delete from better_supabase.ai_model_catalog");
+
       expect(
         await s.value("better_supabase.upsert_ai_models($1)", [
           JSON.stringify([
@@ -588,7 +615,9 @@ describe.skipIf(!live)("ai-chat module", () => {
           ]),
         ]),
       ).toBe(3);
+
       await s.as(member);
+
       expect(
         (
           await s.value<{ model_id: string }[]>(
@@ -597,7 +626,9 @@ describe.skipIf(!live)("ai-chat module", () => {
           )
         ).map((m) => m.model_id),
       ).toEqual(["openai/gpt-5"]);
+
       await s.service();
+
       expect(
         await s.value("better_supabase.upsert_ai_models($1, true)", [
           JSON.stringify([{ id: "openai/gpt-5" }]),
@@ -618,10 +649,13 @@ describe.skipIf(!live)("ai-chat module", () => {
         },
       ]);
       await s.as(member);
+
       expect(
         await s.hint("better_supabase.list_ai_moderation_events($1)", [tenant]),
       ).toBe("AI_CHAT_FORBIDDEN");
+
       await s.as(owner);
+
       expect(
         await s.value("better_supabase.list_ai_moderation_events($1)", [
           tenant,
@@ -683,6 +717,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       );
 
       await s.as(owner);
+
       expect(
         await s.value("better_supabase.ai_usage_by_user($1)", [tenant]),
       ).toEqual([
@@ -696,11 +731,15 @@ describe.skipIf(!live)("ai-chat module", () => {
         }),
         expect.objectContaining({ user_id: member.id, cost_micro_usd: 50 }),
       ]);
+
       await s.as(member);
+
       expect(
         await s.hint("better_supabase.ai_usage_by_user($1)", [tenant]),
       ).toBe("AI_CHAT_FORBIDDEN");
+
       await s.as(outsider);
+
       expect(
         await s.hint("better_supabase.ai_usage_by_user($1)", [tenant]),
       ).toBe("AI_CHAT_FORBIDDEN");
@@ -761,6 +800,7 @@ describe.skipIf(!live)("ai-chat module", () => {
         .orThrow();
 
       expect(claim.claimed).toBe(true);
+
       await ai.messages
         .saveAssistant({
           chatId: chat.id,
@@ -777,6 +817,7 @@ describe.skipIf(!live)("ai-chat module", () => {
           },
         })
         .orThrow();
+
       expect(
         await ai.runs
           .release({
@@ -859,6 +900,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toBe(0);
 
       const link = await ai.shares.create({ chatId: chat.id }).orThrow();
+
       expect((await ai.shares.get(link.token).orThrow()).messages).toHaveLength(
         2,
       );
@@ -897,6 +939,7 @@ describe.skipIf(!live)("ai-chat module", () => {
       ).toHaveLength(1);
 
       const page = await ai.chats.list({ organizationId: tenant }).orThrow();
+
       expect(page.items.map((item) => item.id)).toEqual([chat.id]);
 
       const missing = await ai.chats.get(

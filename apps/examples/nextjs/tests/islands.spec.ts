@@ -156,7 +156,9 @@ test("a version bump refreshes the islands in the background", async ({
   const joined = authzJoined(page);
 
   await page.goto("/islands");
+
   await expect(island(page, "version-value")).toBeVisible();
+
   // Realtime doesn't replay a broadcast sent before the join.
   await joined;
 
@@ -216,17 +218,21 @@ test("a second instance serves the remote entry and both drop it on evict", asyn
   expect(stats.calls).toBe(1);
 
   await page.getByRole("button", { name: "Evict my cached views" }).click();
+
   await expect.poll(() => cachedAt(page), { timeout: 10_000 }).not.toBe(first);
 
   await page.goto("/islands?scope=remote");
   const second = await cachedAt(page);
+
   expect(second).not.toBe(first);
 
   // The other way round: evict on the first instance, read on the second.
   await page.getByRole("button", { name: "Evict my cached views" }).click();
+
   await expect.poll(() => cachedAt(page), { timeout: 10_000 }).not.toBe(second);
 
   await page.goto(`${SECOND_ORIGIN}/islands?scope=remote`);
+
   expect(await cachedAt(page)).not.toBe(second);
 });
 
@@ -235,6 +241,7 @@ test("a signed-in user on the sign-in page goes to ?next=", async ({
 }) => {
   await page.goto("/login?next=/islands");
   await page.waitForURL((url) => url.pathname === "/islands");
+
   await expect(
     page.getByRole("heading", { name: "Islands", exact: true }),
   ).toBeVisible();

@@ -48,6 +48,8 @@ import { getOrders, getProducts } from "../shop-queries";
 import { CreateDraftOrderDialog } from "./create-draft-order-dialog";
 import { OrderStatusBadge } from "./order-status-badge";
 
+const ZERO = 0n;
+
 // oxlint-disable-next-line typescript/require-await -- a Server Action must be async, and refresh() returns nothing to await
 async function retry() {
   "use server";
@@ -117,7 +119,7 @@ export async function OrderList() {
         paidStatuses.has(order.status) &&
         order.total.currency === SHOP_CURRENCY,
     )
-    .reduce((sum, order) => sum + order.total.amount, 0n);
+    .reduce((sum, order) => sum + order.total.amount, ZERO);
 
   const kpis = [
     {

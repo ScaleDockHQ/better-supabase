@@ -27,6 +27,7 @@ describe("agents module", () => {
 
   it("publishes through ai.share and moderates through ai.moderate", () => {
     const sql = body();
+
     expect(sql).toContain("'agents.publish'");
     expect(sql).toContain("'agents.moderate'");
     expect(sql).toContain("AGENT_SLUG_TAKEN");
@@ -58,6 +59,7 @@ describe("agents module", () => {
 
   it("needs memberships and permissions", () => {
     const names = resolveBlocks(["agents"]).map((module) => module.name);
+
     expect(names).toContain("memberships");
     expect(names).toContain("permissions");
     expect(names.at(-1)).toBe("agents");
@@ -67,6 +69,7 @@ describe("agents module", () => {
 describe("agent versions", () => {
   it("freezes a published agent as a version", () => {
     const sql = body();
+
     expect(sql).toContain('create table "better_supabase"."agent_versions" (');
     expect(sql).toContain('"published_version" integer');
     expect(sql).toContain(
@@ -76,6 +79,7 @@ describe("agent versions", () => {
 
   it("shows readers the pinned or published version, owners the draft", () => {
     const sql = body();
+
     expect(sql).toContain(
       `case when coalesce(v_row."owner_id" = auth.uid(), false) then null else (`,
     );
@@ -84,6 +88,7 @@ describe("agent versions", () => {
 
   it("pins an install to the published version", () => {
     const sql = body();
+
     expect(sql).toContain(
       'on conflict ("agent_id", "user_id", "tenant_id") do update set "version" = excluded."version"',
     );
@@ -99,6 +104,7 @@ describe("agent versions", () => {
 
     const [plan] = upgradePlan([{ module: "agents", version: 2 }]);
     const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
+
     expect(sql).toContain(
       'create table if not exists "better_supabase"."agent_versions"',
     );

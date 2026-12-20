@@ -52,6 +52,7 @@ describe("blockCall", () => {
     const t = transport(() => 41);
     const call = blockCall(t, "app");
     const result = await call("count", { a: 1 }, (value) => Number(value) + 1);
+
     expect(result.ok && result.data).toBe(42);
     expect(t.calls).toEqual([["app", "count", { a: 1 }]]);
   });
@@ -67,6 +68,7 @@ describe("blockCall", () => {
     );
 
     const denied = await db("x", {}, () => 1);
+
     expect(denied).toMatchObject({
       ok: false,
       error: { kind: "forbidden", hint: "THING_FORBIDDEN" },
@@ -94,7 +96,9 @@ describe("row helpers", () => {
     expect(recordsOf(null, "f")).toEqual([]);
     expect(recordsOf([{ a: 1 }], "f")).toEqual([{ a: 1 }]);
     expect(() => recordsOf([1], "f")).toThrow(/f returned/);
+
     const at = "2026-10-06T12:00:00Z";
+
     expect(optionalInstant(at)?.toString()).toBe(at);
     expect(optionalInstant(new Date(at))?.toString()).toBe(at);
     expect(optionalInstant(null)).toBeUndefined();
@@ -108,7 +112,9 @@ describe("row helpers", () => {
     expect(await sha256Hex("abc")).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
+
     const token = randomToken(32);
+
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(randomToken()).not.toBe(randomToken());
   });
@@ -128,12 +134,14 @@ describe("eachLimit", () => {
       seen[index] = item;
       inFlight -= 1;
     });
+
     expect(peak).toBe(2);
     expect(seen).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("starts nothing new after a rejection and rethrows it", async () => {
     const started: number[] = [];
+
     await expect(
       eachLimit([1, 2, 3, 4], 1, async (item) => {
         started.push(item);
@@ -144,6 +152,7 @@ describe("eachLimit", () => {
       }),
     ).rejects.toThrow("boom");
     expect(started).toEqual([1, 2]);
+
     await eachLimit([], 4, async () => {
       throw new Error("never");
     });
@@ -229,15 +238,19 @@ describe("budget", () => {
   it("is spent after its milliseconds, on the injected clock", () => {
     let time = 1000;
     const spent = budget(500, () => time);
+
     expect(spent.deadline).toBe(1500);
     expect(spent.expired()).toBe(false);
     expect(spent.remaining()).toBe(500);
+
     time = 1500;
+
     expect(spent.expired()).toBe(true);
   });
 
   it("never ends without a budget", () => {
     const spent = budget(undefined, () => Number.MAX_SAFE_INTEGER);
+
     expect(spent.expired()).toBe(false);
     expect(spent.remaining()).toBe(Number.POSITIVE_INFINITY);
   });
@@ -251,9 +264,12 @@ describe("leaseHeartbeat", () => {
       const extend = vi.fn();
       const stop = leaseHeartbeat(10, extend);
       vi.advanceTimersByTime(5000);
+
       expect(extend).toHaveBeenCalledOnce();
+
       stop();
       vi.advanceTimersByTime(20_000);
+
       expect(extend).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
@@ -264,6 +280,7 @@ describe("leaseHeartbeat", () => {
 describe("toBlockError", () => {
   it("maps a database error through the mappers and wraps anything else", () => {
     const wrapped = toBlockError(new Error("boom"));
+
     expect(wrapped.kind).toBe("unexpected");
 
     const mapped = toBlockError(

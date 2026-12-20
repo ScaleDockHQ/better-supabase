@@ -28,6 +28,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -139,6 +140,7 @@ describe("versions client", () => {
     });
 
     await versions.snapshot({ subject: DOC }).orThrow();
+
     expect(await versions.list({ subject: DOC }).orThrow()).toEqual([]);
     expect(fake.calls.map(([, args]) => args)).toEqual([
       {
@@ -201,6 +203,7 @@ describe("versions client", () => {
     });
 
     const versions = createVersions({ transport: fake, schema: "app" });
+
     expect(await versions.restore("v1").orThrow()).toEqual({
       id: "v3",
       number: 3,
@@ -236,6 +239,7 @@ describe("versions client", () => {
     });
 
     const versions = createVersions({ transport: fake, schema: "app" });
+
     expect(
       (await versions.restoreFields({ id: "v1", fields: ["title"] }).orThrow())
         .content,
@@ -254,6 +258,7 @@ describe("versions client", () => {
     });
 
     const result = await versions.get("v1");
+
     expect(result.ok).toBe(false);
   });
 
@@ -273,6 +278,7 @@ describe("versions client", () => {
     });
 
     await versions.delete("v1").orThrow();
+
     expect(seen).toEqual(["before"]);
   });
 });

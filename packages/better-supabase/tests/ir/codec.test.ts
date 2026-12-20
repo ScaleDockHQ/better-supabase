@@ -75,6 +75,7 @@ describe("encodeValue", () => {
 
   it("passes objects through", () => {
     const value = { a: 1 };
+
     expect(encodeValue(value)).toBe(value);
   });
 });
@@ -94,6 +95,7 @@ describe("encodeArgument", () => {
 
   it("passes other objects through", () => {
     const bytes = new Uint8Array([1]);
+
     expect(encodeArgument(bytes)).toBe(bytes);
   });
 
@@ -172,6 +174,7 @@ describe("needsDecoding", () => {
 describe("decodeRows", () => {
   it("returns the same rows without a selection or codecs", () => {
     const rows = [{ id: "a" }];
+
     expect(decodeRows(undefined, rows)).toBe(rows);
     expect(
       decodeRows(

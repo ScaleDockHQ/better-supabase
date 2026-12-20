@@ -10,6 +10,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -79,10 +80,12 @@ describe("time-entries client", () => {
 
     const time = createTimeEntries({ transport: fake, tenant: "o" });
     const started = await time.start().orThrow();
+
     expect(started).toMatchObject({ id: "e2", billable: false });
     expect(started.endedAt).toBeUndefined();
     expect(started.seconds).toBeUndefined();
     expect(started.subject).toBeUndefined();
+
     await time
       .start({
         subject: { type: "project", id: "apollo" },
@@ -92,6 +95,7 @@ describe("time-entries client", () => {
       })
       .orThrow();
     const stopped = await time.stop().orThrow();
+
     expect(stopped).toMatchObject({
       seconds: 7200,
       rate: money(10_000n, "EUR"),
@@ -141,7 +145,9 @@ describe("time-entries client", () => {
     });
 
     const time = createTimeEntries({ transport: fake, tenant: "o" });
+
     expect((await time.running().orThrow())?.id).toBe("e2");
+
     const start = Temporal.Instant.from(AT);
     const end = Temporal.Instant.from("2026-10-06T11:00:00Z");
     await time.log({ startedAt: start, endedAt: end }).orThrow();
@@ -175,11 +181,13 @@ describe("time-entries client", () => {
     await time.restore("e1").orThrow();
     await time.purge("e1").orThrow();
     const listed = await time.list().orThrow();
+
     expect(listed.map((entry) => entry.id)).toEqual(["e1", "e2"]);
     expect(listed.map((entry) => entry.subject)).toEqual([
       { type: "project", id: "apollo" },
       undefined,
     ]);
+
     await time
       .list({
         userId: "u2",
@@ -190,6 +198,7 @@ describe("time-entries client", () => {
         pageSize: 10,
       })
       .orThrow();
+
     expect(fake.calls.slice(1)).toEqual([
       [
         "log_time",
@@ -302,6 +311,7 @@ describe("time-entries client", () => {
 
     const time = createTimeEntries({ transport: fake, tenant: "o" });
     const sheet = await time.timesheet({ week: WEEK }).orThrow();
+
     expect(sheet.week.toString()).toBe("2026-10-05");
     expect(sheet.status).toBe("submitted");
     expect(sheet.entries.map((entry) => entry.id)).toEqual(["e1"]);
@@ -310,17 +320,24 @@ describe("time-entries client", () => {
       billableSeconds: 7200,
       amounts: [money(20_000n, "EUR"), money(5000n, "USD")],
     });
+
     await time.timesheet({ week: WEEK, userId: "u2" }).orThrow();
+
     expect(await time.submit({ week: WEEK }).orThrow()).toMatchObject({
       id: "t1",
       approvalId: "a1",
     });
+
     await time.submit({ week: WEEK, note: "Week 41" }).orThrow();
     const reopened = await time.reopen("t1").orThrow();
+
     expect(reopened.status).toBe("open");
     expect(reopened.approvalId).toBeUndefined();
+
     const [approved] = await time.timesheets().orThrow();
+
     expect(approved?.approvedAt?.toString()).toBe(AT);
+
     await time
       .timesheets({
         userId: "u2",
@@ -329,6 +346,7 @@ describe("time-entries client", () => {
         before: WEEK,
       })
       .orThrow();
+
     expect(fake.calls.map(([, args]) => args)).toEqual([
       { tenant: "o", week: "2026-10-05", user_id: null },
       { tenant: "o", week: "2026-10-05", user_id: "u2" },
@@ -367,6 +385,7 @@ describe("time-entries client", () => {
 
     const time = createTimeEntries({ transport: fake, tenant: "o" });
     const sheet = await time.timesheet({ week: WEEK }).orThrow();
+
     expect(sheet.id).toBeUndefined();
     expect(sheet.totals).toEqual({
       seconds: 0,
@@ -382,6 +401,7 @@ describe("time-entries client", () => {
     await time
       .update({ entryId: "e1", patch: { rate: money(12_550n, "USD") } })
       .orThrow();
+
     expect(fake.calls).toEqual([
       [
         "update_time_entry",
@@ -409,6 +429,7 @@ describe("time-entries client", () => {
     const fake = transport({ stop_timer: () => ({ ...ENTRY, rate: 100 }) });
 
     const time = createTimeEntries({ transport: fake, tenant: "o" });
+
     expect((await time.stop()).ok).toBe(false);
   });
 
@@ -440,6 +461,7 @@ describe("time-entries client", () => {
       .orThrow();
 
     expect(logged).toMatchObject({ userId: "", employeeId: "emp1" });
+
     await time.list({ employeeId: "emp1" }).orThrow();
 
     expect(
@@ -461,6 +483,7 @@ describe("time-entries client", () => {
     const time = createTimeEntries({ transport: fake, tenant: "o" });
 
     await time.list().orThrow();
+
     expect(fake.calls[0]?.[1]).not.toHaveProperty("employee_id");
   });
 
@@ -470,6 +493,7 @@ describe("time-entries client", () => {
     });
 
     const time = createTimeEntries({ transport: fake, tenant: "o" });
+
     expect((await time.submit({ week: WEEK })).ok).toBe(false);
   });
 
@@ -495,8 +519,10 @@ describe("time-entries client", () => {
     }
 
     expect(fake.calls).toEqual([]);
+
     session.tenant = "o2";
     await time.stop().orThrow();
+
     expect(fake.calls).toEqual([["stop_timer", { tenant: "o2", entry: null }]]);
   });
 
@@ -519,6 +545,7 @@ describe("time-entries client", () => {
     });
 
     await time.stop().orThrow();
+
     expect(seen).toEqual(["before"]);
   });
 

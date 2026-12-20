@@ -26,8 +26,11 @@ const PAGE = join(
 describe("blocks catalog", () => {
   it("every catalog block has a statically generated page", () => {
     const page = readFileSync(PAGE, "utf-8");
+
     expect(page).toContain("return blockStaticParams();");
+
     const params = blockStaticParams().map((param) => param.name);
+
     expect(params).toEqual(blocks.map((block) => block.name));
     expect(new Set(params).size).toBe(params.length);
 
@@ -63,6 +66,7 @@ describe("blocks catalog", () => {
 
   it("the config snippet lists the dependencies before the block", () => {
     const comments = getBlock("comments");
+
     expect(comments).toBeDefined();
 
     if (!comments) {
@@ -270,12 +274,14 @@ describe("filterBlocks", () => {
 
   it("narrows to one category", () => {
     const ai = filterBlocks(summaries, "AI", "");
+
     expect(ai.length).toBeGreaterThan(0);
     expect(ai.every((block) => block.category === "AI")).toBe(true);
   });
 
   it("matches every word of the query against name, title and description", () => {
     const found = filterBlocks(summaries, ALL_CATEGORIES, "COMMENTS replies");
+
     expect(found.map((block) => block.name)).toContain("comments");
     expect(
       filterBlocks(summaries, ALL_CATEGORIES, "zzz-no-such-block"),

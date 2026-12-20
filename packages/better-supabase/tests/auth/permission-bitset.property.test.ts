@@ -10,7 +10,7 @@ import {
 } from "../../src/auth/permission-bitset.ts";
 import { getLite } from "../../src/lite/runtime.ts";
 import { bootstrapPermissionsSql } from "../../src/sql/modules/permissions-keys.ts";
-import { assertAsyncProperty, assertProperty } from "../fixtures/property.ts";
+import { assertProperty } from "../fixtures/property.ts";
 
 const utf8 = new TextEncoder();
 
@@ -64,8 +64,8 @@ const keys = fc.uniqueArray(fc.string({ unit: keyChar, maxLength: 6 }), {
 });
 
 describe("permission bitset properties", () => {
-  it("orders and hashes the catalog like the hook", () => {
-    assertProperty(
+  it("orders and hashes the catalog like the hook", async () => {
+    await assertProperty(
       fc.property(keys, (input) => {
         const hook = input.toSorted(byUtf8);
         const catalog = permissionCatalog(input);
@@ -76,8 +76,8 @@ describe("permission bitset properties", () => {
     );
   });
 
-  it("gives every key the same bit whatever the input order", () => {
-    assertProperty(
+  it("gives every key the same bit whatever the input order", async () => {
+    await assertProperty(
       fc.property(
         keys.chain((input) =>
           fc.tuple(
@@ -95,8 +95,8 @@ describe("permission bitset properties", () => {
     );
   });
 
-  it("expands to exactly the keys the hook encodes", () => {
-    assertProperty(
+  it("expands to exactly the keys the hook encodes", async () => {
+    await assertProperty(
       fc.property(
         keys.chain((input) => fc.tuple(fc.constant(input), fc.subarray(input))),
         ([input, held]) => {
@@ -170,8 +170,8 @@ describe("permission bitset against Postgres", { timeout: 120_000 }, () => {
   });
 
   it("orders, hashes and expands the catalog as the hook does", async () => {
-    await assertAsyncProperty(
-      fc.asyncProperty(
+    await assertProperty(
+      fc.property(
         keys
           // Postgres text holds no NUL.
           .map((input) => input.filter((key) => !key.includes("\0")))

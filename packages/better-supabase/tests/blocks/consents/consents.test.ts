@@ -98,6 +98,7 @@ describe("createConsents", () => {
     await consents
       .savePurpose({ key: "terms", title: "Terms", system: true })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "upsert_consent_purpose",
@@ -105,12 +106,14 @@ describe("createConsents", () => {
     );
 
     const listed = await consents.purposePage().orThrow();
+
     expect(listed.items.map((purpose) => purpose.organizationId)).toEqual([
       "org",
       null,
     ]);
 
     const archived = await consents.archivePurpose("p1").orThrow();
+
     expect(archived.archivedAt?.toString()).toBe(AT);
   });
 
@@ -299,6 +302,7 @@ describe("createConsents", () => {
     );
 
     await consents.recordSignal({ subject, kind: "tcf", value: "x" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "record_consent_signal",
@@ -306,13 +310,16 @@ describe("createConsents", () => {
     );
 
     const [listed] = await consents.signals(subject).orThrow();
+
     expect(listed).toMatchObject({ parsed: {}, consentIds: [] });
 
     const receipt = await consents.issueReceipt("c1").orThrow();
+
     expect(receipt.consent.withdrawnAt?.toString()).toBe(AT);
     expect(receipt.evidence).toEqual({ ip: "::1" });
 
     const [bare] = await consents.receipts(subject).orThrow();
+
     expect(bare?.consent).toMatchObject({ scope: {} });
     expect(bare?.consent.validUntil).toBeUndefined();
     expect(bare?.evidence).toEqual({});

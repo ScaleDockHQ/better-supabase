@@ -459,6 +459,7 @@ describe("useNotifications", () => {
 
     await flush();
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual([
       "a",
       "b",
@@ -473,17 +474,22 @@ describe("useNotifications", () => {
 
     emit(topic, "notification_created", { id: "x" });
     await flush();
+
     expect(onMessage).toHaveBeenCalledWith("notification_created", { id: "x" });
     expect(load).toHaveBeenCalledTimes(2);
 
     channels.get(topic)!.status!("SUBSCRIBED");
     await flush();
+
     expect(load).toHaveBeenCalledTimes(3);
+
     channels.get(topic)!.status!("CHANNEL_ERROR");
+
     expect(view.result.status).toBe("error");
 
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -512,14 +518,17 @@ describe("useNotifications", () => {
     );
 
     await flush();
+
     expect(view.result.items).toEqual([{ at: 3 }, { at: 2 }, { at: 1 }]);
     expect(view.result.count).toBe(30);
     expect(client.channel).not.toHaveBeenCalled();
 
     fail = true;
     await view.result.refresh();
+
     expect((view.result.error as Error).message).toBe("offline");
     expect(view.result.items).toHaveLength(3);
+
     view.unmount();
   });
 
@@ -534,8 +543,10 @@ describe("useNotifications", () => {
     );
 
     await flush();
+
     expect(load).not.toHaveBeenCalled();
     expect(view.result).toMatchObject({ items: undefined, count: 0 });
+
     view.unmount();
   });
 });
@@ -605,6 +616,7 @@ describe("useOnboarding", () => {
     });
 
     await flush();
+
     expect(view.result.progress).toMatchObject({
       completed: 0,
       total: 2,
@@ -617,20 +629,29 @@ describe("useOnboarding", () => {
 
     await view.result.complete("avatar");
     await flush();
+
     expect(view.result.progress?.next?.id).toBe("bio");
+
     await view.result.complete("bio");
     await flush();
+
     expect(view.result.progress?.done).toBe(true);
+
     await view.result.reset("bio");
     await flush();
+
     expect(view.result.progress?.completed).toBe(1);
 
     fail = true;
     await view.result.complete("bio");
     await flush();
+
     expect(view.result.error?.message).toBe("offline");
+
     await view.result.refresh();
+
     expect(view.result.progress?.completed).toBe(1);
+
     view.unmount();
   });
 
@@ -646,14 +667,18 @@ describe("useOnboarding", () => {
     );
 
     await flush();
+
     expect(rpc).not.toHaveBeenCalled();
+
     view.rerender("org-1");
     await flush();
+
     expect(rpc).toHaveBeenCalledWith("onboarding_progress", {
       checklist: "team",
       tenant: "org-1",
     });
     expect(view.result.progress?.total).toBe(1);
+
     view.unmount();
   });
 });
@@ -691,6 +716,7 @@ describe("useAnnouncements", () => {
 
     await flush();
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["a", "b"]);
     expect(view.result.items?.[0]?.severity).toBe("warning");
     expect(view.result.status).toBe("subscribed");
@@ -701,17 +727,25 @@ describe("useAnnouncements", () => {
     rows = [row("a"), row("b"), row("c")];
     emit("announcements", "announcement_changed", { id: "c" });
     await flush();
+
     expect(view.result.items).toHaveLength(3);
 
     await view.result.dismiss("a");
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["b", "c"]);
+
     fail = true;
     await view.result.dismiss("b");
+
     expect(view.result.error?.message).toBe("not dismissible");
+
     await view.result.refresh();
+
     expect(view.result.error).toBeUndefined();
+
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -724,7 +758,9 @@ describe("useAnnouncements", () => {
     });
 
     await flush();
+
     expect(idle).not.toHaveBeenCalled();
+
     waiting.unmount();
 
     const { browser, client } = fakeBrowser(signedIn(USER));
@@ -739,8 +775,10 @@ describe("useAnnouncements", () => {
     );
 
     await flush();
+
     expect(client.channel).not.toHaveBeenCalled();
     expect(view.result.error?.message).toBe("offline");
+
     view.unmount();
   });
 });
@@ -787,6 +825,7 @@ describe("useReactions", () => {
 
     await flush();
     await flush();
+
     expect(view.result.reactions?.["comment:c1"]?.[0]?.count).toBe(1);
     expect(client.channel.mock.calls.map(([topic]) => topic)).toContain(
       "emoji:org-1",
@@ -801,6 +840,7 @@ describe("useReactions", () => {
       subject: { type: "comment", id: "c1" },
       emoji: "👍",
     });
+
     expect(rpc).toHaveBeenLastCalledWith("react", {
       tenant: "org-1",
       subject_type: "comment",
@@ -813,10 +853,12 @@ describe("useReactions", () => {
       count: 2,
       reacted: true,
     });
+
     await view.result.toggle({
       subject: { type: "comment", id: "c1" },
       emoji: "👍",
     });
+
     expect(rpc).toHaveBeenLastCalledWith(
       "react",
       expect.objectContaining({ present: false }),
@@ -828,11 +870,15 @@ describe("useReactions", () => {
       subjectId: "other",
     });
     await flush();
+
     expect(rpc).toHaveBeenCalledTimes(calls);
+
     counts = [{ emoji: "🎉", count: 1, reacted: false, actors: ["u3"] }];
     emit("emoji:org-1", "changed", { subjectType: "comment", subjectId: "c2" });
     await flush();
+
     expect(view.result.reactions?.["comment:c1"]?.[0]?.emoji).toBe("🎉");
+
     view.unmount();
   });
 });
@@ -902,6 +948,7 @@ describe("useComments", () => {
 
     await flush();
     await flush();
+
     expect(view.result.comments?.map((comment) => comment.body)).toEqual([
       "First",
     ]);
@@ -933,6 +980,7 @@ describe("useComments", () => {
     emit("chat:conv-1", "message", {});
     emit("chat:conv-1", "message", { messageId: "c3" });
     await flush();
+
     expect(rpc).toHaveBeenCalledTimes(calls + 1);
     expect(rpc).toHaveBeenLastCalledWith("get_comment", { message: "c3" });
     expect(view.result.comments?.map((comment) => comment.id)).toEqual([
@@ -940,6 +988,7 @@ describe("useComments", () => {
       "c2",
       "c3",
     ]);
+
     view.unmount();
   });
 
@@ -954,9 +1003,11 @@ describe("useComments", () => {
     );
 
     await flush();
+
     expect(view.result.comments).toBeUndefined();
     expect((await view.result.add({ body: "Hi" })).ok).toBe(false);
     expect(rpc).not.toHaveBeenCalled();
+
     view.unmount();
   });
 });
@@ -992,6 +1043,7 @@ describe("useOrganizations", () => {
 
     await flush();
     await flush();
+
     expect(view.result.organizations?.map((each) => each.name)).toEqual([
       "Acme",
       "Globex",
@@ -1006,6 +1058,7 @@ describe("useOrganizations", () => {
     expect(view.result.activeId).toBe("org-2");
     expect(view.result.active?.name).toBe("Globex");
     expect(view.result.switching).toBeUndefined();
+
     view.unmount();
   });
 
@@ -1033,10 +1086,12 @@ describe("useOrganizations", () => {
     );
 
     await flush();
+
     expect(view.result.active?.plan).toBe("free");
     expect(load).not.toHaveBeenCalled();
 
     await view.result.switchTo("org-2");
+
     expect(onSwitched).toHaveBeenCalledWith({
       organizationId: "org-2",
       refresh: true,
@@ -1044,6 +1099,7 @@ describe("useOrganizations", () => {
     expect(load).toHaveBeenCalledOnce();
     expect(view.result.organizations).toEqual([{ id: "org-2", plan: "pro" }]);
     expect(rpc).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 });
@@ -1076,10 +1132,12 @@ describe("usePlanPicker", () => {
     );
 
     await flush();
+
     expect(view.result.active?.name).toBe("Free");
     expect((await view.result.choose("pro")).ok).toBe(true);
     expect(checkout).toHaveBeenCalledWith("pro");
     expect(open).toHaveBeenCalledWith("https://checkout.stripe.test/c/pay");
+
     view.unmount();
   });
 
@@ -1100,8 +1158,10 @@ describe("usePlanPicker", () => {
     );
 
     await flush();
+
     expect(load).not.toHaveBeenCalled();
     expect(view.result.active?.key).toBe("pro");
+
     view.unmount();
   });
 });
@@ -1131,15 +1191,19 @@ describe("useUsageMeter", () => {
     );
 
     await flush();
+
     expect(rpc).not.toHaveBeenCalled();
+
     view.rerender("org-1");
     await flush();
+
     expect(rpc).toHaveBeenCalledWith("usage_overview", { tenant: "org-1" });
     expect(view.result.meters?.[0]).toMatchObject({
       meter: "api.calls",
       fraction: 0.25,
       exceeded: false,
     });
+
     view.unmount();
   });
 });
@@ -1153,9 +1217,12 @@ describe("useFeatureGate", () => {
     });
 
     expect(view.result.allowed).toBeUndefined();
+
     setAuth(signedIn(USER, { tenant_id: "org-1", features: { "org-1": [] } }));
     await flush();
+
     expect(view.result.allowed).toBe(false);
+
     setAuth(
       signedIn(USER, {
         tenant_id: "org-1",
@@ -1163,7 +1230,9 @@ describe("useFeatureGate", () => {
       }),
     );
     await flush();
+
     expect(view.result.allowed).toBe(true);
+
     view.unmount();
   });
 
@@ -1184,7 +1253,9 @@ describe("useFeatureGate", () => {
     );
 
     await flush();
+
     expect(view.result.allowed).toBe(true);
+
     view.unmount();
   });
 });
@@ -1216,15 +1287,19 @@ describe("useSettings", () => {
     );
 
     await flush();
+
     expect(view.result.fields.map((field) => field.kind)).toEqual(["boolean"]);
     expect(view.result.values).toEqual({ digest: false });
+
     await view.result.set("digest", true);
     await flush();
+
     expect(rpc).toHaveBeenCalledWith("set_user_setting", {
       key: "digest",
       value: { value: true },
     });
     expect(view.result.values?.digest).toBe(true);
+
     view.unmount();
   });
 
@@ -1244,14 +1319,18 @@ describe("useSettings", () => {
     );
 
     await flush();
+
     expect(rpc).not.toHaveBeenCalled();
     expect(view.result.fields[0]?.choices).toEqual(["monday", "sunday"]);
+
     view.rerender("org-1");
     await flush();
+
     expect(rpc).toHaveBeenCalledWith("get_organization_settings", {
       tenant: "org-1",
     });
     expect(view.result.values?.weekStart).toBe("sunday");
+
     view.unmount();
   });
 });
@@ -1279,6 +1358,7 @@ describe("useMembers", () => {
 
     await flush();
     await flush();
+
     expect(view.result.members?.map((member) => member.role)).toEqual([
       "owner",
       "member",
@@ -1294,6 +1374,7 @@ describe("useMembers", () => {
     expect(onChanged).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "role", userId: OTHER }),
     );
+
     view.unmount();
   });
 
@@ -1317,14 +1398,18 @@ describe("useMembers", () => {
     );
 
     await flush();
+
     expect(load).not.toHaveBeenCalled();
     expect(view.result.members?.[0]?.name).toBe("Ada");
+
     await view.result.remove(OTHER);
+
     expect(rpc).toHaveBeenCalledWith("delete_member", {
       organization: "org-1",
       member: OTHER,
     });
     expect(load).toHaveBeenCalledWith("org-1");
+
     view.unmount();
   });
 });
@@ -1356,6 +1441,7 @@ describe("useInvitations", () => {
 
     await flush();
     await flush();
+
     expect(view.result.invitations?.map((each) => each.id)).toEqual(["inv-0"]);
 
     const result = await view.result.invite({
@@ -1375,6 +1461,7 @@ describe("useInvitations", () => {
     expect(onChanged).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "invited" }),
     );
+
     view.unmount();
   });
 
@@ -1395,9 +1482,11 @@ describe("useInvitations", () => {
     );
 
     await flush();
+
     expect(load).not.toHaveBeenCalled();
     expect((await view.result.revoke("inv-1")).ok).toBe(true);
     expect(view.result.invitations).toEqual([{ id: "inv-2" }]);
+
     view.unmount();
   });
 });
@@ -1425,21 +1514,27 @@ describe("useAuditLog", () => {
 
     await flush();
     await flush();
+
     expect(view.result.entries?.map((each) => each.id)).toEqual(["e1", "e2"]);
     expect(view.result.hasMore).toBe(true);
+
     await view.result.loadMore();
+
     expect(view.result.entries?.map((each) => each.id)).toEqual([
       "e1",
       "e2",
       "e3",
     ]);
     expect(view.result.hasMore).toBe(false);
+
     await view.result.setFilters({ actorId: OTHER });
+
     expect(rpc).toHaveBeenLastCalledWith(
       "list_audit_events",
       expect.objectContaining({ for_tenants: ["org-1"], for_actors: [OTHER] }),
     );
     expect(view.result.filters).toEqual({ actorId: OTHER });
+
     view.unmount();
   });
 });
@@ -1482,18 +1577,24 @@ describe("useApiKeys", () => {
 
     await flush();
     await flush();
+
     expect(view.result.keys?.map((each) => each.id)).toEqual(["k2", "k1"]);
+
     const created = await view.result.create({ name: "CI" });
+
     expect(created.ok).toBe(true);
     expect(view.result.created?.token).toMatch(/^bs_/);
     expect(rpc).toHaveBeenCalledWith(
       "create_api_key",
       expect.objectContaining({ name: "CI", tenant: "org-1" }),
     );
+
     view.result.dismiss();
+
     expect(view.result.created).toBeUndefined();
     expect((await view.result.revoke("k1")).ok).toBe(true);
     expect(rpc).toHaveBeenCalledWith("revoke_api_key", { key: "k1" });
+
     view.unmount();
   });
 });
@@ -1542,6 +1643,7 @@ describe("useTagInput", () => {
 
     await flush();
     await flush();
+
     expect(view.result.tags?.map((tag) => tag.name)).toEqual(["VIP"]);
     expect(view.result.available).toHaveLength(2);
     expect((await view.result.add("t2")).ok).toBe(true);
@@ -1558,6 +1660,7 @@ describe("useTagInput", () => {
     );
     expect((await view.result.remove("t1")).ok).toBe(true);
     expect(view.result.tags?.map((tag) => tag.id)).toEqual(["t2", "t3"]);
+
     view.unmount();
   });
 });
@@ -1608,6 +1711,7 @@ describe("workflow run hooks", () => {
 
     await flush();
     await flush();
+
     expect(view.result.runs?.map((entry) => entry.id)).toEqual(["a"]);
     expect(view.result.status).toBe("subscribed");
     expect(rpc).toHaveBeenCalledWith("workflow_runs_list", {
@@ -1621,13 +1725,18 @@ describe("workflow run hooks", () => {
     rows = [run("a"), run("b")];
     emit("workflow-runs:t1", "workflow_run_changed", { id: "b" });
     await flush();
+
     expect(view.result.runs).toHaveLength(2);
+
     fail = true;
     await view.result.refresh();
+
     expect(view.result.error?.message).toBe("offline");
     expect(view.result.runs).toHaveLength(2);
+
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -1640,7 +1749,9 @@ describe("workflow run hooks", () => {
     });
 
     await flush();
+
     expect(idle).not.toHaveBeenCalled();
+
     waiting.unmount();
 
     const { browser, client } = fakeBrowser(signedIn(USER));
@@ -1651,8 +1762,10 @@ describe("workflow run hooks", () => {
     });
 
     await flush();
+
     expect(client.channel).not.toHaveBeenCalled();
     expect(view.result.runs).toHaveLength(1);
+
     view.unmount();
   });
 
@@ -1681,6 +1794,7 @@ describe("workflow run hooks", () => {
 
     await flush();
     await flush();
+
     expect(view.result.run?.status).toBe("running");
     expect(view.result.status).toBe("subscribed");
     expect(client.channel.mock.calls[0]?.[0]).toBe("workflow-run:a");
@@ -1688,16 +1802,21 @@ describe("workflow run hooks", () => {
     status = "waiting";
     emit("workflow-run:a", "workflow_run_changed");
     await flush();
+
     expect(view.result.run?.status).toBe("waiting");
 
     await view.result.cancel();
+
     expect(view.result.run?.status).toBe("cancelled");
     expect(rpc).toHaveBeenCalledWith("request_workflow_cancel", {
       run: "wrun_a",
     });
+
     refuse = true;
     await view.result.cancel();
+
     expect(view.result.error?.message).toBe("not allowed");
+
     view.unmount();
   });
 
@@ -1712,8 +1831,10 @@ describe("workflow run hooks", () => {
     await flush();
     await view.result.refresh();
     await view.result.cancel();
+
     expect(rpc).not.toHaveBeenCalled();
     expect(view.result.run).toBeUndefined();
+
     view.unmount();
   });
 
@@ -1728,7 +1849,9 @@ describe("workflow run hooks", () => {
     });
 
     await flush();
+
     expect(view.result.error?.message).toBe("denied");
+
     view.unmount();
   });
 });
@@ -1781,8 +1904,10 @@ describe("workflow builder hooks", () => {
     });
 
     await flush();
+
     expect(idle).not.toHaveBeenCalled();
     expect(waiting.result.definitions).toBeUndefined();
+
     waiting.unmount();
 
     const { browser, client } = fakeBrowser(signedIn(USER));
@@ -1807,6 +1932,7 @@ describe("workflow builder hooks", () => {
     );
 
     await flush();
+
     expect(view.result.definitions?.map((entry) => entry.slug)).toEqual([
       "welcome",
     ]);
@@ -1822,8 +1948,10 @@ describe("workflow builder hooks", () => {
 
     failSteps = true;
     await view.result.refresh();
+
     expect(view.result.error?.message).toBe("no steps");
     expect(view.result.steps).toHaveLength(1);
+
     view.unmount();
   });
 
@@ -1838,8 +1966,10 @@ describe("workflow builder hooks", () => {
     });
 
     await flush();
+
     expect(view.result.error?.message).toBe("denied");
     expect(view.result.definitions).toBeUndefined();
+
     view.unmount();
   });
 
@@ -1868,6 +1998,7 @@ describe("workflow builder hooks", () => {
 
     await flush();
     await flush();
+
     expect(view.result.run?.id).toBe("r1");
     expect(view.result.nodes["lookup"]?.status).toBe("running");
     expect(view.result.status).toBe("subscribed");
@@ -1879,14 +2010,18 @@ describe("workflow builder hooks", () => {
     nodes = [nodeRow("lookup", "completed"), nodeRow("welcome", "failed")];
     emit("workflow-run:r1", "workflow_run_changed");
     await flush();
+
     expect(view.result.nodes["lookup"]?.status).toBe("completed");
     expect(view.result.nodes["welcome"]?.status).toBe("failed");
 
     failNodes = true;
     await view.result.refresh();
+
     expect(view.result.error?.message).toBe("no nodes");
+
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -1900,9 +2035,11 @@ describe("workflow builder hooks", () => {
 
     await flush();
     await empty.result.refresh();
+
     expect(unused).not.toHaveBeenCalled();
     expect(empty.result.nodes).toEqual({});
     expect(empty.result.status).toBe("closed");
+
     empty.unmount();
 
     const { browser, client } = fakeBrowser(signedIn(USER));
@@ -1915,8 +2052,10 @@ describe("workflow builder hooks", () => {
     });
 
     await flush();
+
     expect(view.result.error?.message).toBe("denied");
     expect(view.result.run).toBeUndefined();
+
     view.unmount();
   });
 });
@@ -1993,6 +2132,7 @@ describe("ai-chat hooks", () => {
 
     await flush();
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["a", "b"]);
     expect(view.result.hasMore).toBe(true);
     expect(view.result.status).toBe("subscribed");
@@ -2003,44 +2143,59 @@ describe("ai-chat hooks", () => {
     });
 
     await view.result.loadMore();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["a", "b", "c"]);
     expect(view.result.hasMore).toBe(false);
+
     await view.result.loadMore();
 
     first = [chat("b")];
     emit(`ai-chats:${USER}`, "chat.updated", {});
     await flush();
+
     // The reload fetches both loaded pages again.
     expect(view.result.items?.map((item) => item.id)).toEqual(["b", "c"]);
 
     expect((await view.result.create({ title: "New" }))?.id).toBe("n");
     expect(view.result.items?.map((item) => item.id)).toEqual(["n", "b", "c"]);
+
     await view.result.create({ temporary: true });
+
     expect(view.result.items).toHaveLength(3);
 
     first = [chat("a"), chat("b")];
     await view.result.refresh();
+
     expect(
       (await view.result.update({ chatId: "a", patch: { title: "Renamed" } }))
         ?.title,
     ).toBe("Renamed");
     expect(view.result.items?.[0]?.title).toBe("Renamed");
+
     await view.result.remove("a");
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["b", "c"]);
 
     fail = true;
     await view.result.remove("b");
+
     expect(view.result.error?.message).toBe("denied");
     expect(
       await view.result.update({ chatId: "b", patch: {} }),
     ).toBeUndefined();
+
     await view.result.refresh();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["b", "c"]);
+
     fail = false;
     await view.result.refresh();
+
     expect(view.result.error).toBeUndefined();
+
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -2053,8 +2208,10 @@ describe("ai-chat hooks", () => {
     });
 
     await flush();
+
     expect(idle).not.toHaveBeenCalled();
     expect(await waiting.result.create()).toBeUndefined();
+
     waiting.unmount();
 
     const once = fakeBrowser(signedIn(USER));
@@ -2078,6 +2235,7 @@ describe("ai-chat hooks", () => {
     );
 
     await flush();
+
     expect(view.result.items).toHaveLength(1);
     expect(rpc).toHaveBeenCalledWith("list_ai_chats", {
       tenant: null,
@@ -2086,6 +2244,7 @@ describe("ai-chat hooks", () => {
       archived: true,
     });
     expect(once.client.channel).not.toHaveBeenCalled();
+
     view.unmount();
   });
 
@@ -2142,10 +2301,13 @@ describe("ai-chat hooks", () => {
     await flush();
     offline = true;
     await view.result.loadMore();
+
     expect(view.result.error?.message).toBe("offline");
     expect(view.result.items?.map((item) => item.id)).toEqual(["a", "b"]);
+
     offline = false;
     await view.result.loadMore();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["a", "b", "c"]);
 
     first = [chat("old")];
@@ -2156,12 +2318,15 @@ describe("ai-chat hooks", () => {
     first = [chat("new")];
     emit(`ai-chats:${USER}`, "chat.updated", {});
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["new", "c"]);
     expect(view.result.hasMore).toBe(false);
 
     control.release();
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["new", "c"]);
+
     view.unmount();
   });
 
@@ -2183,34 +2348,43 @@ describe("ai-chat hooks", () => {
     );
 
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["x-1"]);
 
     control.hold = (_fn, args) => args["after"] !== undefined;
     const stale = view.result.loadMore;
     const pending = view.result.loadMore();
     view.rerender("y");
+
     expect(view.result.items).toBeUndefined();
     expect(view.result.hasMore).toBe(false);
+
     control.hold = () => false;
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["y-1"]);
     expect(view.result.hasMore).toBe(true);
 
     control.release();
     await pending;
     await flush();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["y-1"]);
+
     const calls = rpc.mock.calls.length;
     await stale();
+
     expect(rpc).toHaveBeenCalledTimes(calls);
 
     await view.result.loadMore();
+
     expect(view.result.items?.map((item) => item.id)).toEqual(["y-1", "y-2"]);
     expect(rpc).toHaveBeenLastCalledWith("list_ai_chats", {
       tenant: null,
       search: "y",
       after: "cursor",
     });
+
     view.unmount();
   });
 
@@ -2225,25 +2399,34 @@ describe("ai-chat hooks", () => {
     const view = renderHook(() => useAiChats(), undefined, { client: browser });
 
     await flush();
+
     expect(view.result.items).toHaveLength(1);
 
     control.hold = () => true;
     emit(`ai-chats:${USER}`, "chat.updated", {});
     setAuth(SIGNED_OUT);
+
     expect(view.result).toMatchObject({
       items: undefined,
       hasMore: false,
       status: "closed",
       error: undefined,
     });
+
     control.release();
     await flush();
+
     expect(view.result.items).toBeUndefined();
+
     await view.result.refresh();
     await view.result.loadMore();
+
     expect(view.result.items).toBeUndefined();
+
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 
@@ -2263,6 +2446,7 @@ describe("ai-chat hooks", () => {
     );
 
     await flush();
+
     expect(view.result.path?.map((item) => item.id)).toEqual(["c1-u"]);
 
     control.hold = (_fn, args) => args["chat"] === "c1";
@@ -2270,19 +2454,25 @@ describe("ai-chat hooks", () => {
     const refreshing = refresh();
     const switching = switchBranch("a2");
     view.rerender("c2");
+
     expect(view.result.path).toBeUndefined();
+
     await flush();
+
     expect(view.result.path?.map((item) => item.id)).toEqual(["c2-u"]);
 
     control.release();
     await refreshing;
     await switching;
     await flush();
+
     expect(view.result.path?.map((item) => item.id)).toEqual(["c2-u"]);
     expect(view.result.error).toBeUndefined();
 
     view.rerender(null);
+
     expect(view.result.path).toBeUndefined();
+
     view.unmount();
   });
 
@@ -2325,18 +2515,23 @@ describe("ai-chat hooks", () => {
 
     await flush();
     await flush();
+
     expect(view.result.path?.map((item) => item.id)).toEqual(["u1", "a1"]);
     expect(view.result.status).toBe("subscribed");
 
     path = [message("u1", null), message("a2", "u1")];
     emit("ai-chat:c1", "stream.started", {});
     await flush();
+
     expect(view.result.path?.[1]?.id).toBe("a1");
+
     emit("ai-chat:c1", "message.saved", {});
     await flush();
+
     expect(view.result.path?.[1]?.id).toBe("a2");
 
     await view.result.step({ messageId: "a1", offset: 1 });
+
     expect(rpc).toHaveBeenCalledWith("switch_ai_branch", {
       chat: "c1",
       message_id: "a2",
@@ -2345,16 +2540,20 @@ describe("ai-chat hooks", () => {
       chat: "c1",
       leaf: "a2",
     });
+
     const calls = rpc.mock.calls.length;
     await view.result.step({ messageId: "a1", offset: -1 });
     await view.result.step({ messageId: "zz", offset: 1 });
+
     expect(rpc).toHaveBeenCalledTimes(calls + 2);
+
     await view.result.refresh();
 
     siblings = [];
     fail = true;
     await view.result.step({ messageId: "a1", offset: 1 });
     await view.result.switchBranch("a1");
+
     expect(view.result.error?.message).toBe("gone");
 
     view.rerender(null);
@@ -2375,8 +2574,10 @@ describe("ai-chat hooks", () => {
     );
 
     await flush();
+
     expect(view.result.path).toHaveLength(1);
     expect(client.channel).not.toHaveBeenCalled();
+
     view.unmount();
   });
 
@@ -2392,13 +2593,17 @@ describe("ai-chat hooks", () => {
     });
 
     await flush();
+
     expect(view.result.models?.map((model) => model.id)).toEqual([
       "openai/gpt-5",
     ]);
+
     await view.result.refresh();
+
     expect(rpc).toHaveBeenLastCalledWith("allowed_ai_models", {
       tenant: "org-1",
     });
+
     view.unmount();
 
     const none = renderHook(
@@ -2408,7 +2613,9 @@ describe("ai-chat hooks", () => {
     );
 
     await flush();
+
     expect(rpc).toHaveBeenLastCalledWith("allowed_ai_models", { tenant: null });
+
     none.unmount();
   });
 
@@ -2447,17 +2654,27 @@ describe("ai-chat hooks", () => {
     );
 
     await flush();
+
     expect(view.result.shares).toEqual([]);
     expect((await view.result.create())?.token).toBe("tok");
     expect(view.result.shares).toHaveLength(1);
+
     await view.result.revoke("s1");
+
     expect(view.result.shares).toEqual([]);
+
     fail = true;
+
     expect(await view.result.create("a1")).toBeUndefined();
+
     await view.result.revoke("s1");
+
     expect(view.result.error?.message).toBe("not yours");
+
     view.rerender(null);
+
     expect(await view.result.create()).toBeUndefined();
+
     view.unmount();
   });
 });
@@ -2503,23 +2720,30 @@ describe("useSavedViews", () => {
     );
 
     expect(view.result.views).toBeUndefined();
+
     await flush();
+
     expect(setUrlState).toHaveBeenCalledWith({
       q: null,
       sort: "name",
       page: null,
       status: ["open"],
     });
+
     view.rerender(undefined);
+
     expect(view.result.active?.id).toBe("open");
     expect(view.result.isDirty).toBe(false);
 
     urlState = { ...urlState, q: "bug" };
     view.rerender(undefined);
+
     expect(view.result.active).toBeUndefined();
     expect(view.result.isDirty).toBe(true);
+
     await view.result.saveCurrent({ name: "Bugs" });
     const bugs = { q: "bug", sort: "name", facets: { status: ["open"] } };
+
     expect(save).toHaveBeenCalledWith({
       name: "Bugs",
       query: bugs,
@@ -2529,9 +2753,12 @@ describe("useSavedViews", () => {
 
     view.result.apply(views[0]!);
     view.rerender(undefined);
+
     expect(urlState).toMatchObject({ q: null, sort: null, status: null });
     expect(view.result.active?.id).toBe("all");
+
     await view.result.remove("all");
+
     expect(remove).toHaveBeenCalledWith("all");
     expect(view.result.isDirty).toBe(false);
   });
@@ -2556,8 +2783,11 @@ describe("useSavedViews", () => {
     );
 
     await flush();
+
     expect(setUrlState).not.toHaveBeenCalled();
+
     await view.result.refresh();
+
     expect(view.result.error).toEqual(new Error("down"));
     await expect(view.result.saveCurrent({ name: "x" })).rejects.toThrow(
       "pass `save`",
@@ -2612,16 +2842,20 @@ describe("useSavedViews", () => {
     );
 
     await flush();
+
     expect(onApplyState).toHaveBeenCalledWith(
       { columns: { visible: ["title"] }, density: "compact" },
       board,
     );
+
     view.rerender(undefined);
+
     expect(view.result.active?.id).toBe("board");
     expect(view.result.isDirty).toBe(false);
 
     shown = { ...shown, density: "comfortable" };
     view.rerender(undefined);
+
     expect(view.result.active).toBeUndefined();
     expect(view.result.isDirty).toBe(true);
     expect(view.result.state).toEqual({
@@ -2629,7 +2863,9 @@ describe("useSavedViews", () => {
       columns: { visible: ["title"] },
       density: "comfortable",
     });
+
     await view.result.saveCurrent({ name: "Roomy", id: "board" });
+
     expect(save).toHaveBeenCalledWith({
       name: "Roomy",
       id: "board",
@@ -2672,17 +2908,22 @@ describe("useSavedViews", () => {
     );
 
     await flush();
+
     expect(setUrlState).toHaveBeenCalledWith({ q: "mine" });
+
     await view.result.duplicate({ id: "shared", name: "Copy", scope: "user" });
+
     expect(duplicate).toHaveBeenCalledWith({
       id: "shared",
       name: "Copy",
       scope: "user",
     });
+
     await view.result.setPreference({
       id: "shared",
       preference: { pinned: true },
     });
+
     expect(setPreference).toHaveBeenCalledWith("shared", { pinned: true });
     expect(load).toHaveBeenCalledTimes(3);
   });
@@ -2707,6 +2948,7 @@ describe("useUndoStack", () => {
     push({ token: token("2"), label: "second" });
     push({ token: token("3"), label: "third" });
     view.rerender(undefined);
+
     expect(view.result.entries.map((entry) => entry.label)).toEqual([
       "second",
       "third",
@@ -2715,10 +2957,14 @@ describe("useUndoStack", () => {
 
     expect(await view.result.undo()).toBe(true);
     expect(apply).toHaveBeenCalledWith(token("3"));
+
     view.rerender(undefined);
+
     expect(view.result.entries.map((entry) => entry.label)).toEqual(["second"]);
+
     view.result.clear();
     view.rerender(undefined);
+
     expect(view.result.canUndo).toBe(false);
     expect(await view.result.undo()).toBe(false);
   });
@@ -2730,8 +2976,11 @@ describe("useUndoStack", () => {
 
     const view = renderHook(() => useUndoStack({ apply }), undefined, null);
     view.result.push({ token: token("1"), label: "moved" });
+
     expect(await view.result.undo()).toBe(false);
+
     view.rerender(undefined);
+
     expect(view.result.entries).toEqual([]);
     expect(view.result.error).toEqual(new Error("ROW_CHANGED_SINCE"));
   });

@@ -50,6 +50,7 @@ describe("gen tasks", () => {
   it("adds every task the config sets up, never env", async () => {
     await touch("src/lib/openapi.ts");
     await touch("supabase/seed.ts");
+
     expect(configuredTasks(resolved({ blocks: ["audit"] }))).toEqual([
       "types",
       "sql",
@@ -77,6 +78,7 @@ describe("gen tasks", () => {
 
   it("prefers --tasks, then gen.tasks, and keeps the pipeline order", () => {
     const config = resolved({ gen: { tasks: ["env", "types"] } });
+
     expect(selectTasks(config, undefined)).toEqual(["types", "env"]);
     expect(selectTasks(config, ["seed", "sql", "sql"])).toEqual([
       "sql",
@@ -121,6 +123,7 @@ describe("gen steps", () => {
 
   it("stops a write run at the first failing step", async () => {
     const results = await steps(false);
+
     expect(results.map(({ task }) => task)).toEqual(["seed"]);
     expect(results[0]?.result.code).toBe(1);
     expect(results[0]?.result.error).toContain("Module not found");
@@ -128,6 +131,7 @@ describe("gen steps", () => {
 
   it("runs every step under --check and leaves env out", async () => {
     const results = await steps(true);
+
     expect(results.map(({ task }) => task)).toEqual(["seed", "env"]);
     expect(results[1]?.result).toEqual({
       code: 0,
@@ -137,6 +141,7 @@ describe("gen steps", () => {
 
   it("returns one task's result unchanged", () => {
     const result = { code: 0, output: "Created a.ts", data: { a: 1 } };
+
     expect(combineResults([{ task: "types", result }])).toBe(result);
   });
 
@@ -207,12 +212,14 @@ describe("gen spec step", () => {
 describe("gen --only", () => {
   it("refuses an empty task list", async () => {
     const result = await run(["gen", "--only", "", "--cwd", root]);
+
     expect(result.code).toBe(2);
     expect(result.stderr).toContain("--only names no task.");
   });
 
   it("rejects an unknown task before reading the schema", async () => {
     const result = await run(["gen", "--only", "lint", "--cwd", root]);
+
     expect(result.code).toBe(2);
     expect(result.stderr).toContain('Unknown gen task "lint"');
   });

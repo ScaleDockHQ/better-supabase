@@ -139,6 +139,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
     });
 
     await admin.customers.delete(endless.id).orThrow();
+
     expect(infinite.error).toMatchObject({
       kind: "invalid_value",
       column: "createdAt",
@@ -315,6 +316,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
       .orThrow();
 
     created.push(customer.id);
+
     expect(customer.status).toBe("lead");
 
     const duplicate = await admin.customers.create({
@@ -367,6 +369,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
 
     await admin.customers.delete(customer.id).orThrow();
     const gone = await admin.customers.delete(customer.id);
+
     expect(gone.error?.kind).toBe("not_found");
   });
 
@@ -556,6 +559,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
       .orThrow();
 
     expect(none).toEqual([]);
+
     await admin.notes.delete(note.id).orThrow();
   });
 
@@ -597,6 +601,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
         ],
       }),
     ).toHaveLength(0);
+
     await admin.notes.delete(note.id).orThrow();
   });
 
@@ -626,10 +631,12 @@ describe.skipIf(!live)("PostgREST integration", () => {
       .orThrow();
 
     created.push(row.id);
+
     expect(row.organizationId).toBe(ACME);
     expect(row.createdBy).toBe("00000000-0000-4000-8000-0000000000ff");
 
     await user.customers.delete(row.id).orThrow();
+
     expect((await user.customers.get(row.id)).error?.kind).toBe("not_found");
 
     const archived = await user.customers
@@ -641,18 +648,22 @@ describe.skipIf(!live)("PostgREST integration", () => {
     expect((await user.customers.delete(row.id)).error?.kind).toBe("not_found");
 
     await user.customers.restore(row.id).orThrow();
+
     expect((await user.customers.get(row.id)).ok).toBe(true);
 
     await user.customers.delete(row.id, { hard: true }).orThrow();
+
     expect((await admin.customers.get(row.id)).error?.kind).toBe("not_found");
   });
 
   it("respects RLS for the caller and hides other tenants", async () => {
     const db = await asOrganizationMember(GLOBEX);
     const rows = await db.customers.list({ select: ["id"] }).orThrow();
+
     expect(rows.map((row) => row.id)).toEqual([INITECH]);
 
     const denied = await db.customers.get(ROAD_RUNNER);
+
     expect(denied.error?.kind).toBe("not_found");
 
     const blocked = await db.customers.create(
@@ -677,6 +688,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
     const acme = await asOrganizationMember(ACME);
     const query = list.parse({ facets: { status: ["active"] } }).value!;
     const page = await list.run(acme, query, { select: ["id"] }).orThrow();
+
     expect(acme.$stats()).toMatchObject({ calls: 2, waves: 1 });
 
     const all = await acme.customers.list({ select: ["status"] }).orThrow();
@@ -708,6 +720,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
     ] as const;
 
     const [customers, notes, initech] = await acme.$many(specs).orThrow();
+
     expect(
       customers
         .map((row) => row.id)
@@ -719,6 +732,7 @@ describe.skipIf(!live)("PostgREST integration", () => {
     expect(acme.$stats()).toMatchObject({ calls: 3, waves: 1 });
 
     const [theirs] = await globex.$many(specs).orThrow();
+
     expect(theirs.map((row) => row.id)).toEqual([INITECH]);
   });
 });

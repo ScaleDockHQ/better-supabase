@@ -153,12 +153,19 @@ describe("topic.fanOut with a transport", () => {
     }).orThrow();
 
     await vi.advanceTimersByTimeAsync(0);
+
     expect(calls).toHaveLength(1);
+
     await vi.advanceTimersByTimeAsync(99);
+
     expect(calls).toHaveLength(1);
+
     await vi.advanceTimersByTimeAsync(1);
+
     expect(calls).toHaveLength(2);
+
     await vi.advanceTimersByTimeAsync(100);
+
     expect(calls).toHaveLength(3);
     expect((await pending).sent).toHaveLength(3);
   });
@@ -229,8 +236,11 @@ describe("topic.fanOut with a transport", () => {
     }).orThrow();
 
     await vi.advanceTimersByTimeAsync(999);
+
     expect(sizes()).toEqual([40]);
+
     await vi.advanceTimersByTimeAsync(1001);
+
     expect(sizes()).toEqual([40, 40, 20]);
     expect((await pending).sent).toHaveLength(100);
   });

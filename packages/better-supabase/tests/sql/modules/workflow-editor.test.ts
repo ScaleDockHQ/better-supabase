@@ -19,6 +19,7 @@ const schemaOf = (names: readonly string[]) =>
 describe("workflow-editor module", () => {
   it("leaves out opt-outs when the app maps the table to null", () => {
     const kept = schemaOf(["workflow-editor"]);
+
     expect(kept).toContain(
       'create table "better_supabase"."workflow_opt_outs"',
     );
@@ -47,7 +48,9 @@ describe("workflow-editor module", () => {
     expect(names.indexOf("workflows")).toBeLessThan(
       names.indexOf("workflow-editor"),
     );
+
     const sql = schemaOf(["workflow-editor"]);
+
     expect(sql).toContain(
       "workflow_definitions_tenant_slug_key unique nulls not distinct",
     );
@@ -60,6 +63,7 @@ describe("workflow-editor module", () => {
 
   it("checks the step library and the graph shape when a version is published", () => {
     const body = moduleBody("workflow-editor", {})!;
+
     expect(body).toContain("WORKFLOW_GRAPH_INVALID");
     expect(body).toContain("which is not in the step library");
     expect(body).toContain("extensions.digest");
@@ -83,6 +87,7 @@ describe("workflow-editor module", () => {
 
   it("stores the publisher and refuses one who lacks a step's permission", () => {
     const body = moduleBody("workflow-editor", {})!;
+
     expect(body).toContain(
       'add column "published_by" uuid references auth.users (id) on delete set null',
     );
@@ -137,6 +142,7 @@ describe("workflow-editor module", () => {
 
   it("binds definitions to subject types and checks the record on a subject start", () => {
     const body = moduleBody("workflow-editor", {})!;
+
     expect(body).toContain(
       `add column "subject_types" text[] not null default '{}'`,
     );
@@ -153,7 +159,9 @@ describe("workflow-editor module", () => {
     expect(start(body)).toContain("hint = 'WORKFLOW_SUBJECT_TYPE'");
     expect(start(body)).not.toContain("can_subject");
     expect(start(body)).not.toContain("security definer");
+
     const withSubjects = schemaOf(["workflow-editor", "subjects"]);
+
     expect(start(withSubjects)).toContain(
       `"better_supabase"."can_subject"(subject_type, subject_id, 'read')`,
     );
@@ -161,6 +169,7 @@ describe("workflow-editor module", () => {
 
   it("scopes system definitions, forks and opt-outs", () => {
     const body = moduleBody("workflow-editor", {})!;
+
     expect(body).toContain(`"scope" = 'tenant' or "tenant_id" is null`);
     expect(body).toContain(
       `or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read')))`,
@@ -183,6 +192,7 @@ describe("workflow-editor module", () => {
 
   it("checks grants on restricted definitions and skips test runs in alerts", () => {
     const body = moduleBody("workflow-editor", {})!;
+
     expect(body).toContain(
       `"workflow_definition_grants" gr\n        where gr."definition_id" = definition\n          and gr."action" in ('run', 'edit')`,
     );
@@ -195,7 +205,9 @@ describe("workflow-editor module", () => {
       `if new."mode" = 'test' or new."status" <> 'failed'`,
     );
     expect(body).toContain(`and y."mode" = 'live'`);
+
     const test = body.slice(body.indexOf('"start_test_run"(\n'));
+
     expect(test).toContain("hint = 'WORKFLOW_TRIGGER_NODE'");
   });
 
@@ -210,6 +222,7 @@ describe("workflow-editor module", () => {
       );
 
     const plain = permissionsFn(moduleBody("workflow-editor", {})!);
+
     expect(plain).toContain(`'{}'::jsonb ->> (n.value ->> 'step'),`);
     expect(plain).toContain(
       `(select coalesce('{}'::jsonb ->> s."operation", s."operation")`,
@@ -233,6 +246,7 @@ describe("workflow-editor module", () => {
     };
 
     const sql = permissionsFn(moduleBody("workflow-editor", layout)!);
+
     expect(sql).toContain(
       `'{"crm.lookup":"crm.read"}'::jsonb ->> (n.value ->> 'step'),`,
     );
@@ -251,6 +265,7 @@ describe("workflow-editor module", () => {
 
   it("lists its contract in custom mode", () => {
     const custom: AnyBlocksConfig = { "workflow-editor": { mode: "custom" } };
+
     expect(moduleBody("workflow-editor", { modules: custom })).toBeUndefined();
 
     const [contract] = customContracts(["workflow-editor"], {

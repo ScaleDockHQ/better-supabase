@@ -137,17 +137,21 @@ describe("createTelephony", () => {
     const page = await telephony.page({ organizationId: "org" }).orThrow();
 
     expect(page.items.map((row) => row.id)).toEqual(["k1"]);
+
     await telephony
       .callsOf({ subject: { type: "contact", id: "p1" } })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "calls_of", {
       subject_type: "contact",
       subject_id: "p1",
       max_count: null,
     });
+
     await telephony
       .callsOf({ subject: { type: "contact", id: "p1" }, limit: 5 })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "calls_of", {
       subject_type: "contact",
       subject_id: "p1",
@@ -172,6 +176,7 @@ describe("createTelephony", () => {
         },
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "log_call", {
       tenant: "org",
       call: {
@@ -192,6 +197,7 @@ describe("createTelephony", () => {
         subject: { type: "contact", id: "p1" },
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "update_call", {
       call: "k1",
       patch: {
@@ -201,12 +207,16 @@ describe("createTelephony", () => {
         subjectId: "p1",
       },
     });
+
     await telephony.updateCall({ callId: "k1", subject: null }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "update_call", {
       call: "k1",
       patch: { subjectType: null, subjectId: null },
     });
+
     await telephony.updateCall({ callId: "k1" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "update_call", {
       call: "k1",
       patch: {},
@@ -220,16 +230,19 @@ describe("createTelephony", () => {
     await telephony
       .record({ call: { direction: "in", from: "+1", to: "+2", userId: "u1" } })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "record_call", {
       tenant: null,
       call: { direction: "in", from: "+1", to: "+2", userId: "u1" },
     });
+
     await telephony
       .record({
         organizationId: "org",
         call: { direction: "in", from: "+1", to: "+2" },
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "record_call", {
       tenant: "org",
       call: { direction: "in", from: "+1", to: "+2" },
@@ -345,9 +358,11 @@ describe("dial", () => {
         subjectId: "p1",
       },
     });
+
     await telephony
       .dial({ organizationId: "org", from: "+1", to: "+2" })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "log_call", {
       tenant: "org",
       call: {

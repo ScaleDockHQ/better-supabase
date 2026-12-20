@@ -70,6 +70,7 @@ describe("maintenanceTick", () => {
     const forced = fake("pg_cron");
 
     await maintenanceTick(forced.transport, { force: true })();
+
     expect(forced.calls).toContain("better_supabase.maintenance");
   });
 

@@ -450,6 +450,7 @@ describe("activity recordings", () => {
     const signal = new AbortController().signal;
 
     await working({ recordingId: "r1" }, job(1), signal);
+
     await expect(
       failing({ recordingId: "r1" }, job(1), signal),
     ).rejects.toBeInstanceOf(DbException);

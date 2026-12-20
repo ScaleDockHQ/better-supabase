@@ -142,6 +142,7 @@ test("a customer search keeps the grid and writes the URL", async ({
   const row = page.getByRole("link", { name: "Road Runner Inc" });
 
   await expect(row).toBeVisible();
+
   await search.fill("Road");
 
   await expect(page).toHaveURL(/[?&]q=Road/);
@@ -202,6 +203,7 @@ test("a risk search writes the URL and keeps the register", async ({
   const registers = page.locator("[data-testid='record-list']:visible");
 
   await expect(registers).toHaveCount(1);
+
   await search.fill("supplier");
 
   await expect(page).toHaveURL(/[?&]q=supplier/);

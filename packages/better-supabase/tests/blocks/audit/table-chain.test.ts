@@ -136,7 +136,9 @@ describe("createChain", () => {
     expect(await chain.heads().orThrow()).toEqual([
       { tenant: "org-1", seq: 2, hash: "ab" },
     ]);
+
     await chain.verify({ tenant: "org-1" }).orThrow();
+
     expect(calls[1]).toEqual([
       "verify_chain",
       {
@@ -303,7 +305,9 @@ describe("createChain checkpoints and proofs", () => {
     expect(
       await chain.checkpoints({ tenant: "org-1", limit: 5 }).orThrow(),
     ).toHaveLength(1);
+
     await chain.checkpoints().orThrow();
+
     expect(await chain.verify().orThrow()).toEqual({
       valid: false,
       checked: 3,

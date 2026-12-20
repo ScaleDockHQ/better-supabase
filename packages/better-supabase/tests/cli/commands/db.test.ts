@@ -843,6 +843,7 @@ describe("db diff", () => {
     expect(ambig.error).toContain("Ambiguous rename hint");
 
     const empty = await diff([], deps({ code: 0 }, ""));
+
     expect(empty).toMatchObject({ code: 0, output: "No schema changes." });
 
     const multi = await diff(

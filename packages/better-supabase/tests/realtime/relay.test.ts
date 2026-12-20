@@ -71,6 +71,7 @@ describe("relayRealtimeClient", () => {
     });
 
     await live.ready;
+
     expect(sources).toHaveLength(1);
     expect((sources[0] as unknown as { url: string }).url).toBe(
       "/api/realtime?app=1&topic=bsb%3At%3Apublic.notes",
@@ -78,15 +79,18 @@ describe("relayRealtimeClient", () => {
 
     upstream.emit("bsb:t:public.notes", "change");
     await tick(20);
+
     expect(onChange).toHaveBeenCalledWith(["notes"]);
 
     onChange.mockClear();
     await tick(120);
+
     expect(onChange).toHaveBeenCalledWith(["notes"]);
     expect(statuses).not.toContain("error");
 
     await live.unsubscribe();
     await tick(10);
+
     expect(client.getChannels()).toEqual([]);
   });
 
@@ -106,11 +110,13 @@ describe("relayRealtimeClient", () => {
         .subscribe((status) => statuses.push(status));
 
       await vi.advanceTimersByTimeAsync(10);
+
       expect(statuses).toEqual(["CHANNEL_ERROR"]);
       expect(sources).toHaveLength(1);
 
       upstream.refuse(false);
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(sources).toHaveLength(2);
       expect(statuses).toEqual(["CHANNEL_ERROR", "SUBSCRIBED"]);
 
@@ -189,12 +195,14 @@ describe("relayRealtimeClient", () => {
 
     handle.send("edit", { n: 2 });
     await tick();
+
     expect(posted).toEqual([
       { topic: "doc:1", event: "edit", payload: { n: 2 } },
     ]);
 
     handle.leave();
     await tick();
+
     expect(statuses.at(-1)).toBe("closed");
   });
 
@@ -241,12 +249,15 @@ describe("relayRealtimeClient", () => {
       sources[0]!.readyState = 2;
       sources[0]?.listeners.get("error")?.({});
       await vi.advanceTimersByTimeAsync(0);
+
       expect(statuses).toEqual(["SUBSCRIBED", "CHANNEL_ERROR"]);
 
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(sources).toHaveLength(2);
 
       await client.removeChannel(channel);
+
       expect(sources[1]?.readyState).toBe(2);
     } finally {
       vi.useRealTimers();
@@ -273,6 +284,7 @@ describe("relayRealtimeClient", () => {
       const statuses: string[] = [];
       client.channel("doc:1").subscribe((status) => statuses.push(status));
       await vi.advanceTimersByTimeAsync(100);
+
       expect(statuses).toEqual(["TIMED_OUT"]);
     } finally {
       vi.useRealTimers();
@@ -336,6 +348,7 @@ describe("relayRealtimeClient channels", () => {
     );
 
     const [source] = Scripted.made;
+
     expect(source?.url).toBe("/rt?topic=room%3A1");
     expect(source?.init).toEqual({ withCredentials: true });
     expect(client.channel("room:1")).toBe(channel);
@@ -408,10 +421,14 @@ describe("relayRealtimeClient channels", () => {
 
     await client.removeChannel(joined);
     first?.fire("error");
+
     expect(statuses).toHaveLength(2);
+
     await client.removeChannel(joined);
+
     expect(() => joined.subscribe()).toThrow("tried to subscribe");
     expect(client.getChannels()).toEqual([other]);
+
     await client.removeChannel(other);
   });
 
@@ -437,19 +454,24 @@ describe("relayRealtimeClient channels", () => {
 
       drop(0);
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(Scripted.made).toHaveLength(2);
 
       Scripted.made[1]!.readyState = 2;
       Scripted.made[1]?.fire("error");
       await vi.advanceTimersByTimeAsync(1499);
+
       expect(Scripted.made).toHaveLength(2);
+
       await vi.advanceTimersByTimeAsync(1);
+
       expect(Scripted.made).toHaveLength(3);
 
       Scripted.made[2]!.readyState = 2;
       Scripted.made[2]?.fire("error");
       await channel.unsubscribe();
       await vi.advanceTimersByTimeAsync(5000);
+
       expect(Scripted.made).toHaveLength(3);
     } finally {
       vi.useRealTimers();
@@ -475,22 +497,31 @@ describe("relayRealtimeClient channels", () => {
 
       Scripted.made[0]!.readyState = 2;
       Scripted.made[0]?.fire("error");
+
       expect(statuses).toEqual([
         "CHANNEL_ERROR:The relay could not join room:1; retrying",
       ]);
 
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(Scripted.made).toHaveLength(2);
+
       Scripted.made[1]?.fire("end", { reason: "upstream_error" });
+
       expect(Scripted.made[1]?.readyState).toBe(2);
+
       Scripted.made[1]?.fire("error");
+
       expect(statuses.at(-1)).toBe(
         "CHANNEL_ERROR:The relay could not join room:1 (upstream_error); retrying",
       );
 
       await vi.advanceTimersByTimeAsync(1999);
+
       expect(Scripted.made).toHaveLength(2);
+
       await vi.advanceTimersByTimeAsync(1);
+
       expect(Scripted.made).toHaveLength(3);
 
       Scripted.made[2]?.fire("status", { status: "subscribed" });
@@ -498,10 +529,12 @@ describe("relayRealtimeClient channels", () => {
       Scripted.made[2]!.readyState = 2;
       Scripted.made[2]?.fire("error");
       await vi.advanceTimersByTimeAsync(1000);
+
       expect(Scripted.made).toHaveLength(4);
 
       Scripted.made[3]?.fire("end", ["no reason"]);
       await vi.advanceTimersByTimeAsync(60_000);
+
       expect(statuses).toEqual([
         "CHANNEL_ERROR:The relay could not join room:1; retrying",
         "CHANNEL_ERROR:The relay could not join room:1 (upstream_error); retrying",
@@ -514,6 +547,7 @@ describe("relayRealtimeClient channels", () => {
 
       await channel.unsubscribe();
       await vi.advanceTimersByTimeAsync(60_000);
+
       expect(Scripted.made).toHaveLength(5);
     } finally {
       vi.useRealTimers();
@@ -565,10 +599,12 @@ describe("relayRealtimeClient channels", () => {
         await vi.advanceTimersByTimeAsync(2000);
         refuse();
         await vi.advanceTimersByTimeAsync(2000);
+
         expect(Scripted.made).toHaveLength(before + 3);
       }
 
       await vi.advanceTimersByTimeAsync(60_000);
+
       expect(Scripted.made).toHaveLength(9);
       expect(statuses.filter((each) => each.includes("TIMED_OUT"))).toEqual([
         "room:1:TIMED_OUT:The relay could not join room:1: 403 Not allowed",
@@ -638,6 +674,7 @@ describe("relayRealtimeClient channels", () => {
 
       vi.stubGlobal("EventSource", fresh());
       relayRealtimeClient("/rt").channel("room:1").subscribe();
+
       expect(Scripted.made).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
@@ -705,6 +742,7 @@ describe("relayRealtimeClient channels", () => {
 
     try {
       const client = relayRealtimeClient("/rt", { EventSource: fresh() });
+
       expect(await client.channel("room:1").httpSend("e", 1)).toEqual({
         success: true,
       });

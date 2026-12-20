@@ -32,6 +32,7 @@ describe("incoming-webhooks module", () => {
 
   it("keeps signing secrets in Vault unless secretStorage is column", () => {
     const vault = moduleBody("incoming-webhooks")!;
+
     expect(vault).toContain("vault.create_secret(secret,");
     expect(vault).toContain(
       'left join vault.decrypted_secrets ds on ds.id = e."secret_id"',
@@ -178,6 +179,7 @@ describe("incoming-webhooks module", () => {
 
   it("accepts a shared secret header mode with its own default header", () => {
     const sql = moduleBody("incoming-webhooks")!;
+
     expect(sql).toContain(
       "check (verify in ('none', 'standard-webhooks', 'hmac-sha256', 'shared-secret'))",
     );
@@ -225,6 +227,7 @@ describe("incoming-webhooks module", () => {
 
   it("runs over the app's endpoints table with renamed and missing columns", () => {
     const sql = overApp();
+
     expect(sql).not.toContain('create table if not exists "public"');
     expect(sql).not.toContain("create policy");
     expect(sql).not.toContain(

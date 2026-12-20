@@ -43,6 +43,7 @@ describe("RFC 7518 ES256 (section 3.4) and RFC 7517 JSON Web Keys", () => {
     await mkdir(join(dir, "supabase"), { recursive: true });
     await writeFile(join(dir, "supabase/config.toml"), "[auth]\n");
     await writeFile(join(dir, "package.json"), "{}");
+
     expect((await run(["dev", "keys", "--cwd", dir])).code).toBe(0);
 
     const [key] = JSON.parse(
@@ -63,6 +64,7 @@ describe("RFC 7518 ES256 (section 3.4) and RFC 7517 JSON Web Keys", () => {
 
     const token = await signTestJwtWithKey(key!, { sub: "u1" });
     const [header, , signature] = token.split(".");
+
     expect(decode(header!)).toEqual({
       alg: "ES256",
       typ: "JWT",
@@ -74,6 +76,7 @@ describe("RFC 7518 ES256 (section 3.4) and RFC 7517 JSON Web Keys", () => {
   it("signatures are the 64-byte R || S concatenation, not DER (section 3.4)", async () => {
     const signer = await createTestSigner();
     const [header, , signature] = (await signer.sign({ sub: "u1" })).split(".");
+
     expect(decode(header!)).toMatchObject({
       alg: "ES256",
       kid: (signer.jwks.keys[0] as JsonWebKey & { kid: string }).kid,

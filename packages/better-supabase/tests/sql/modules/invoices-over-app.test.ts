@@ -1144,6 +1144,7 @@ $$;`;
         .join("\n");
 
     const defaults = render();
+
     expect(defaults).toContain(
       'create unique index if not exists "bills_org_id_direction_kind_code_key" on "public"."bills" ("org_id", "direction", "kind", "code");',
     );
@@ -1151,6 +1152,7 @@ $$;`;
     expect(defaults).toContain('"position") do update');
 
     const off = render({ linePositionKey: false });
+
     expect(off).toContain("bills_org_id_direction_kind_code_key");
     expect(off).not.toContain("bsb_bill_lines_position_key");
     expect(off).not.toContain('"position") do update');

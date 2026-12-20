@@ -56,7 +56,9 @@ describe("block hooks (Svelte)", () => {
     const stop = value.subscribe(() => undefined);
 
     await flush();
+
     expect(get(value).data).toEqual(["open"]);
+
     stop();
     unmount();
   });
@@ -67,6 +69,7 @@ describe("block hooks (Svelte)", () => {
     const renamed = await value.actions.mutate("t1", "Ship");
 
     expect(renamed.ok && renamed.data).toBe("t1:Ship");
+
     unmount();
   });
 
@@ -92,6 +95,7 @@ describe("block hooks (Svelte)", () => {
     emitBlockEvent<OrganizationsEvents>(events, "invitation.revoked", {
       invitationId: "i1",
     });
+
     expect(seen).toEqual(["invitation.accepted"]);
   });
 });

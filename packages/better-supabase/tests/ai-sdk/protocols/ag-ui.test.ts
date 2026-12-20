@@ -70,6 +70,7 @@ describe("createAgUiHandler", () => {
     expect(response.status).toBe(200);
 
     expect(response.headers.get("content-type")).toContain("text/event-stream");
+
     const events = await eventsOf(response);
 
     expect(typesOf(events)).toEqual([
@@ -94,6 +95,7 @@ describe("createAgUiHandler", () => {
     });
 
     await settle();
+
     expect(fake.raw.get(THREAD)).toMatchObject({
       organizationId: "org",
       agentId: "agent-1",
@@ -218,7 +220,9 @@ describe("createAgUiHandler", () => {
         events.find(({ type }) => type === "TOOL_CALL_RESULT"),
       ).toMatchObject({ toolCallId: "c1", content: '{"paid":5}' });
       expect(events.at(-1)).toMatchObject({ outcome: { type: "success" } });
+
       await settle();
+
       expect(fake.saved).toHaveLength(2);
     });
 
@@ -356,6 +360,7 @@ describe("createAgUiHandler", () => {
       expect(second.at(-1)).toMatchObject({ outcome: { type: "success" } });
 
       const prompt = JSON.stringify(model.doStreamCalls[1]?.prompt);
+
       expect(prompt).toContain('"value":"ok"');
       expect(prompt).toContain('"degrees":21');
       expect(prompt).not.toContain("99");
@@ -388,6 +393,7 @@ describe("createAgUiHandler", () => {
       );
 
       await response.text();
+
       expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain(
         "declined",
       );
@@ -453,7 +459,9 @@ describe("createAgUiHandler", () => {
 
     expect(typesOf(events)).toEqual(["RUN_STARTED", "RUN_ERROR"]);
     expect(text).not.toContain("secret-host");
+
     await settle();
+
     expect(fake.released[0]).toMatchObject({ opts: { status: "failed" } });
   });
 
@@ -502,6 +510,7 @@ describe("createAgUiHandler", () => {
     ) => {
       const { handler, made } = make(runWith(scripted([])), over);
       const response = await handler(request);
+
       expect(made.run).not.toHaveBeenCalled();
 
       return response;
@@ -523,6 +532,7 @@ describe("createAgUiHandler", () => {
       ],
     ])("answers 401 to %s", async (_name, resolve) => {
       const response = await refuse(postJson(input()), { resolve });
+
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toContain("Bearer");
     });
@@ -632,6 +642,7 @@ describe("createAgUiHandler", () => {
       );
 
       expect(response.status).toBe(200);
+
       await response.text();
     });
   });

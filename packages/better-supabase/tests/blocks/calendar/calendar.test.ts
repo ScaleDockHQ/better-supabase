@@ -13,6 +13,7 @@ function recorder(results: Record<string, unknown>) {
   const transport = {
     call(schema: string, fn: string, args: Readonly<Record<string, unknown>>) {
       expect(schema).toBe("app");
+
       calls.push({ fn, args });
       const result = results[fn];
 
@@ -194,6 +195,7 @@ describe("calendar client", () => {
       occurrence: first!,
       changes: { title: "Renamed" },
     });
+
     expect(calls[1]).toEqual({
       fn: "upsert_calendar_event",
       args: { calendar_id: "c1", item: { title: "Renamed", id: "s1" } },
@@ -220,6 +222,7 @@ describe("calendar client", () => {
     );
 
     const event = found.find((item) => item.event.id === "e1");
+
     expect(await calendar.cancelOccurrence(occurrence!).orThrow()).toBe(true);
     expect(await calendar.cancelOccurrence(event!).orThrow()).toBe(true);
     expect(
@@ -311,10 +314,13 @@ describe("calendar client", () => {
     });
 
     const feed = await calendar.feed("t".repeat(48)).orThrow();
+
     expect(feed).toContain("UID:s1\r\n");
     expect(feed).toContain("BEGIN:VALARM\r\n");
     expect(feed).toContain("TRIGGER:-PT15M\r\n");
+
     const none = recorder({ calendar_feed: null });
+
     expect(await none.calendar.feed("bad").orThrow()).toBeNull();
   });
 
@@ -345,6 +351,7 @@ describe("calendar client", () => {
     });
 
     const data = await calendar.feedData("t".repeat(48)).orThrow();
+
     expect(data).toMatchObject({
       calendar: {
         id: "c1",
@@ -365,7 +372,9 @@ describe("calendar client", () => {
     expect(
       (await calendar.userFeedData("t".repeat(48)).orThrow())?.calendars,
     ).toEqual([{ id: "c1", name: "Team", tz: "UTC" }]);
+
     const none = recorder({ calendar_feed: null });
+
     expect(await none.calendar.feedData("bad").orThrow()).toBeNull();
   });
 
@@ -378,6 +387,7 @@ describe("calendar client", () => {
     });
 
     const result = await calendar.purge("missing");
+
     expect(result.ok).toBe(false);
   });
 
@@ -470,6 +480,7 @@ describe("calendar client", () => {
       .removeAttendee({ eventId: "e1", email: "a@example.test" })
       .orThrow();
     await calendar.respond({ eventId: "e1", response: "tentative" }).orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       {
         event_id: "e1",
@@ -544,6 +555,7 @@ describe("calendar client", () => {
       response: "needs-action",
     });
     expect(lone.event.status).toBe("confirmed");
+
     await calendar
       .editOccurrence({ occurrence: moved, changes: { title: "Again" } })
       .orThrow();
@@ -554,6 +566,7 @@ describe("calendar client", () => {
       .editFollowing({ occurrence: lone, changes: { title: "Solo 2" } })
       .orThrow();
     await calendar.editOccurrence({ occurrence: third, changes: {} }).orThrow();
+
     expect(calls.slice(1).map((call) => call.args)).toEqual([
       { calendar_id: "c1", item: { title: "Again", id: "o1" } },
       { calendar_id: "c1", item: { title: "Solo", id: "e2" } },
@@ -628,6 +641,7 @@ describe("calendar adoption options", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]?.args["attrs"]).toEqual({
       visibility: "private",
       isDefault: true,

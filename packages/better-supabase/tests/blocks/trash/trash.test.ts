@@ -9,6 +9,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -46,6 +47,7 @@ describe("trash client", () => {
     });
 
     const trash = createTrash({ transport: fake, schema: "app" });
+
     expect(
       await trash
         .trash({ organizationId: "o", subjectType: "project", subjectId: "p1" })
@@ -67,7 +69,9 @@ describe("trash client", () => {
     expect(listed[1]).not.toHaveProperty("purgeAfter");
     expect(await trash.restore("t1").orThrow()).toMatchObject({ count: 3 });
     expect(await trash.purge("t1").orThrow()).toBe(3);
+
     await trash.list({ organizationId: "o" }).orThrow();
+
     expect(fake.calls).toEqual([
       ["trash", { tenant: "o", subject_type: "project", subject_id: "p1" }],
       [
@@ -112,6 +116,7 @@ describe("trash client", () => {
     });
 
     await trash.purge("t1").orThrow();
+
     expect(seen).toEqual(["before"]);
   });
 });

@@ -60,16 +60,21 @@ describe("comments fields", () => {
     expectTypeOf(created.fields.visibility).toEqualTypeOf<
       "internal" | "customer"
     >();
+
     expect(created.fields).toEqual({ visibility: "internal" });
     expect(attrsOf(t.calls[0])["fields"]).toEqual({ visibility: "internal" });
+
     await comments
       .edit({
         id: "c1",
         edit: { body: "Changed", fields: { visibility: "customer" } },
       })
       .orThrow();
+
     expect(attrsOf(t.calls[1])["fields"]).toEqual({ visibility: "customer" });
+
     const list = await comments.list({ subject: PROJECT }).orThrow();
+
     expect(list.map((comment) => comment.fields.visibility)).toEqual([
       "internal",
       "internal",
@@ -81,6 +86,7 @@ describe("comments fields", () => {
     await createComments({ transport: t, tenant: "org-1" })
       .create({ subject: PROJECT, comment: { body: "Hello" } })
       .orThrow();
+
     expect(attrsOf(t.calls[0])["fields"]).toBeUndefined();
   });
 
@@ -102,7 +108,9 @@ describe("comments fields", () => {
 
     expect(edited.ok ? undefined : edited.error.kind).toBe("validation");
     expect(t.calls).toEqual([]);
+
     const listed = await comments.list({ subject: PROJECT });
+
     expect(listed.ok ? undefined : listed.error.kind).toBe("validation");
   });
 });

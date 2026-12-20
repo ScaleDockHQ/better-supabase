@@ -53,6 +53,7 @@ describe("BS249 PostgREST pool smaller than the fan-out", () => {
     };
 
     const [found] = await check(context("[api]\ndb_pool = 10\n", server));
+
     expect(found?.message).toContain(
       "`db.concurrency` is 12 in src/server.ts:1",
     );

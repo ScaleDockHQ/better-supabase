@@ -25,6 +25,7 @@ describe("the batch import function", () => {
       }) ?? "";
 
     expect(sql).toContain("a batch target returns one result per item");
+
     await primeFiles([{ text: sql }]);
     const lines = sql.split("\n");
 

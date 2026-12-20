@@ -40,7 +40,9 @@ describe("flags fields", () => {
       key: "beta",
       definition: { enabled: true, fields: { owner: "ana@acme.test" } },
     });
+
     const list = await flags.list().orThrow();
+
     expect(list.map((flag) => flag.fields)).toEqual([
       { owner: "ana@acme.test" },
       {},

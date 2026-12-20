@@ -82,6 +82,7 @@ describe("the offline data controllers", () => {
     expect(state.calls).toEqual(["list"]);
     expect(list.getSnapshot()).toMatchObject({ status: "success" });
     expect(list.getSnapshot().offline).toBeUndefined();
+
     stop();
   });
 
@@ -138,6 +139,7 @@ describe("the offline data controllers", () => {
     await settle();
 
     expect(list.getSnapshot().data).toEqual([{ id: "t2", title: "B" }]);
+
     stop();
   });
 
@@ -153,6 +155,7 @@ describe("the offline data controllers", () => {
     await settle();
 
     expect(one.getSnapshot().data).toEqual({ id: "t1", title: "A" });
+
     stop();
   });
 
@@ -176,6 +179,7 @@ describe("the offline data controllers", () => {
 
     await expect(created).resolves.toEqual({ id: "t1", title: "Queued" });
     expect(state.calls).toContain("create:Queued");
+
     stop();
   });
 
@@ -198,6 +202,7 @@ describe("the offline data controllers", () => {
 
     expect(failed).toHaveBeenCalledOnce();
     expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "A" }]);
+
     stop();
   });
 
@@ -212,6 +217,7 @@ describe("the offline data controllers", () => {
     await settle();
 
     expect(state.calls).toEqual(["list"]);
+
     stop();
   });
 
@@ -242,6 +248,7 @@ describe("the offline data controllers", () => {
 
     expect(table.state.calls).toEqual(["list"]);
     expect(list.getSnapshot().offline).toBe(false);
+
     stop();
   });
 });

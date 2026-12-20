@@ -138,6 +138,7 @@ describe("cliAdvisors", () => {
     const source = await cliAdvisors({ run, dbUrl: LOCAL_NO_PASSWORD });
 
     await source?.lints("security");
+
     expect(run).toHaveBeenLastCalledWith(
       expect.arrayContaining([`--remote=${LOCAL_NO_PASSWORD}`]),
       {},

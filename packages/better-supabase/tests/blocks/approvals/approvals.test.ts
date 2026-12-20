@@ -13,6 +13,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -72,17 +73,22 @@ describe("approvals client", () => {
     });
 
     const refused = await approvals.approve({ id: "r1" });
+
     expect(!refused.ok && refused.error.hint).toBe("APPROVAL_FORBIDDEN");
     expect(seen[0]).toEqual([
       "u2",
       { kind: "invoice.send", subject: "i1", tenant: "o", requester: "u1" },
     ]);
     expect(fake.calls.map(([fn]) => fn)).toEqual(["get_approval"]);
+
     allow = true;
+
     expect((await approvals.approve({ id: "r1" }).orThrow()).status).toBe(
       "approved",
     );
+
     await approvals.delegate({ id: "r1", userId: "u3" }).orThrow();
+
     expect(fake.calls.map(([fn]) => fn)).toEqual([
       "get_approval",
       "get_approval",
@@ -113,6 +119,7 @@ describe("approvals client", () => {
     });
 
     const result = await approvals.reject({ id: "r1" });
+
     expect(!result.ok && result.error.kind).toBe("forbidden");
     expect(asked).toBe(false);
     expect(() =>
@@ -177,11 +184,15 @@ describe("approvals client", () => {
     expect((await approvals.reject({ id: "r1" }).orThrow()).status).toBe(
       "rejected",
     );
+
     await approvals
       .delegate({ id: "r1", userId: "u3", comment: "on leave" })
       .orThrow();
+
     expect((await approvals.cancel("r1").orThrow()).status).toBe("cancelled");
+
     await approvals.cancel("r1", { reason: "session ended" }).orThrow();
+
     expect(fake.calls).toEqual([
       [
         "request_approval",
@@ -264,6 +275,7 @@ describe("approvals client", () => {
     });
 
     const detail = await approvals.get("r1").orThrow();
+
     expect(detail.canDecide).toBe(true);
     expect(detail.decisions).toEqual([
       {
@@ -275,6 +287,7 @@ describe("approvals client", () => {
         createdAt: Temporal.Instant.from("2026-10-01T01:00:00Z"),
       },
     ]);
+
     await approvals.list().orThrow();
     await approvals
       .list({
@@ -285,6 +298,7 @@ describe("approvals client", () => {
         before: Temporal.Instant.from("2026-10-02T00:00:00Z"),
       })
       .orThrow();
+
     expect(
       await approvals
         .isApproved({ subject: INVOICE, action: "send" })
@@ -429,7 +443,9 @@ describe("approvals client", () => {
       expiresIn: "1 day",
       policies: ["p1"],
     });
+
     required = false;
+
     expect(
       await approvals
         .requirement({ subjectType: "invoice", action: "send" })
@@ -451,9 +467,11 @@ describe("approvals client", () => {
     expect(consumed.consumedAt?.toString()).toBe("2026-10-03T00:00:00Z");
     expect(consumed.status).toBe("consumed");
     expect(consumed.mode).toBe("authorize");
+
     await approvals.consume({ id: "r1" }).orThrow();
 
     const [first, second] = await approvals.listPolicies().orThrow();
+
     expect(first).toMatchObject({
       id: "p1",
       conditions,
@@ -463,6 +481,7 @@ describe("approvals client", () => {
     expect(first?.updatedAt?.toString()).toBe("2026-10-02T00:00:00Z");
     expect(second?.conditions).toBeUndefined();
     expect(second?.expiresIn).toBeUndefined();
+
     await approvals
       .listPolicies({ subjectType: "invoice", pageSize: 5 })
       .orThrow();
@@ -583,6 +602,7 @@ describe("approvals client", () => {
     });
 
     const approvals = createApprovals({ transport: fake, schema: "app" });
+
     expect((await approvals.cancel("r1")).ok).toBe(false);
   });
 });

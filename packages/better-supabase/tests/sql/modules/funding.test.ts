@@ -35,6 +35,7 @@ const sqlOf = (
 describe("funding module", () => {
   it("indexes every foreign key and keeps a source registered once", () => {
     const sql = sqlOf();
+
     expect(sql).toContain('"funding_awards_product_idx"');
     expect(sql).toContain('"funding_deliveries_award_idx"');
     expect(sql).toContain('"funding_deliveries_claim_line_idx"');
@@ -48,12 +49,14 @@ describe("funding module", () => {
 
   it("reads awards and deliveries only for records the member may read", () => {
     const sql = sqlOf();
+
     expect(sql).toContain('"better_supabase"."can_subject"(');
     expect(sql).toContain("funding.read");
   });
 
   it("takes funders from contacts with the funder role", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("'funder' = any (x.\"roles\")");
     expect(sql).toContain("FUNDING_FUNDER_INVALID");
   });
@@ -80,7 +83,9 @@ describe("funding module", () => {
 
   it("registers time entries only with time-entries", () => {
     expect(sqlOf()).not.toContain("register_funding_deliveries_from_time");
+
     const sql = sqlOf(TIME);
+
     expect(sql).toContain("register_funding_deliveries_from_time");
     expect(sql).toContain("'no_award'");
     expect(sql).toContain("'several_awards'");
@@ -207,7 +212,9 @@ describe("funding module", () => {
 
   it("invoices accepted claims only with invoices", () => {
     expect(sqlOf()).not.toContain("invoice_funding_claim");
+
     const sql = sqlOf([...BASE, "invoices"]);
+
     expect(sql).toContain("invoice_funding_claim");
     expect(sql).toContain("FUNDING_CLAIM_STATUS_INVALID");
   });
@@ -245,11 +252,16 @@ describe("funding module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { funding: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(FUNDING.build(context, {})).toBe("");
+
     const [contract] = customContracts(["funding"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "upsert_funding_award",
@@ -263,7 +275,9 @@ describe("funding module", () => {
   it("files a claim's approval and refuses to send it unapproved, only with approvals installed", () => {
     expect(sqlOf()).not.toContain("request_funding_claim_approval");
     expect(sqlOf()).not.toContain("FUNDING_CLAIM_APPROVAL_REQUIRED");
+
     const gated = sqlOf([...BASE, "approvals"]);
+
     expect(gated).toContain("request_funding_claim_approval");
     expect(gated).toContain("approval_effective_policy");
     expect(gated).toContain("FUNDING_CLAIM_APPROVAL_REQUIRED");
@@ -272,7 +286,9 @@ describe("funding module", () => {
 
   it("posts accepted claim lines to the ledger per award, only with ledger installed", () => {
     expect(sqlOf()).not.toContain("funding.claim_accepted");
+
     const posted = sqlOf([...BASE, "ledger"]);
+
     expect(posted).toContain("funding.claim_accepted");
     expect(posted).toContain("'funding:award:'");
     expect(posted).toContain("funding_claim:' || v_claim");

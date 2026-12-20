@@ -264,17 +264,22 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     ]);
 
     const totals = await call<Totals>("better_supabase.price_cart($1)", [id]);
+
     expect(totals).toMatchObject({
       subtotal: "5000",
       shippingTotal: "495",
       total: "5495",
       problems: [],
     });
+
     await call("better_supabase.add_to_cart($1, $2, 3)", [id, tee]);
+
     expect(
       (await call<Totals>("better_supabase.price_cart($1)", [id])).shipping,
     ).toMatchObject({ amount: "0" });
+
     await call("better_supabase.set_cart_line($1, $2, 0)", [id, tee]);
+
     expect(
       (await call<Totals>("better_supabase.price_cart($1)", [id])).lines,
     ).toHaveLength(1);
@@ -290,18 +295,22 @@ describe.skipIf(!live)("orders module in Postgres", () => {
   it("keeps carts private to their owner", async () => {
     const id = await cart(shopper, [[tee, 1]]);
     await session.as(stranger);
+
     expect(await session.hint("better_supabase.price_cart($1)", [id])).toBe(
       "ORDERS_CART_NOT_FOUND",
     );
     expect(
       await session.hint("better_supabase.add_to_cart($1, $2, 1)", [id, tee]),
     ).toBe("ORDERS_CART_NOT_FOUND");
+
     await session.asRole(stranger);
+
     expect(
       await session.rows("select id from better_supabase.carts where id = $1", [
         id,
       ]),
     ).toEqual([]);
+
     await session.as(owner);
   });
 
@@ -313,6 +322,7 @@ describe.skipIf(!live)("orders module in Postgres", () => {
 
     await session.service();
     const totals = await call<Totals>("better_supabase.price_cart($1)", [id]);
+
     expect(
       await session.hint("better_supabase.place_order($1, null, $2, null)", [
         id,
@@ -325,8 +335,10 @@ describe.skipIf(!live)("orders module in Postgres", () => {
         JSON.stringify({ totalTax: "10", lines: [{ lineId: "x", tax: "9" }] }),
       ]),
     ).toBe("ORDERS_TAX_INVALID");
+
     const before = await available(tee);
     const order = await place(id);
+
     expect(order).toMatchObject({
       number: expect.stringMatching(/^SO-\d{4}$/),
       status: "pending_payment",
@@ -336,8 +348,10 @@ describe.skipIf(!live)("orders module in Postgres", () => {
       BigInt(totals.total) + BigInt(order.taxTotal),
     );
     expect(await available(tee)).toBe(before - 2);
+
     const teeLine = line(order, "TEE");
     const preLine = line(order, "PRE");
+
     expect(teeLine.reservationId).not.toBeNull();
     expect(preLine).toMatchObject({ backordered: true });
     expect(teeLine.backordered).toBe(false);
@@ -356,6 +370,7 @@ describe.skipIf(!live)("orders module in Postgres", () => {
   it("refuses a strict variant without stock", async () => {
     const id = await cart(shopper, [[mug, 2]]);
     await session.service();
+
     expect(
       await session.hint(
         "select better_supabase.place_order($1, null, null, null)",
@@ -377,21 +392,26 @@ describe.skipIf(!live)("orders module in Postgres", () => {
 
     const before = await onHand();
     const paid = await pay(order);
+
     expect(paid).toMatchObject({
       status: "paid",
       newlyPaid: true,
       invoiceNumber: expect.stringMatching(/^INV-\d{5}$/),
     });
     expect(await onHand()).toBe(before - 1);
+
     const again = await pay(order);
+
     expect(again).toMatchObject({
       newlyPaid: false,
       invoiceNumber: paid.invoiceNumber,
     });
+
     await call(
       "better_supabase.record_payment(null, 'test', $1, 'processing', 'EUR', $2, 0, 0)",
       [`pay_${order.id}`, order.total],
     );
+
     expect(
       (
         await session.rows<{ status: string }>(
@@ -414,12 +434,17 @@ describe.skipIf(!live)("orders module in Postgres", () => {
   it("cancels and expires unpaid orders, releasing their stock", async () => {
     const before = await available(tee);
     const order = await place(await cart(shopper, [[tee, 1]]));
+
     expect(await available(tee)).toBe(before - 1);
+
     await session.as(stranger);
+
     expect(
       await session.hint("better_supabase.cancel_order($1, null)", [order.id]),
     ).toBe("ORDERS_ORDER_NOT_FOUND");
+
     await session.as(shopper);
+
     expect(
       await call("better_supabase.cancel_order($1, 'changed my mind')", [
         order.id,
@@ -430,12 +455,14 @@ describe.skipIf(!live)("orders module in Postgres", () => {
       id: order.id,
       reason: "changed my mind",
     });
+
     const stale = await place(await cart(shopper, [[tee, 1]]));
     await session.service();
     await session.client.query(
       "update better_supabase.orders set placed_at = now() - interval '1 hour' where id = $1",
       [stale.id],
     );
+
     expect(
       await call("better_supabase.expire_orders(10)"),
     ).toBeGreaterThanOrEqual(1);
@@ -456,12 +483,14 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     // A member who can't read orders gets the order as missing, as from
     // get_order.
     await session.as(member);
+
     expect(
       await session.hint(
         "better_supabase.create_fulfillment($1, null, null, null, null, null)",
         [order.id],
       ),
     ).toBe("ORDERS_ORDER_NOT_FOUND");
+
     await session.as(owner);
     const teeLine = line(order, "TEE");
     const mugLine = line(order, "MUG");
@@ -492,14 +521,18 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     expect(
       (await call<Order>("better_supabase.get_order($1)", [order.id])).status,
     ).toBe("paid");
+
     await call("better_supabase.ship_fulfillment($1, null, null, null)", [
       second.id,
     ]);
+
     expect(
       (await call<Order>("better_supabase.get_order($1)", [order.id])).status,
     ).toBe("fulfilled");
+
     await call("better_supabase.deliver_fulfillment($1)", [first.id]);
     await call("better_supabase.deliver_fulfillment($1)", [second.id]);
+
     expect(
       (await call<Order>("better_supabase.get_order($1)", [order.id])).status,
     ).toBe("completed");
@@ -510,6 +543,7 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     });
 
     await session.as(shopper);
+
     expect(
       await session.hint("better_supabase.request_return($1, $2, null)", [
         order.id,
@@ -529,8 +563,10 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     ]);
 
     expect(viewed.lines).toHaveLength(2);
+
     await session.as(owner);
     const before = await available(tee);
+
     expect(
       await call("better_supabase.receive_return($1, true, null)", [
         requested.id,
@@ -557,7 +593,9 @@ describe.skipIf(!live)("orders module in Postgres", () => {
         order.total,
       ]),
     ).toBe("ORDERS_REFUND_INVALID");
+
     await session.service();
+
     expect(
       await call("better_supabase.complete_refund($1, 'succeeded', 're_1')", [
         partial.id,
@@ -567,6 +605,7 @@ describe.skipIf(!live)("orders module in Postgres", () => {
       orderStatus: "completed",
       refundedTotal: "2000",
     });
+
     await call("better_supabase.complete_refund($1, 'succeeded', 're_1')", [
       partial.id,
     ]);
@@ -578,7 +617,9 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     );
 
     expect(BigInt(rest.amount)).toBe(BigInt(order.total) - 2000n);
+
     await session.service();
+
     expect(
       await call("better_supabase.complete_refund($1, 'succeeded', null)", [
         rest.id,
@@ -594,31 +635,41 @@ describe.skipIf(!live)("orders module in Postgres", () => {
   it("shows orders to their customer and order readers only and keeps them from strangers", async () => {
     const order = await place(await cart(shopper, [[tee, 1]]));
     await session.as(owner);
+
     expect(
       (await call<Order>("better_supabase.get_order($1)", [order.id])).id,
     ).toBe(order.id);
+
     await session.as(member);
+
     expect(
       await session.hint("better_supabase.get_order($1)", [order.id]),
     ).toBe("ORDERS_ORDER_NOT_FOUND");
+
     await session.as(stranger);
+
     expect(
       await session.hint("better_supabase.get_order($1)", [order.id]),
     ).toBe("ORDERS_ORDER_NOT_FOUND");
+
     await session.asRole(shopper);
+
     expect(
       await session.rows(
         "select id from better_supabase.orders where id = $1",
         [order.id],
       ),
     ).toHaveLength(1);
+
     await session.asRole(stranger);
+
     expect(
       await session.rows(
         "select id from better_supabase.order_lines where order_id = $1",
         [order.id],
       ),
     ).toEqual([]);
+
     await session.as(owner);
   });
 
@@ -627,10 +678,13 @@ describe.skipIf(!live)("orders module in Postgres", () => {
     const from = await cart(guest, [[tee, 1]]);
     const into = await cart(shopper, [[mug, 1]]);
     await session.service();
+
     expect(
       await call("better_supabase.merge_carts($1, $2)", [guest.id, shopper.id]),
     ).toBe(1);
+
     const totals = await call<Totals>("better_supabase.price_cart($1)", [into]);
+
     expect(totals.lines).toHaveLength(2);
     expect(
       await session.hint("better_supabase.add_to_cart($1, $2, 1)", [from, tee]),

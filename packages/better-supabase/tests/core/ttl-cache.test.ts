@@ -7,8 +7,11 @@ describe("boundedTtlCache", () => {
     let now = 0;
     const cache = boundedTtlCache<string, number>({ max: 4, now: () => now });
     cache.set("a", 1, 10);
+
     expect(cache.get("a")).toBe(1);
+
     now = 10;
+
     expect(cache.get("a")).toBeUndefined();
     expect(cache.size).toBe(0);
   });
@@ -18,9 +21,12 @@ describe("boundedTtlCache", () => {
     cache.set("a", 1, 10);
     cache.set("b", 2, 10);
     cache.delete("a");
+
     expect(cache.get("a")).toBeUndefined();
     expect(cache.get("b")).toBe(2);
+
     cache.clear();
+
     expect(cache.size).toBe(0);
   });
 
@@ -30,6 +36,7 @@ describe("boundedTtlCache", () => {
     cache.set("b", 2, 10);
     cache.set("a", 3, 10);
     cache.set("c", 4, 10);
+
     expect(cache.get("b")).toBeUndefined();
     expect(cache.get("a")).toBe(3);
     expect(cache.get("c")).toBe(4);
@@ -39,6 +46,7 @@ describe("boundedTtlCache", () => {
   it("stores nothing it can evict when max is 0", () => {
     const cache = boundedTtlCache<string, number>({ max: 0, now: () => 0 });
     cache.set("a", 1, 10);
+
     expect(cache.get("a")).toBe(1);
   });
 });

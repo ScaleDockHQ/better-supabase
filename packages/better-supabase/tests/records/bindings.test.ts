@@ -79,6 +79,7 @@ describe("getBindings", () => {
       notes: { kind: "ok", data: ["7:5"] },
       labels: { kind: "ok", data: 1 },
     });
+
     expectTypeOf(loaded.notes).toEqualTypeOf<
       RecordBindingResult<readonly string[]>
     >();

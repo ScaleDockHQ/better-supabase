@@ -60,8 +60,11 @@ describe("syncQueryWithApp", () => {
 
     app.change("active");
     app.change("inactive");
+
     expect(focus.values).toEqual([false, true, false]);
+
     stop();
+
     expect(app.listeners.size).toBe(0);
   });
 
@@ -96,7 +99,9 @@ describe("syncQueryWithApp", () => {
     }
 
     expect(online.values).toEqual([true, false, false]);
+
     stop();
+
     expect(listeners.size).toBe(0);
   });
 
@@ -124,7 +129,9 @@ describe("syncQueryWithApp", () => {
     });
 
     app.change("background");
+
     expect(calls).toEqual(["start", "stop"]);
+
     stop();
   });
 });

@@ -100,8 +100,11 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
 
   it("needs relations.manage and readable subjects on both ends", async () => {
     await db.as(member);
+
     expect(await db.hint(link("blocks", 1, 2))).toBe("RELATION_FORBIDDEN");
+
     await db.as(owner);
+
     expect(await db.hint(link("blocks", 1, 99))).toBe(
       "RELATION_SUBJECT_FORBIDDEN",
     );
@@ -111,6 +114,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
 
   it("refuses subject types the kind doesn't accept", async () => {
     await db.as(owner);
+
     expect(await db.hint(link("held_by", 1, 2))).toBe(
       "RELATION_TYPE_NOT_ALLOWED",
     );
@@ -125,11 +129,13 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
   it("stores an inverse name from the other end and reads it back by side", async () => {
     await db.as(owner);
     const made = await db.value<Linked>(link("blocked_by", 3, 4));
+
     expect(made).toMatchObject({
       created: true,
       sourceId: task(4),
       targetId: task(3),
     });
+
     await db.asRole(member);
 
     const of3 = await db.value<Edge[]>(
@@ -155,9 +161,12 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
     await db.as(owner);
     await db.value(link("blocks", 5, 6));
     await db.value(link("blocks", 6, 7));
+
     expect(await db.hint(link("blocks", 7, 5))).toBe("RELATION_CYCLE");
     expect(await db.hint(link("blocked_by", 5, 7))).toBe("RELATION_CYCLE");
+
     const again = await db.value<Linked>(link("blocks", 5, 6, '{"lag":2}'));
+
     expect(again).toMatchObject({ created: false, previousData: {} });
   });
 
@@ -165,6 +174,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
     await db.as(owner);
     await db.value(link("parent", 2, 1));
     const moved = await db.value<Linked>(link("parent", 2, 8));
+
     expect(moved.replaced).toMatchObject({ targetId: task(1) });
     expect(await db.hint(link("parent", 8, 2))).toBe("RELATION_CYCLE");
   });
@@ -204,6 +214,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
         `rel_it.relation_rollup('${org}', 'parent', 'task', '${task(8)}', 'task', 'estimate', 'median')`,
       ),
     ).toBe("RELATION_ROLLUP_INVALID");
+
     await db.service();
   });
 
@@ -211,6 +222,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
     await db.as(owner);
     await db.value(link("relates", 4, 1));
     const again = await db.value<Linked>(link("relates", 1, 4));
+
     expect(again.created).toBe(false);
 
     const removed = await db.value<{ removed: boolean }>(
@@ -248,6 +260,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
       .orThrow();
 
     expect(moved.created && again.replaced?.target.id).toBe(task(1));
+
     await createUndo({ transport, schema: "rel_it" })
       .apply(again.undo)
       .orThrow();
@@ -263,6 +276,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
     await db.as(owner);
     await db.value(link("created_from", 8, 7));
     await db.value(link("created_from", 9, 8));
+
     expect(
       await db.value<string | null>(
         `rel_it.converted_into('${org}', 'task', '${task(7)}', 'task')`,
@@ -308,6 +322,7 @@ insert into rel_it.tasks (id, organization_id) values ('${task(99)}', '${OTHER_O
     expect(new Set(events.map((row) => row.type))).toEqual(
       new Set(["subject.linked", "subject.unlinked"]),
     );
+
     await db.client.query(`delete from rel_it.tasks where id = $1`, [task(6)]);
 
     const left = await db.rows(

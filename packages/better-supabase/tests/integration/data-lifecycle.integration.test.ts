@@ -119,6 +119,7 @@ describe.skipIf(!live)("data lifecycle", () => {
 
       await s.asRole(member);
       const mine = await lifecycle.requestExport().orThrow();
+
       expect(mine).toMatchObject({
         subject: "user",
         userId: member.id,
@@ -156,6 +157,7 @@ describe.skipIf(!live)("data lifecycle", () => {
       });
 
       const ready = await exporter.run({ exportId: mine.id }).orThrow();
+
       expect(ready.status).toBe("ready");
       expect(ready.expiresAt).toBeDefined();
       expect(ready.files).toContain(
@@ -230,7 +232,9 @@ describe.skipIf(!live)("data lifecycle", () => {
 
         for (const line of text.trim().split("\n")) {
           const fits = validate(JSON.parse(line));
+
           expect([path, fits, validate.errors]).toEqual([path, true, null]);
+
           checked += 1;
         }
       }
@@ -248,6 +252,7 @@ describe.skipIf(!live)("data lifecycle", () => {
         );
 
       await s.asRole(member);
+
       expect(await visible()).toBe(1);
 
       const download = await createDataLifecycle({
@@ -260,7 +265,9 @@ describe.skipIf(!live)("data lifecycle", () => {
       expect(download.files.map((file) => file.table)).toContain(
         "public.bsb_test_lifecycle",
       );
+
       await s.asRole(owner);
+
       expect(await visible()).toBe(0);
       expect((await lifecycle.download(mine.id)).ok).toBe(false);
     } finally {
@@ -298,6 +305,7 @@ describe.skipIf(!live)("data lifecycle", () => {
         );
 
       expect(await vaultCount()).toBe(2);
+
       const lifecycle = createDataLifecycle({ transport: sqlTransport(s.sql) });
 
       const requested = await lifecycle
@@ -315,6 +323,7 @@ describe.skipIf(!live)("data lifecycle", () => {
         .orThrow();
 
       const path = `${requested.id}/better_supabase.incoming_webhooks.ndjson`;
+
       expect(ready.files).toContain(path);
 
       const [row] = memory.files
@@ -438,9 +447,11 @@ describe.skipIf(!live)("data lifecycle", () => {
       });
       const owner = await s.user("owner");
       await s.as(owner);
+
       expect(await s.hint("better_supabase.anonymize_due()")).toBe(
         "DATA_ANONYMIZE_FORBIDDEN",
       );
+
       await s.service();
 
       const purger = createOrganizationPurger({
@@ -584,6 +595,7 @@ describe.skipIf(!live)("data lifecycle", () => {
       );
 
       await s.asRole(member);
+
       expect(
         (await lifecycle.cancelOrganizationDeletion(organization).orThrow())
           ?.cancelledAt,
@@ -671,6 +683,7 @@ describe.skipIf(!live)("data lifecycle", () => {
       expect(await disabled()).toBe(true);
 
       await s.asRole(member);
+
       expect(
         (await lifecycle.organizationDeletion(organization).orThrow())
           ?.organizationId,
@@ -682,11 +695,15 @@ describe.skipIf(!live)("data lifecycle", () => {
             .orThrow()
         ).map((deletion) => deletion.organizationId),
       ).toEqual([organization]);
+
       const notMine = await lifecycle.cancelOrganizationDeletion(organization);
+
       expect(notMine.ok ? undefined : notMine.error.hint).toBe(
         "ORGANIZATION_DELETION_FORBIDDEN",
       );
+
       await s.asRole(outsider);
+
       expect(
         await lifecycle.organizationDeletion(organization).orThrow(),
       ).toBeUndefined();
@@ -701,18 +718,22 @@ describe.skipIf(!live)("data lifecycle", () => {
       });
 
       const early = await purger.purge(organization);
+
       expect(early.ok ? undefined : early.error.hint).toBe(
         "ORGANIZATION_DELETION_NOT_DUE",
       );
       expect(await purger.purgeDue().orThrow()).toEqual([]);
 
       await s.asRole(owner);
+
       expect(
         (await lifecycle.cancelOrganizationDeletion(organization).orThrow())
           ?.cancelledAt,
       ).toBeDefined();
       expect(await disabled()).toBe(false);
+
       await s.asRole(owner);
+
       expect(
         await lifecycle.cancelOrganizationDeletion(organization).orThrow(),
       ).toBeUndefined();
@@ -723,6 +744,7 @@ describe.skipIf(!live)("data lifecycle", () => {
           options: { grace: "0 seconds" },
         })
         .orThrow();
+
       expect(await disabled()).toBe(true);
 
       const memory = memoryStorage();
@@ -760,7 +782,9 @@ describe.skipIf(!live)("data lifecycle", () => {
         "organization.deletion_cancelled",
         "organization.deletion_requested",
       ]);
+
       const [purged] = await purging.purgeDue().orThrow();
+
       expect(purged).toMatchObject({
         organizationId: organization,
         removed: { attachments: 2 },
@@ -870,6 +894,7 @@ describe.skipIf(!live)("data lifecycle", () => {
 
       const lifecycle = createDataLifecycle({ transport: sqlTransport(s.sql) });
       await s.asRole(staff);
+
       expect(
         (
           await lifecycle.requestOrganizationDeletion({
@@ -877,6 +902,7 @@ describe.skipIf(!live)("data lifecycle", () => {
           })
         ).ok,
       ).toBe(false);
+
       await s.asRole(staff, {
         platform_permissions: ["platform.organizations.delete"],
       });
@@ -950,8 +976,10 @@ describe.skipIf(!live)("data lifecycle", () => {
       );
 
       expect(settings).toBeDefined();
+
       const csv = memory.files.get(settings!)!;
       const [header, row] = csv.split("\r\n");
+
       expect(header!.split(",")).toEqual(
         expect.arrayContaining(["tenant_id", "key", "value"]),
       );
@@ -1003,6 +1031,7 @@ describe.skipIf(!live)("data lifecycle", () => {
         );
 
       await purgeOf(organization);
+
       expect(
         await s.hint(
           "delete from better_supabase.ledger_entries where transaction_id = $1",
@@ -1029,6 +1058,7 @@ describe.skipIf(!live)("data lifecycle", () => {
       ).toBe("LEDGER_APPEND_ONLY");
 
       await s.as(owner);
+
       expect(
         await s.hint(
           "delete from better_supabase.ledger_entries where transaction_id = $1",
@@ -1202,6 +1232,7 @@ describe.skipIf(!live)("data lifecycle", () => {
           organization,
         ]),
       ).toBe("ORGANIZATION_DELETION_NOT_DUE");
+
       await s.rows(
         "insert into better_supabase.organization_deletions (tenant_id, purge_at) values ($1, now() - interval '1 minute')",
         [organization],
@@ -1240,6 +1271,7 @@ describe.skipIf(!live)("data lifecycle", () => {
       expect(await token(serverRef, { type: "app" })).toBe("not_found");
       expect(await token(grantRef, user)).toBe("not_found");
       expect(await token(foreignRef, { type: "app" })).toBe("foreign-token");
+
       await vault.revoke(foreignRef, { subject: { type: "app" } }).orThrow();
     } finally {
       await s.close();

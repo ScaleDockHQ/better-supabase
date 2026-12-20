@@ -128,6 +128,7 @@ describe("relations client", () => {
         args: expect.objectContaining({ data: { lag: 1 } }),
       }),
     ]);
+
     const fakeSame = transport({ link: stored({ created: false }) });
 
     const same = await createRelations({ transport: fakeSame, tenant: ORG })
@@ -154,6 +155,7 @@ describe("relations client", () => {
       fn: "link",
       args: { kind: "relates", data: { lag: 3 } },
     });
+
     const fakeNone = transport({ unlink: { removed: false, data: null } });
 
     const none = await createRelations({ transport: fakeNone, tenant: ORG })
@@ -183,6 +185,7 @@ describe("relations client", () => {
     });
 
     const relations = createRelations({ transport: fake, tenant: ORG });
+
     expect(await relations.of({ subject: a }).orThrow()).toEqual([
       {
         id: "r1",
@@ -233,8 +236,10 @@ describe("relations client", () => {
       error: { kind: "invalid_request", hint: "TENANT_REQUIRED" },
     });
     expect(fake.calls).toHaveLength(0);
+
     session.tenant = "org-2";
     await relations.of({ subject: a, kind: "blocks" }).orThrow();
+
     expect(fake.calls[0]?.args).toMatchObject({
       tenant: "org-2",
       kind: "blocks",
@@ -363,6 +368,7 @@ describe("relations conversions", () => {
     });
 
     const relations = createRelations({ transport: t, tenant: ORG });
+
     expect(
       await relations
         .convertedInto({
@@ -393,7 +399,9 @@ describe("relations conversions", () => {
     expect(
       await none.convertedInto({ origin: a, intoType: "quote" }).orThrow(),
     ).toBeUndefined();
+
     const failing = transport({ ancestors: new Error("down") });
+
     expect(
       (await createRelations({ transport: failing, tenant: ORG }).lineage(a))
         .ok,

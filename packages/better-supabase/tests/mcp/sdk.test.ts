@@ -206,6 +206,7 @@ describe("createMcpAuth", () => {
   it("verifies tokens into AuthInfo", async () => {
     const token = await signer.sign({ sub: USER, client_id: "claude" });
     const info = await auth.verifier.verifyAccessToken(token);
+
     expect(info).toMatchObject({ token, clientId: "claude", scopes: [] });
     expect(info.expiresAt).toBeTypeOf("number");
     await expect(auth.verifier.verifyAccessToken("nope")).rejects.toThrow(
@@ -215,6 +216,7 @@ describe("createMcpAuth", () => {
 
   it("puts db and auth for the verified caller on the tool context", async () => {
     const client = await connect(app, await signer.sign({ sub: USER }));
+
     expect(JSON.parse(text(await client.callTool({ name: "whoami" })))).toEqual(
       { id: USER, hasDb: true, same: true },
     );
@@ -223,12 +225,15 @@ describe("createMcpAuth", () => {
         await client.callTool({ name: "echo", arguments: { message: "hi" } }),
       ),
     ).toBe("hi from user");
+
     await client.close();
   });
 
   it("falls back to an anon context without verified auth", async () => {
     const ctx = await auth.contextOf({} as never);
+
     expect(ctx.auth.kind).toBe("none");
+
     const token = await signer.sign({ sub: USER });
 
     const fromToken = await auth.contextOf({
@@ -298,6 +303,7 @@ describe("withBetterSupabaseMcp after a protectServer wrapper", () => {
     expect(JSON.parse(text(await client.callTool({ name: "whoami" })))).toEqual(
       { id: USER, hasDb: true, same: true },
     );
+
     await client.close();
   });
 
@@ -311,6 +317,7 @@ describe("withBetterSupabaseMcp after a protectServer wrapper", () => {
 
     expect(result.isError).toBe(true);
     expect(text(result)).toBe("Missing permission crm:read");
+
     await client.close();
   });
 });
@@ -354,7 +361,9 @@ describe("createMcpAuth guard options", () => {
         return new Response("ok");
       },
     })(new Request(ENDPOINT, { method: "POST" }));
+
     expect(waited).toHaveLength(1);
+
     resolve();
     await Promise.all(waited);
   });
@@ -375,8 +384,11 @@ describe("createMcpAuth guard options", () => {
 
     const info = await auth.verifier.verifyAccessToken(token);
     const ctx = await scoped.contextOf({ http: { authInfo: info } } as never);
+
     expect(ctx.auth.kind).toBe("none");
+
     const own = await auth.contextOf({ http: { authInfo: info } } as never);
+
     expect(own.auth.kind).toBe("user");
   });
 
@@ -449,6 +461,7 @@ describe("createMcpAuth guard options", () => {
     });
 
     const challenge = await serve(new Request(ENDPOINT, { method: "POST" }));
+
     expect(challenge.status).toBe(401);
     expect(challenge.headers.get("access-control-allow-origin")).toBeNull();
     expect(challenge.headers.get("access-control-expose-headers")).toBe(
@@ -462,6 +475,7 @@ describe("createMcpAuth guard options", () => {
     }).serve({ fetch: () => Promise.resolve(new Response("ok")) });
 
     const refused = await closed(new Request(ENDPOINT, { method: "OPTIONS" }));
+
     expect(refused.status).toBe(401);
     expect(refused.headers.get("access-control-allow-origin")).toBeNull();
   });
@@ -479,6 +493,7 @@ describe("createMcpAuth allowedHosts", () => {
       serve(new Request(ENDPOINT, { method: "POST", headers: { host } }));
 
     const refused = await call("evil.test");
+
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({
       error: { message: "Host not allowed" },
@@ -588,12 +603,14 @@ describe("withBetterSupabaseMcp permissions", () => {
   it("lists only the tools the caller may call", async () => {
     const client = await modern({});
     const { tools } = await client.listTools();
+
     expect(tools.map((tool) => tool.name)).toEqual([
       "read",
       "open",
       "renamed",
       "wire",
     ]);
+
     await client.close();
   });
 
@@ -603,9 +620,12 @@ describe("withBetterSupabaseMcp permissions", () => {
     });
 
     const { tools } = await client.listTools();
+
     expect(tools.map((tool) => tool.name)).toEqual(["open"]);
+
     decisions.length = 0;
     const refused = await client.callTool({ name: "read" });
+
     expect(refused.structuredContent).toMatchObject({
       code: "AGENT_TOOL_NOT_DELEGATED",
     });
@@ -618,12 +638,14 @@ describe("withBetterSupabaseMcp permissions", () => {
         actor: expect.objectContaining({ kind: "agent", id: "agent_1" }),
       }),
     ]);
+
     await client.close();
   });
 
   it("decides each call and reports it", async () => {
     const client = await modern({});
     decisions.length = 0;
+
     expect(text(await client.callTool({ name: "read" }))).toBe("read");
     expect(
       (await client.callTool({ name: "drop" })).structuredContent,
@@ -632,6 +654,7 @@ describe("withBetterSupabaseMcp permissions", () => {
       ["read", "granted"],
       ["drop", "denied"],
     ]);
+
     await client.close();
   });
 
@@ -654,6 +677,7 @@ describe("withBetterSupabaseMcp permissions", () => {
     expect(text(result)).toBe("sent 5");
     expect(opened).toEqual(["https://crm.test/approvals/apr_1"]);
     expect(approvals).toEqual([undefined, "apr_1"]);
+
     await client.close();
   });
 
@@ -669,6 +693,7 @@ describe("withBetterSupabaseMcp permissions", () => {
     expect(result.structuredContent).toMatchObject({
       code: "APPROVAL_DECLINED",
     });
+
     await client.close();
   });
 
@@ -684,6 +709,7 @@ describe("withBetterSupabaseMcp permissions", () => {
       code: "APPROVAL_REQUIRED",
       approval: { id: "apr_1" },
     });
+
     await client.close();
   });
 

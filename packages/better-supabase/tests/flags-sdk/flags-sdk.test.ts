@@ -290,6 +290,7 @@ describe("createBetterSupabaseAdapter", () => {
     })();
 
     expect(await adapter.decide({ key: "new_editor" })).toBe(true);
+
     const [url, init] = fetch.mock.calls[0]!;
     const headers = new Headers(init.headers);
 
@@ -419,6 +420,7 @@ describe("createIdentify", () => {
     });
 
     const forwarded = resolve.mock.calls.at(-1)?.[0];
+
     expect(forwarded?.headers.get("cookie")).toBe("sb=token");
   });
 
@@ -687,6 +689,7 @@ describe("Explorer overrides", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
 
     expect(vercelEnvironmentContext()).toEqual({ environment: "preview" });
+
     vi.unstubAllEnvs();
   });
 });

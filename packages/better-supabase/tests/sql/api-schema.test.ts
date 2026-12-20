@@ -87,13 +87,16 @@ grant execute on function better_supabase.mark_read(uuid[], uuid) to authenticat
 
   it("writes no entry point for the helpers policies and triggers call", () => {
     const organizations = schemaFile("organizations", "api");
+
     expect(organizations).not.toContain(
       `create or replace function "api"."guard_membership_role"`,
     );
     expect(organizations).toContain(
       `create or replace function "api"."update_member_role"`,
     );
+
     const invitations = schemaFile("invitations", "api");
+
     expect(invitations).not.toContain(
       `create or replace function "api"."invitation_tenant_ids"`,
     );
@@ -337,6 +340,7 @@ as $$ select 1 $$;
 grant execute on function better_supabase.list_things(uuid, integer, text[]) to anon;`;
 
     const out = apiWrappers(sql, "better_supabase", { schema: "api" }, "x");
+
     expect(out).toContain(
       `"api"."list_things"(tenant uuid, max_items integer default 50, variadic tags text[] default '{}')`,
     );
@@ -348,6 +352,7 @@ grant execute on function better_supabase.list_things(uuid, integer, text[]) to 
 
   it("wraps service-role functions for servers that only reach PostgREST", () => {
     const file = schemaFile("flags", "api");
+
     expect(file).toContain(
       `create or replace function "api"."flag_definitions"()`,
     );

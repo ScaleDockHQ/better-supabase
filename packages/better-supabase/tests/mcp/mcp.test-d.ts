@@ -86,6 +86,7 @@ describe("betterSupabase.claims(schema) in MCP", () => {
         return ctx.auth.kind === "user" ? ctx.auth.claims.user_role : null;
       },
     });
+
     expectTypeOf(bsb.endpoint).toEqualTypeOf<
       (request: Request) => Promise<Response>
     >();

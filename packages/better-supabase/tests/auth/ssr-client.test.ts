@@ -136,7 +136,9 @@ describe("refreshCookieSession", () => {
       reason: "network",
       cause: "network",
     });
+
     await refresh("offline", fetch);
+
     expect(tokenCalls(fetch)).toBe(2);
   });
 

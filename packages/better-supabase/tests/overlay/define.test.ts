@@ -19,6 +19,7 @@ describe("defineOverlay", () => {
     });
 
     expectTypeOf(overlay).toEqualTypeOf<Overlay11>();
+
     expect(overlay.overlay).toBe("1.1.0");
     expect(Object.keys(overlay)[0]).toBe("overlay");
   });
@@ -31,6 +32,7 @@ describe("defineOverlay", () => {
     });
 
     expectTypeOf(withRef).toEqualTypeOf<Overlay12>();
+
     expect(withRef.overlay).toBe("1.2.0");
 
     const withSelf = defineOverlay({
@@ -40,6 +42,7 @@ describe("defineOverlay", () => {
     });
 
     expectTypeOf(withSelf).toEqualTypeOf<Overlay12>();
+
     expect(withSelf.overlay).toBe("1.2.0");
   });
 
@@ -53,6 +56,7 @@ describe("defineOverlay", () => {
     });
 
     expectTypeOf(v10).toEqualTypeOf<Overlay10>();
+
     expect(v10).toEqual({
       overlay: "1.0.0",
       info,
@@ -147,6 +151,7 @@ describe("expandReusableActions", () => {
     });
 
     const { overlay: expanded, diagnostics } = expandReusableActions(overlay);
+
     expect(diagnostics).toEqual([]);
     expect(expanded).toEqual({
       overlay: "1.1.0",
@@ -174,6 +179,7 @@ describe("expandReusableActions", () => {
     // SAFETY: a malformed overlay on purpose.
     const malformed = overlay as unknown as Overlay;
     const result = expandReusableActions(malformed);
+
     expect(result.overlay.actions).toEqual([{ target: "$", remove: true }]);
     expect(result.diagnostics.map((d) => [d.code, d.pointer])).toEqual([
       ["overlay-ref-unresolved", "/actions/0"],

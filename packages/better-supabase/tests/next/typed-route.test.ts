@@ -113,6 +113,7 @@ describe("parseRouteInput", () => {
 
     const form = new FormData();
     form.append("title", "Hi");
+
     expect(
       await parseRouteInput(
         new Request("https://app.test/x", { method: "POST", body: form }),
@@ -357,6 +358,7 @@ describe("bsb.route with input, services and problem", async () => {
     });
 
     const response = await route(request, { params: Promise.resolve({}) });
+
     expect(await response.json()).toEqual({ ok: true });
     expect(urlReads).toBe(0);
 

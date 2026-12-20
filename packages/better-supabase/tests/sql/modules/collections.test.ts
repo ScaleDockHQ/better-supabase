@@ -22,6 +22,7 @@ const sqlOf = (
 describe("collections module", () => {
   it("creates lists, entries and favorites with read policies", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       'create table "better_supabase"."subject_collections"',
     );
@@ -40,6 +41,7 @@ describe("collections module", () => {
 
   it("accepts only registered subject types with a tenant", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("'{company,deal}'::text[]");
     expect(sql).toContain(
       `when 'company' then exists (select 1 from "public"."companies" s where s."id" = (v_id)::uuid`,
@@ -48,6 +50,7 @@ describe("collections module", () => {
 
   it("cascades entries and stars of a deleted record when the registry asks", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("bsb_collections_company_cascade");
     expect(sql).not.toContain("bsb_collections_deal_cascade");
     expect(sql).toContain(
@@ -110,12 +113,14 @@ describe("collections module", () => {
 
   it("refuses every subject without a registry", () => {
     const sql = sqlOf([], {});
+
     expect(sql).toContain("'{}'::text[]");
     expect(sql).not.toContain("_cascade");
   });
 
   it("saves records for later and claims due reminders as the service role", () => {
     const sql = sqlOf(["outbox"]);
+
     expect(sql).toContain('create table "better_supabase"."saved_items"');
     expect(sql).toContain("create policy bsb_saved_items_read");
     expect(sql).toContain("SAVED_ITEM_SUBJECT_FORBIDDEN");

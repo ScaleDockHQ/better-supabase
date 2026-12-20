@@ -105,6 +105,7 @@ describe.skipIf(!live)("parties", () => {
         })
         .orThrow();
       const people = await parties.peopleOf(acme.id).orThrow();
+
       expect(people.map((person) => [person.name, person.primary])).toEqual([
         ["Bob", true],
         ["Ada", false],
@@ -141,6 +142,7 @@ describe.skipIf(!live)("parties", () => {
           .mergePeople({ keep: ada.id, drop: bob.id })
           .then((r) => (r.ok ? "ok" : r.error.hint)),
       ).toBe("PARTY_FORBIDDEN");
+
       await s.as(owner);
 
       const kept = await parties
@@ -168,12 +170,15 @@ describe.skipIf(!live)("parties", () => {
       ).toBe(1);
 
       await s.asRole(stranger);
+
       expect(
         await s.rows("select 1 from better_supabase.companies where id = $1", [
           acme.id,
         ]),
       ).toHaveLength(0);
+
       await s.as(stranger);
+
       expect(
         await parties
           .saveCompany({ organizationId: org, input: { name: "Intruder" } })

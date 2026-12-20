@@ -302,6 +302,7 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
     });
 
     await due(run.id);
+
     expect(await runner.runDue().orThrow()).toEqual({
       ran: 2,
       sent: 0,
@@ -382,6 +383,7 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
     );
 
     await session.as(owner);
+
     expect(
       (await sequencesFor(tenant).get(sequence!.id).orThrow()).counts,
     ).toMatchObject({ completed: 1, exited: 1, replied: 1 });
@@ -407,6 +409,7 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
       .orThrow();
 
     await session.service();
+
     expect(await sequencesFor(tenant, false).runDue().orThrow()).toEqual({
       ran: 0,
       sent: 0,
@@ -450,6 +453,7 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
     expect(await others.delete(sequence!.id).orThrow()).toBe(false);
 
     await session.as(owner);
+
     expect(await owned.delete(paused.id).orThrow()).toBe(true);
     expect(await owned.delete(paused.id).orThrow()).toBe(false);
     expect(await owned.list({ status: "archived" }).orThrow()).toEqual([]);

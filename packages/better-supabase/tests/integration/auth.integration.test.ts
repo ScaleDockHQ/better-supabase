@@ -158,6 +158,7 @@ describe.skipIf(!live)("auth against the local stack", () => {
 
   it("reads sessions written by @supabase/ssr and verifies them against the JWKS", async () => {
     const cookies = await signInCookies();
+
     expect(await ssrSession(cookies, name)).toMatchObject({
       access_token: expect.any(String),
     });
@@ -196,7 +197,9 @@ describe.skipIf(!live)("auth against the local stack", () => {
       kind: "user",
       user: { id: userId },
     });
+
     const refreshed = (await ssrSession(resolution.requestCookies, name))!;
+
     expect(refreshed.refresh_token).not.toBe(session.refresh_token);
     expect(resolution.headers["cache-control"]).toContain("no-store");
   });
@@ -206,6 +209,7 @@ describe.skipIf(!live)("auth against the local stack", () => {
     const server = createServer(betterSupabase, { env, postgres });
     const cookies = await signInCookies();
     const ctx = await server.context(toRequest(cookies));
+
     expect(ctx.auth.kind).toBe("user");
 
     const viaRest = await ctx.db.customers
@@ -240,6 +244,7 @@ describe.skipIf(!live)("auth against the local stack", () => {
     const own = await ctx.db.customers.count().orThrow();
     const actor = ctx.db.$context.actor!;
     const asUser = await server.forContext({ actor, tenant: ACME }).orThrow();
+
     expect(await asUser.customers.count().orThrow()).toBe(own);
 
     const elsewhere = await server
@@ -251,6 +256,7 @@ describe.skipIf(!live)("auth against the local stack", () => {
     expect(await server.admin().customers.count().orThrow()).toBeGreaterThan(0);
 
     const refused = await server.forContext(server.admin().$context);
+
     expect(refused.error).toMatchObject({ kind: "forbidden" });
   });
 
@@ -329,6 +335,7 @@ describe.skipIf(!live)("auth against the local stack", () => {
     await vi.waitFor(() => {
       expect(browser.auth.current().status).toBe("signed-in");
     });
+
     expect(browser.db.$context.actor).toMatchObject({
       id: userId,
       kind: "user",
@@ -347,8 +354,10 @@ describe.skipIf(!live)("auth against the local stack", () => {
     await vi.waitFor(() => {
       expect(browser.auth.current().status).toBe("signed-out");
     });
+
     expect(browser.db.$context.actor).toMatchObject({ kind: "anon" });
     expect(seen).toContain("signed-in");
+
     stop();
   });
 

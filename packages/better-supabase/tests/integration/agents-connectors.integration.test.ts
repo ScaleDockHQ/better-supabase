@@ -58,16 +58,19 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
       });
 
       expect(duplicate.ok).toBe(false);
+
       await agents
         .setSkills({
           agentId: created.id,
           skills: [{ provider: "vercel", reference: { slug: "pdf" } }],
         })
         .orThrow();
+
       expect((await agents.get(created.id).orThrow()).skills).toHaveLength(1);
 
       await s.asRole(other);
       const hidden = await agents.get(created.id);
+
       expect(hidden.ok ? undefined : hidden.error.hint).toBe("AGENT_NOT_FOUND");
 
       const stolen = await agents.update({
@@ -114,12 +117,15 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
             .orThrow()
         ).myRating,
       ).toBe(4);
+
       const badRating = await agents.rate({ agentId: created.id, rating: 9 });
+
       expect(badRating.ok).toBe(false);
       expect((await agents.archive(created.id)).ok).toBe(false);
       expect(await agents.purge(created.id).orThrow()).toBe(false);
 
       await s.asRole(member);
+
       expect(
         (await agents.archive(created.id).orThrow()).archivedAt,
       ).toBeDefined();
@@ -253,7 +259,9 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
       await connectors.grants
         .record({ serverId: server.id, userId: member.id, credentialRef: ref })
         .orThrow();
+
       expect(revoked).toEqual([]);
+
       const other = { provider: "vercel-connect", connector: "github" };
       await connectors.grants
         .record({
@@ -262,6 +270,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
           credentialRef: other,
         })
         .orThrow();
+
       expect(revoked).toEqual([ref]);
 
       const viaService = await connectors.servers
@@ -272,6 +281,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
 
       await s.asRole(member);
       const [listed] = await connectors.servers.list(tenant).orThrow();
+
       expect(listed?.grant?.credentialRef).toEqual(other);
 
       expect(
@@ -315,6 +325,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
       ).toMatchObject({ sessionId: "sess" });
 
       await s.asRole(owner);
+
       expect(
         await connectors.fingerprints
           .approve({ serverId: server.id, fingerprint: "sha256:b" })
@@ -327,6 +338,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
       ).toBeUndefined();
 
       await s.asRole(member);
+
       expect(
         await connectors.fingerprints
           .check({ serverId: server.id, fingerprint: "sha256:b" })
@@ -347,6 +359,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
         .record({ serverId: server.id, userId: member.id, credentialRef: ref })
         .orThrow();
       await s.asRole(owner);
+
       expect(await connectors.servers.remove(server.id).orThrow()).toBe(1);
       expect(revoked).toEqual([ref, other, ref]);
     } finally {
@@ -446,6 +459,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
         "delete from better_supabase.ai_scheduled_tasks where id <> $1",
         [task.id],
       );
+
       expect(await tasks.tick().orThrow()).toEqual([]);
 
       const [scheduled] = await s.rows<{ next_run_at: Date }>(
@@ -456,10 +470,14 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
       expect(scheduled?.next_run_at.toISOString()).toBe(
         "2020-01-01T09:00:00.000Z",
       );
+
       clock = Temporal.Now.instant();
+
       expect(await tasks.drain().orThrow()).toBe(1);
       expect(seen).toEqual(["Summarize my day"]);
+
       const second = await tasks.tick().orThrow();
+
       expect(second).toEqual([]);
 
       const [stale] = await s.rows<{ id: string }>(
@@ -469,6 +487,7 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
       );
 
       await tasks.tick().orThrow();
+
       expect(
         await s.value<string>(
           "(select status from better_supabase.ai_task_runs where id = $1)",
@@ -478,11 +497,14 @@ describe.skipIf(!live)("agents, connectors and ai-schedules modules", () => {
 
       await s.asRole(member);
       const [listed] = await tasks.list({ organizationId: tenant }).orThrow();
+
       expect(listed?.lastRun?.status).toBe("completed");
       expect(Temporal.Instant.compare(listed?.nextRunAt ?? past, clock)).toBe(
         1,
       );
+
       const runs = await tasks.runs({ taskId: task.id }).orThrow();
+
       expect(runs.map((run) => run.status)).toEqual(["completed", "failed"]);
 
       const paused = await tasks

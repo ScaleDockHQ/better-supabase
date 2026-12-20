@@ -26,6 +26,7 @@ describe("plugin extensions", () => {
         args?: { readonly signal?: AbortSignal },
       ) => AsyncResult<void>
     >();
+
     // @ts-expect-error tags has no softDelete flag
     db.tags.restore("t");
   });
@@ -48,6 +49,7 @@ describe("plugin extensions", () => {
         { override: true },
       ),
     ).toEqualTypeOf<AsyncResult<{ count: number }>>();
+
     db.customers.update(
       { where: { name: "A" } },
       { name: "B" },

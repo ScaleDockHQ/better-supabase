@@ -62,14 +62,21 @@ describe("largeSecureStorage", () => {
     });
 
     await auth.setItem("sb-auth-token", session);
+
     expect(await auth.getItem("sb-auth-token")).toBe(session);
+
     const secret = secure.map.get("sb-auth-token.aes");
+
     expect(secret).toBeDefined();
     expect(secret?.length).toBeLessThan(64);
+
     const sealed = plain.map.get("sb-auth-token") ?? "";
+
     expect(sealed.startsWith("v1.")).toBe(true);
     expect(sealed).not.toContain("user-marker-0f3c");
+
     await auth.removeItem("sb-auth-token");
+
     expect(secure.map.size).toBe(0);
     expect(plain.map.size).toBe(0);
     expect(await auth.getItem("sb-auth-token")).toBeNull();
@@ -88,8 +95,11 @@ describe("largeSecureStorage", () => {
     const stale = plain.map.get("k") ?? "";
     await auth.setItem("k", session);
     plain.map.set("k", stale);
+
     expect(await auth.getItem("k")).toBeNull();
+
     plain.map.set("k", "v0.x.y");
+
     expect(await auth.getItem("k")).toBeNull();
   });
 
@@ -104,6 +114,7 @@ describe("largeSecureStorage", () => {
     });
 
     await auth.setItem("a:b", "value");
+
     expect(await auth.getItem("a:b")).toBe("value");
     expect([...secure.map.keys()][0]).toMatch(/^a_b-[\w]+\.aes$/u);
     expect(secure.options.every((extra) => extra !== undefined)).toBe(true);

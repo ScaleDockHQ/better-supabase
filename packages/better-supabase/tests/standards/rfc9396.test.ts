@@ -47,6 +47,7 @@ describe(`RFC 9396 authorization details (${SPEC_PINS.rfc9396})`, () => {
     });
 
     const { context } = unwrap(JSON.parse(JSON.stringify(stored)));
+
     expect(contextClaims(context)).toMatchObject({
       ok: true,
       claims: { authorization_details: DETAILS },

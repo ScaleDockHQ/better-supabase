@@ -60,6 +60,7 @@ describe("createFileCacheHandler", () => {
     await second.updateTags(["user:1"]);
 
     await first.refreshTags();
+
     expect(await first.get("islands", [])).toBeUndefined();
     expect(await second.get("islands", [])).toBeUndefined();
     expect(await first.get("other", [])).toBeDefined();

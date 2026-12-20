@@ -206,6 +206,7 @@ describe.skipIf(!live)("webhooks", () => {
       // A member can neither see nor manage endpoints.
       await client.query("set local role authenticated");
       await s.as("member");
+
       expect(
         await s.value(
           "(select count(*)::int from better_supabase.webhook_endpoints)",
@@ -219,12 +220,15 @@ describe.skipIf(!live)("webhooks", () => {
       expect(
         await s.hint("select better_supabase.webhook_secrets($1)", [billing]),
       ).toBe("42501");
+
       await s.as("owner");
+
       expect(
         await s.value(
           "(select count(*)::int from better_supabase.webhook_endpoints)",
         ),
       ).toBe(3);
+
       await client.query("reset role");
 
       // Rotating keeps the old secret signing during the overlap.
@@ -258,10 +262,12 @@ describe.skipIf(!live)("webhooks", () => {
         ).rows[0]!.n;
 
       expect(await vaultIds()).toBe(1);
+
       await client.query(
         "delete from better_supabase.webhook_endpoints where id = $1",
         [doomed],
       );
+
       expect(await vaultIds()).toBe(0);
 
       const { http, sent } = fakeHttp({
@@ -386,6 +392,7 @@ describe.skipIf(!live)("webhooks", () => {
         "update better_supabase.webhook_deliveries set available_at = now() where status = 'retrying'",
       );
       const second = await webhooks.deliver();
+
       expect(second).toMatchObject({ succeeded: 2, dead: 1, disabled: 1 });
       expect(
         await s.value(
@@ -406,16 +413,19 @@ describe.skipIf(!live)("webhooks", () => {
         "insert into better_supabase.webhook_deliveries (tenant_id, endpoint_id, event_type) values ($1, $2, 'late')",
         [organization, all],
       );
+
       expect(await webhooks.deliver()).toMatchObject({ succeeded: 0 });
       expect(
         await s.value(
           "(select status from better_supabase.webhook_deliveries where event_type = 'late')",
         ),
       ).toBe("canceled");
+
       await client.query(
         "update better_supabase.webhook_endpoints set enabled = true where id = $1",
         [all],
       );
+
       expect(
         await s.value(
           "(select coalesce(first_failed_at::text, 'null') || '/' || coalesce(disabled_at::text, 'null') from better_supabase.webhook_endpoints where id = $1)",
@@ -429,13 +439,16 @@ describe.skipIf(!live)("webhooks", () => {
       );
 
       await s.as("owner");
+
       expect(
         await s.value("better_supabase.redeliver_webhook($1)", [dead]),
       ).toBe(dead);
       expect(
         await s.hint("select better_supabase.redeliver_webhook($1)", [dead]),
       ).toBe("WEBHOOK_DELIVERY_IN_PROGRESS");
+
       await s.as("service");
+
       expect(await webhooks.deliver()).toMatchObject({ succeeded: 1 });
 
       // A worker that died on the last attempt still used it up.
@@ -443,6 +456,7 @@ describe.skipIf(!live)("webhooks", () => {
         "insert into better_supabase.webhook_deliveries (tenant_id, endpoint_id, event_type, status, attempt, lease_expires_at) values ($1, $2, 'crashed', 'delivering', 8, now() - interval '1 minute')",
         [organization, organizations],
       );
+
       expect(await webhooks.deliver()).toMatchObject({ succeeded: 0 });
       expect(
         await s.value(
@@ -476,6 +490,7 @@ describe.skipIf(!live)("webhooks", () => {
       );
 
       const deadLetters = await count("status = 'dead'");
+
       expect(deadLetters).toBeGreaterThan(0);
       expect(
         await s.value<number>("better_supabase.purge_webhook_deliveries()"),
@@ -536,6 +551,7 @@ describe.skipIf(!live)("webhooks", () => {
       );
 
       const ref = { provider: "vault", secret: "hec", tenant: organization };
+
       expect(
         await s.hint(
           `insert into better_supabase.webhook_endpoints (tenant_id, name, url, event_types, credential_ref)
@@ -699,6 +715,7 @@ describe.skipIf(!live)("webhooks", () => {
 
       // A member can't read the endpoint, so it answers as missing.
       await s.as("member");
+
       expect(
         await s.hint("select better_supabase.update_webhook_endpoint($1, $2)", [
           created.id,
@@ -713,6 +730,7 @@ describe.skipIf(!live)("webhooks", () => {
 
       await s.as("owner");
       await webhooks.deleteEndpoint(created.id).orThrow();
+
       expect(await webhooks.listEndpoints(organization).orThrow()).toEqual([]);
       expect(
         await s.hint("select better_supabase.delete_webhook_endpoint($1)", [

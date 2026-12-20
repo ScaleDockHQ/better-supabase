@@ -65,8 +65,11 @@ describe("embedWith", () => {
     });
 
     const embedder = embedWith(model, { providerOptions: { openai: {} } });
+
     expect(embedder.model).toBe("openai/text-embedding-3-small");
+
     const signal = new AbortController().signal;
+
     expect(embedder.apiVersion).toBe(2);
     expect(
       (await embedder.embed(["ab", "abc"], { signal })).embeddings,
@@ -104,7 +107,9 @@ describe("rerankWith", () => {
       ["c", 0.9],
       ["a", 0.4],
     ]);
+
     const one = [hit("a", 0)];
+
     expect(await rerankWith(model)("q", one)).toBe(one);
   });
 });
@@ -142,8 +147,11 @@ describe("searchTool", () => {
     const { knowledge, search } = fakeKnowledge([hit("a", 1), hit("b", 0)]);
     const onHits = vi.fn();
     const searchKnowledge = searchTool(knowledge, "org", { k: 3, onHits });
+
     expect(searchKnowledge.description).toContain("knowledge base");
+
     const output = await searchKnowledge.execute?.({ query: "refunds" }, call);
+
     expect(output).toEqual({
       results: [
         { id: "a#1", title: "Doc a", content: "a chunk 1" },
@@ -185,6 +193,7 @@ describe("searchTool", () => {
     });
 
     const { knowledge: failing } = fakeKnowledge("fail");
+
     await expect(
       searchTool(failing, "org").execute?.(
         { query: "q" },
@@ -260,6 +269,7 @@ describe("supabaseEmbed", () => {
       },
     });
     const embedder = supabaseEmbed();
+
     expect(embedder.model).toBe("supabase/gte-small");
     expect(await embedder.embed(["abc", "de"])).toEqual({
       embeddings: [
@@ -267,7 +277,9 @@ describe("supabaseEmbed", () => {
         [2, 0.5],
       ],
     });
+
     await embedder.embed(["x"]);
+
     expect(models).toEqual(["gte-small"]);
     expect(run).toHaveBeenCalledWith("abc", {
       mean_pool: true,
@@ -279,7 +291,9 @@ describe("supabaseEmbed", () => {
     await expect(supabaseEmbed().embed(["a"])).rejects.toThrow(
       "Supabase Edge Functions",
     );
+
     const session = { run: async () => "nope" };
+
     await expect(
       supabaseEmbed({ model: "other", session }).embed(["a"]),
     ).rejects.toThrow("no vector for other");
@@ -305,8 +319,11 @@ describe("embedWith dimensions and single values", () => {
 
     const embedder = embedWith(model, { dimensions: 2 });
     const one = await embedder.embed(["a"]);
+
     expect(one.embeddings).toEqual([[1, 2]]);
+
     await embedder.embed(["a", "b"]);
+
     expect(seen).toEqual([
       { values: ["a"], dimensions: 2 },
       { values: ["a", "b"], dimensions: 2 },
@@ -380,13 +397,17 @@ describe("embeddingCacheMiddleware", () => {
     });
 
     const first = await embedMany({ model, values: ["a", "bb"] });
+
     expect(first.embeddings).toEqual([[1], [2]]);
+
     const second = await embedMany({ model, values: ["bb", "ccc", "a"] });
+
     expect(second.embeddings).toEqual([[2], [3], [1]]);
     expect(calls).toEqual([["a", "bb"], ["ccc"]]);
     expect(new Set(keys).size).toBe(3);
 
     const third = await embed({ model, value: "a" });
+
     expect(third.embedding).toEqual([1]);
     expect(calls).toHaveLength(2);
   });
@@ -410,6 +431,7 @@ describe("embeddingCacheMiddleware", () => {
     await embed({ model: wrap("o1"), value: "a" });
     await embed({ model: wrap("o2"), value: "a" });
     await embed({ model: wrap("o1"), value: "a", dimensions: 8 });
+
     expect(new Set(keys).size).toBe(3);
   });
 });

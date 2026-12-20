@@ -174,6 +174,7 @@ describe.skipIf(!live)("notifications", () => {
       };
 
       await s.as("member");
+
       expect(
         await s.hint("select better_supabase.notify($1)", [
           { ...task, recipients: [USERS.owner] },
@@ -195,11 +196,14 @@ describe.skipIf(!live)("notifications", () => {
         );
 
       await s.as("member");
+
       expect(await follow(USERS.watcher, "participating", true)).toBe(
         "NOTIFICATION_FORBIDDEN",
       );
       expect(await follow(USERS.member, "ignore", false)).toBe("no error");
+
       await s.as("owner");
+
       expect(await follow(USERS.watcher, "participating", false)).toBe(
         "NOTIFICATION_FORBIDDEN",
       );
@@ -215,6 +219,7 @@ describe.skipIf(!live)("notifications", () => {
         [USERS.member]: "ignore",
         [USERS.watcher]: "participating",
       });
+
       await client.query("rollback to savepoint follow");
 
       // The actor and non-members are left out; the key makes it idempotent.
@@ -306,6 +311,7 @@ describe.skipIf(!live)("notifications", () => {
           watchers: false,
         }),
       ).toBeNull();
+
       await client.query("rollback to savepoint composers");
 
       const third = await s.notify({
@@ -378,7 +384,9 @@ describe.skipIf(!live)("notifications", () => {
           ["approval.requested"],
         ]),
       ).toEqual({ unread: 2, actionable: 1, actionable_subjects: 1 });
+
       const [latest] = inbox as unknown as { id: string }[];
+
       expect(
         await s.value("better_supabase.mark_notifications_read($1)", [
           [latest!.id],
@@ -406,6 +414,7 @@ describe.skipIf(!live)("notifications", () => {
 
       // Clients read only their own rows and can't write events.
       await client.query("set local role authenticated");
+
       expect(
         await s.value(
           "(select count(*)::int from better_supabase.notification_recipients)",
@@ -416,6 +425,7 @@ describe.skipIf(!live)("notifications", () => {
           "insert into better_supabase.notification_events (type) values ('spoof')",
         ),
       ).toBe("42501");
+
       await client.query("reset role");
 
       // A worker claims the email delivery with the address, then completes it.
@@ -435,10 +445,12 @@ describe.skipIf(!live)("notifications", () => {
           "better_supabase.claim_notification_deliveries('email')",
         ),
       ).toEqual([]);
+
       await client.query(
         "select better_supabase.complete_notification_delivery($1, 'sent', 'resend', 'msg_1')",
         [claimed[0]!.delivery_id],
       );
+
       expect(
         await s.value(
           "(select status || '/' || provider_message_id from better_supabase.notification_deliveries where id = $1)",
@@ -470,10 +482,12 @@ describe.skipIf(!live)("notifications", () => {
         ),
       ).toBe(true);
       expect(await s.value<unknown[]>(claimRetry)).toEqual([]);
+
       await client.query(
         "update better_supabase.notification_deliveries set next_attempt_at = now() - interval '1 second' where id = $1",
         [id],
       );
+
       expect(await s.value<unknown[]>(claimRetry)).toHaveLength(1);
       expect(
         await s.value(
@@ -487,6 +501,7 @@ describe.skipIf(!live)("notifications", () => {
         "update better_supabase.notification_deliveries set status = 'pending', attempted_at = now() - interval '1 hour' where id = $1",
         [id],
       );
+
       expect(await s.value<unknown[]>(claimRetry)).toEqual([]);
       expect(
         await s.value(
@@ -496,6 +511,7 @@ describe.skipIf(!live)("notifications", () => {
       ).toBe("failed/The lease ran out on the last attempt");
 
       await s.as("owner");
+
       expect(
         await s.value(
           "better_supabase.resolve_notifications('approval.requested', 'task', 't1', $1)",
@@ -521,6 +537,7 @@ describe.skipIf(!live)("notifications", () => {
       await client.query(
         "update better_supabase.notification_events set created_at = now() - interval '100 days'",
       );
+
       expect(
         await s.value<number>("better_supabase.purge_notifications()"),
       ).toBeGreaterThanOrEqual(2);
@@ -577,6 +594,7 @@ describe.skipIf(!live)("notifications", () => {
       };
 
       const first = await s.notify(keyed);
+
       expect(first).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
       );
@@ -596,6 +614,7 @@ describe.skipIf(!live)("notifications", () => {
         [legacy, organization],
       );
       await s.as("owner");
+
       expect(await s.notify({ ...keyed, key: "task-2" })).toBe(legacy);
       expect(await s.recipients(legacy)).toEqual([USERS.member]);
     } finally {
@@ -807,7 +826,9 @@ describe.skipIf(!live)("notifications", () => {
         .orThrow();
 
       expect(stored!.recipients).toEqual([USERS.member]);
+
       const id = stored!.id;
+
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
 
       await s.as("member");
@@ -854,10 +875,13 @@ describe.skipIf(!live)("notifications", () => {
         text: { title: "Assigned: Paint" },
         actor: { id: USERS.owner },
       });
+
       await s.as("owner");
+
       expect(await notifications.get({ id: item!.id }).orThrow()).toBeNull();
 
       await s.as("service");
+
       expect(await notifications.deliver()).toEqual({
         sent: 1,
         skipped: 0,
@@ -1019,6 +1043,7 @@ describe.skipIf(!live)("notifications", () => {
       ).toEqual({ unread: 4, actionable: 2, actionableSubjects: 1 });
 
       const fence = second.items[0]!;
+
       expect(fence.summary).toBe("Fence");
       expect(
         await notifications.markRead({ ids: [fence.id] }).orThrow(),
@@ -1036,7 +1061,9 @@ describe.skipIf(!live)("notifications", () => {
       expect(
         await notifications.markUnread({ ids: [fence.id] }).orThrow(),
       ).toEqual({ count: 0, items: [] });
+
       await s.as("outsider");
+
       expect(
         await notifications.markUnread({ ids: [fence.id] }).orThrow(),
       ).toEqual({ count: 0, items: [] });
@@ -1052,11 +1079,14 @@ describe.skipIf(!live)("notifications", () => {
       });
 
       await s.as("member");
+
       expect(await notifications.dismiss([fence.id]).orThrow()).toMatchObject({
         count: 1,
         items: [{ id: fence.id }],
       });
+
       await s.as("owner");
+
       expect(
         await notifications
           .resolve({
@@ -1066,6 +1096,7 @@ describe.skipIf(!live)("notifications", () => {
           })
           .orThrow(),
       ).toEqual({ count: 2, items: [] });
+
       await s.as("member");
 
       const settled = await notifications
@@ -1169,7 +1200,9 @@ describe.skipIf(!live)("notifications", () => {
           tenant: organization,
         },
       ]);
+
       await s.as("outsider");
+
       expect(await notifications.subscriptions().orThrow()).toEqual([]);
       expect(await notifications.preferences().orThrow()).toEqual([]);
     } finally {

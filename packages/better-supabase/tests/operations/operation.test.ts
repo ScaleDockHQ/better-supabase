@@ -245,11 +245,13 @@ describe("defineOperation and projections (O1, O7)", () => {
     });
 
     const action = operationAction(opA);
+
     expect(action.method).toBe("POST");
     expect(action.path).toBe("/inventory/adjust");
     expect(action.permission).toBe("inventory.manage");
 
     const auto = operationActionSpec(opA);
+
     expect(auto.kind).toBe("inventory.adjust");
 
     const projected = operationTools([opA, opB], {
@@ -317,6 +319,7 @@ describe("defineOperation and projections (O1, O7)", () => {
     });
 
     const res = await runOperation(op, { bad: true });
+
     expect(res).toMatchObject({ ok: false, error: { kind: "validation" } });
   });
 
@@ -414,6 +417,7 @@ describe("defineOperation and projections (O1, O7)", () => {
     } as never;
 
     const toolPrimitive = await tool.run("raw", fakeToolCtx);
+
     expect(toolPrimitive).not.toMatchObject({ isError: true });
 
     const toolBlankKey = await tool.run(
@@ -431,6 +435,7 @@ describe("defineOperation and projections (O1, O7)", () => {
     expect(toolWithKey).not.toMatchObject({ isError: true });
 
     const toolFail = await tool.run({ fail: true }, fakeToolCtx);
+
     expect(toolFail).toMatchObject({ isError: true });
 
     // operationAction: options.status, id fallback, query fallback, context, error.
@@ -480,6 +485,7 @@ describe("defineOperation and projections (O1, O7)", () => {
 
     // Missing db.rpc
     const noDb = await adjust.handler({}, {});
+
     expect(noDb).toMatchObject({ ok: false, error: { kind: "unexpected" } });
 
     // Success with idempotencyKey + expectedVersion
@@ -502,10 +508,12 @@ describe("defineOperation and projections (O1, O7)", () => {
 
     // DbError response triggers operationHooks
     const dbErrRes = await adjust.handler({ quantity: 1 }, { db: { rpc } });
+
     expect(dbErrRes).toMatchObject({ ok: false, error: { kind: "conflict" } });
 
     // Object with message
     const objErrRes = await adjust.handler({ quantity: 1 }, { db: { rpc } });
+
     expect(objErrRes).toMatchObject({
       ok: false,
       error: { kind: "unexpected", message: "pg boom" },
@@ -513,6 +521,7 @@ describe("defineOperation and projections (O1, O7)", () => {
 
     // Non-object error
     const strErrRes = await adjust.handler({ quantity: 1 }, { db: { rpc } });
+
     expect(strErrRes).toMatchObject({
       ok: false,
       error: { kind: "unexpected" },

@@ -121,6 +121,7 @@ describe("collections block", () => {
       organizationId: "o",
       input: { name: "x", subjectType: "company" },
     });
+
     expect(t.calls[0]?.[1]).toMatchObject({ scope: "user", team: null });
 
     const renamed = await collections
@@ -134,8 +135,10 @@ describe("collections block", () => {
       archived: true,
     });
     expect(renamed.archivedAt?.toString()).toBe("2026-10-15T09:00:00Z");
+
     await collections.rename({ id: "c1", input: { description: null } });
     await collections.rename({ id: "c1", input: { description: "z" } });
+
     expect(t.calls.slice(1, 4).map(([, args]) => args)).toEqual([
       { collection: "c1", name: "y", description: null },
       { collection: "c1", name: null, description: "" },
@@ -148,11 +151,13 @@ describe("collections block", () => {
         (list) => list.archived,
       ),
     ).toEqual([false, true]);
+
     await collections.list({
       organizationId: "o",
       subjectType: "company",
       includeArchived: true,
     });
+
     expect(t.calls[6]?.[1]).toEqual({
       tenant: "o",
       subject_type: "company",
@@ -214,6 +219,7 @@ describe("collections block", () => {
     });
 
     const collections = createCollections({ transport: t });
+
     expect(
       await collections.add({ id: "c1", subjectIds: ["a", "b"] }).orThrow(),
     ).toEqual({ added: ["a"] });
@@ -242,6 +248,7 @@ describe("collections block", () => {
     ).toBe(false);
 
     const first = await collections.entries({ id: "c1", limit: 2 }).orThrow();
+
     expect(first.next).toEqual({ rank: "k", subjectId: "b" });
     expect(first.items[0]).toMatchObject({ title: "Company a", addedBy: "u1" });
     expect(first.items[0]?.url).toBeUndefined();
@@ -274,6 +281,7 @@ describe("collections block", () => {
 
   it("reads an empty add result as nothing added", async () => {
     const t = transport({ create_collection_entries: () => null });
+
     expect(
       await createCollections({ transport: t })
         .add({ id: "c1", subjectIds: [] })
@@ -313,7 +321,9 @@ describe("collections block", () => {
 
     expect(stars[1]?.title).toBeUndefined();
     expect(t.calls[2]?.[1]).toEqual({ tenant: "o", subject_type: "deal" });
+
     await collections.starred({ organizationId: "o" });
+
     expect(t.calls[3]?.[1]).toEqual({ tenant: "o", subject_type: null });
     expect(
       await collections
@@ -401,6 +411,7 @@ describe("collections block", () => {
       });
 
       await collections.saveForLater({ organizationId: "o", subject: message });
+
       expect(t.calls[1]?.[1]).toMatchObject({ note: null, remind_at: null });
 
       const page = await collections
@@ -448,7 +459,9 @@ describe("collections block", () => {
         "complete_saved_item",
         { item: "s1", completed: true },
       ]);
+
       await collections.completeSaved({ id: "s1", completed: false });
+
       expect(t.calls[5]?.[1]).toEqual({ item: "s1", completed: false });
       expect(await collections.removeSaved("s1").orThrow()).toBe(false);
       expect(t.calls[6]).toEqual(["delete_saved_item", { item: "s1" }]);
@@ -474,6 +487,7 @@ describe("collections block", () => {
       });
 
       const items = await collections.remindDue({ limit: 10 }).orThrow();
+
       expect(t.calls[0]).toEqual(["remind_due_saved_items", { max_rows: 10 }]);
       expect(items[0]?.remindedAt).toEqual(
         Temporal.Instant.from("2026-10-23T09:00:05Z"),
@@ -502,6 +516,7 @@ describe("collections block", () => {
       ]);
 
       await createCollections({ transport: t }).remindDue().orThrow();
+
       expect(t.calls[1]?.[1]).toEqual({ max_rows: null });
       expect(sent).toHaveLength(2);
     });

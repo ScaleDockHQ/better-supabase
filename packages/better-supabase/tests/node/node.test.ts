@@ -180,7 +180,9 @@ describe("toExpress", () => {
     expect(conflict.headers.get("content-type")).toBe(
       "application/problem+json",
     );
+
     const boom = await fetch(`${url}/boom`, { headers: await bearer("admin") });
+
     expect(await boom.text()).toBe("unhandled");
   });
 
@@ -256,7 +258,9 @@ describe("toFastify", () => {
       await (await fetch(url, { headers: await bearer("admin") })).text(),
     ).toBe("admin");
     expect(seen.kind).toBe("user");
+
     const refused = await fetch(url, { headers: await bearer("member") });
+
     expect(refused.status).toBe(403);
   });
 
@@ -362,11 +366,13 @@ describe("toKoa", () => {
     await expect(
       toKoa(entries)(ctx, () => Promise.reject(new Error("boom"))),
     ).rejects.toThrow("boom");
+
     const refusing = fakeKoa(ctx.req, ctx.res);
     await toKoa([withBetterSupabase(server, { allow: ["user"] })])(
       refusing,
       () => Promise.resolve(),
     );
+
     expect(refusing.status).toBe(401);
   });
 });

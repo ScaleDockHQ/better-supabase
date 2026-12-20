@@ -98,6 +98,7 @@ describe("gen", () => {
 
     const config = configure({ gen: { generators: [tables] } });
     const files = await renderFiles(config, snapshot);
+
     expect(files.map((file) => file.path)).toEqual([
       "src/db/database.types.ts",
       "src/db/generated.ts",
@@ -183,13 +184,16 @@ describe("gen", () => {
       runGen({ config, env: {}, check, snapshot });
 
     const first = await gen(false);
+
     expect(first.code).toBe(0);
     expect(first.output).toMatch(
       new RegExp(
         `^Created src/db/database.types.ts\\nCreated src/db/generated.ts\\nCreated src/db/generated.meta.js\\nCreated src/db/generated.meta.d.ts\\nCreated ${READ_SET_FILE}\\nGenerated \\d+ tables.(\\nNotice: [^\\n]*)*$`,
       ),
     );
+
     const sql = await readFile(join(root, READ_SET_FILE), "utf-8");
+
     expect(sql).toContain(
       "create or replace function public.rs_chrome(p jsonb)",
     );
@@ -210,6 +214,7 @@ describe("gen", () => {
       sql.replace("rs_chrome", "rs_other"),
     );
     const stale = await gen(true);
+
     expect(stale).toMatchObject({
       code: 1,
       error: `Generated files are out of date:\n  ${READ_SET_FILE}\nRun \`better-supabase gen\`.`,
@@ -237,6 +242,7 @@ describe("gen", () => {
     );
 
     const result = await runGen({ config, env: {}, check: false, snapshot });
+
     expect(result.code).toBe(0);
     expect(
       await readFile(
@@ -280,6 +286,7 @@ describe("gen", () => {
     expect(existsSync(join(root, path!))).toBe(true);
 
     await writeFile(join(root, path!), "-- emptied\n");
+
     expect(await gen(true)).toMatchObject({
       code: 1,
       error: `Generated files are out of date:\n  ${path!}\nRun \`better-supabase gen\`.`,
@@ -327,6 +334,7 @@ describe("gen", () => {
 
     await renderFiles(config, snapshot);
     const customers = model?.tables.find((table) => table.name === "customers");
+
     expect(customers?.key).toBe("customers");
     expect(
       customers?.columns.find((column) => column.db === "metadata"),
@@ -467,6 +475,7 @@ describe("gen", () => {
     );
 
     await runGen({ config: configure({}), env: {}, check: false, snapshot });
+
     expect(existsSync(join(root, "src/db/orphan.ts"))).toBe(false);
     expect(existsSync(join(root, "src/db/mine.ts"))).toBe(true);
   });
@@ -484,8 +493,11 @@ describe("gen", () => {
     }
 
     const check = await runGen({ config, env: {}, check: true, snapshot });
+
     expect(check.code).toBe(0);
+
     const again = await runGen({ config, env: {}, check: false, snapshot });
+
     expect(again.output).toMatch(/^No changes/);
     expect(await readFile(join(root, files[1]!.path), "utf-8")).toContain(
       "\r\n",
@@ -518,6 +530,7 @@ describe("gen", () => {
 
     await rm(stamp);
     await runGen({ config: mapper, env: {}, check: false, snapshot });
+
     expect(existsSync(stamp)).toBe(false);
 
     await runGen({
@@ -526,6 +539,7 @@ describe("gen", () => {
       check: false,
       snapshot,
     });
+
     expect(await readFile(stamp, "utf-8")).not.toBe(key);
     expect(
       (await runGen({ config: mapper, env: {}, check: true, snapshot })).code,

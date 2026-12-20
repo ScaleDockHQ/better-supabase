@@ -49,6 +49,7 @@ describe.skipIf(!live)("project management recipe", () => {
           comment: { body: "Picked this up" },
         })
         .orThrow();
+
       expect(
         await stateMachine.transition({
           subject: { type: "task", id: subjectId },
@@ -58,12 +59,15 @@ describe.skipIf(!live)("project management recipe", () => {
       ).toMatchObject({ ok: true });
 
       await watchers.relay();
+
       expect(await received(s, member, subjectId)).toEqual([
         "comment.posted",
         "subject.moved",
         "subject.moved",
       ]);
+
       await s.client.query("reset role");
+
       expect(
         await s.rows(
           "select from_status, to_status, reason from better_supabase.status_history where subject_id = $1 order by from_status",

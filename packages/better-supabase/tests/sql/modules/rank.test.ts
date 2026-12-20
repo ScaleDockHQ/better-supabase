@@ -32,6 +32,7 @@ describe("rank module", () => {
 
   it("moves ranked subjects as the caller, after can_subject", () => {
     const sql = sqlOf(["rank"]);
+
     expect(sql).toMatch(
       /"move"\([^)]*\)\nreturns text\nlanguage plpgsql\nsecurity invoker/,
     );
@@ -48,6 +49,7 @@ describe("rank module", () => {
 
   it("checks that both neighbours share the tenant and the target group", () => {
     const sql = sqlOf(["rank"]);
+
     expect(sql).toContain("v_group := coalesce(move.to_group, v_group);");
     expect(sql).toContain(
       "if v_other_tenant is distinct from v_tenant or v_other_group is distinct from v_group then",
@@ -57,13 +59,16 @@ describe("rank module", () => {
 
   it("enqueues a rebalance only with the queue block", () => {
     expect(sqlOf(["rank"])).not.toContain("rank.rebalance");
+
     const sql = sqlOf(["rank", "queue"]);
+
     expect(sql).toContain("if length(v_key) > 24 then");
     expect(sql).toContain("queue => 'rank.rebalance'");
   });
 
   it("rebalances per tenant and group as the service role", () => {
     const sql = sqlOf(["rank"]);
+
     expect(sql).toContain(
       `row_number() over (partition by s."stage" order by s."rank" collate "C", s."id") as nth`,
     );

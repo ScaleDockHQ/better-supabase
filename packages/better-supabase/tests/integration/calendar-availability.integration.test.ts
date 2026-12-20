@@ -194,7 +194,9 @@ describe.skipIf(!live)("calendar availability in Postgres", () => {
     expect(invalid.ok ? undefined : invalid.error.hint).toBe(
       "CALENDAR_HOURS_INVALID",
     );
+
     await session.as(owner);
+
     expect(
       await calendar
         .setWorkingHours({
@@ -365,6 +367,7 @@ describe.skipIf(!live)("calendar availability in Postgres", () => {
     expect(refused.ok ? undefined : refused.error.hint).toBe(
       "CALENDAR_FORBIDDEN",
     );
+
     await session.as(ada);
 
     const long = await calendar.freeBusy({

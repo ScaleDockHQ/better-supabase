@@ -130,7 +130,9 @@ describe("scimHandler with a store", () => {
       userName: "ada@acme.test",
       active: true,
     });
+
     const body = (await response.json()) as Record<string, unknown>;
+
     expect(body[ENTERPRISE]).toEqual({ department: "Engineering" });
     expect(body["meta"]).toMatchObject({
       resourceType: "User",
@@ -160,6 +162,7 @@ describe("scimHandler with a store", () => {
     );
 
     const body = (await response.json()) as Record<string, unknown>;
+
     expect(queries.at(-1)?.filter).toBeDefined();
     expect(queries.at(-1)).toMatchObject({ startIndex: 1, count: 1 });
     expect(body).toMatchObject({ totalResults: 1, itemsPerPage: 1 });
@@ -221,8 +224,10 @@ describe("scimHandler with a store", () => {
     );
 
     expect(created.status).toBe(201);
+
     await handler(request("GET", "/Users/user-1"));
     const missing = await handler(request("DELETE", "/Users/nobody"));
+
     expect(missing.status).toBe(404);
     expect(entries).toEqual([
       {
@@ -284,6 +289,7 @@ describe("sqlScimStore and sqlScimSyncLog", () => {
       error: undefined,
       requestId: "req-2",
     });
+
     expect(calls).toEqual([
       [
         "better_supabase",
@@ -354,6 +360,7 @@ describe("scimHandler errors", () => {
   ])("rejects %s with 400", async (_name, path, body) => {
     const { store } = pushDownStore();
     const handler = scimHandler({ store, keys, basePath: "/scim/v2" });
+
     expect((await handler(request("POST", path, body))).status).toBe(400);
   });
 

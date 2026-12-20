@@ -170,6 +170,7 @@ describe.skipIf(!live)("rentals", () => {
 
       expect(quote.status).toBe("quote");
       expect(await rentals.confirm(quote.id).then(hint)).toBe("RENTAL_OVERLAP");
+
       await rentals.cancel({ rentalId: quote.id, reason: "Too early" });
 
       const free = await rentals

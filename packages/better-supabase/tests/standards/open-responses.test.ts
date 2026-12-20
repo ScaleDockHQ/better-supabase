@@ -106,6 +106,7 @@ describe("Open Responses 2026-04-24", () => {
     );
 
     const { error } = await response.json();
+
     expect(problems(schema("ErrorPayload"), error)).toEqual([]);
   });
 });

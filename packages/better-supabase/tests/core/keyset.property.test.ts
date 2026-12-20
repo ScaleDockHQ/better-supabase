@@ -323,8 +323,8 @@ const ids = (rows: readonly Row[]): Value[] =>
   rows.map((row) => row["id"] ?? null);
 
 describe("keyset pagination properties", () => {
-  it("visits every row once, in order, for any page size", () => {
-    assertProperty(
+  it("visits every row once, in order, for any page size", async () => {
+    await assertProperty(
       fc.property(table, fc.integer({ min: 1, max: 12 }), (input, size) => {
         const expected = input.rows.toSorted((a, b) =>
           compareRows(input.orderBy, a, b),
@@ -335,8 +335,8 @@ describe("keyset pagination properties", () => {
     );
   });
 
-  it("visits the rows in reverse under the reversed sort", () => {
-    assertProperty(
+  it("visits the rows in reverse under the reversed sort", async () => {
+    await assertProperty(
       fc.property(table, fc.integer({ min: 1, max: 12 }), (input, size) => {
         const forward = walk(input, size);
 
@@ -350,8 +350,8 @@ describe("keyset pagination properties", () => {
     );
   });
 
-  it("starts after the cursor row and skips no later row", () => {
-    assertProperty(
+  it("starts after the cursor row and skips no later row", async () => {
+    await assertProperty(
       fc.property(table, fc.nat(), (input, pick) => {
         const sorted = input.rows.toSorted((a, b) =>
           compareRows(input.orderBy, a, b),

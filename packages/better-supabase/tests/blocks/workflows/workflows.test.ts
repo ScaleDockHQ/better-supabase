@@ -63,6 +63,7 @@ function fake(replies: Record<string, Reply>) {
 describe("workflowRunOf", () => {
   it("reads a run, maps unknown statuses to running and rejects missing times", () => {
     const run = workflowRunOf(RUN);
+
     expect(run).toMatchObject({
       externalId: "wrun_1",
       status: "running",
@@ -114,11 +115,13 @@ describe("createWorkflows", () => {
       max: 10,
       before: "2026-02-01T00:00:00Z",
     });
+
     await workflows.runs
       .list({ tenant: "t1", definitionId: ["d1", "d2"] })
       .orThrow();
 
     await workflows.runs.list({ tenant: "t1", definitionId: "d1" }).orThrow();
+
     expect(calls[1]?.args).toMatchObject({ definition_ids: ["d1", "d2"] });
     expect(calls[2]?.args).toMatchObject({ definition_ids: ["d1"] });
     expect((await workflows.runs.get("r1").orThrow())?.id).toBe("r1");
@@ -148,7 +151,9 @@ describe("createWorkflows", () => {
       older_than: "60 seconds",
       batch: 5,
     });
+
     await workflows.runs.purge().orThrow();
+
     expect(calls.at(-1)?.args["older_than"]).toBeUndefined();
   });
 
@@ -178,9 +183,11 @@ describe("createWorkflows", () => {
       payload: { input: ["weekly"] },
       timezone: "Europe/Amsterdam",
     });
+
     await workflows.schedules
       .create({ name: "n", workflow: "w", cron: "@daily" })
       .orThrow();
+
     expect(calls[1]?.args).toMatchObject({
       payload: { input: [] },
       timezone: "UTC",
@@ -274,6 +281,7 @@ describe("createWorkflows", () => {
     });
 
     const workflows = createWorkflows({ transport });
+
     expect(
       await workflows.semaphores
         .acquire({ key: "k", holder: "h", options: { max: 2 } })
@@ -302,7 +310,9 @@ describe("createWorkflows", () => {
         .request({ key: "k", workflow: "w", singleton: true, input: [1] })
         .orThrow(),
     ).toEqual({ id: undefined, status: "dropped" });
+
     const start = vi.fn(async () => "wrun_2");
+
     expect(await workflows.admission.tick({ start }).orThrow()).toEqual({
       started: 1,
       failed: [],

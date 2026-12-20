@@ -115,6 +115,7 @@ describe.skipIf(!live)("the in-stack plan cache on a live stack", () => {
     expect(again.cache).toBe("hit");
     expect(printed(again)).toBe(printed(fresh));
     expect(printed(await run(false))).toBe(printed(fresh));
+
     previous = printed(fresh);
   }, 120_000);
 

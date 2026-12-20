@@ -122,6 +122,7 @@ describe.skipIf(!live)("imports under concurrent sessions", () => {
       expect(outcome).toMatchObject({ processed: 2, failed: 0 });
 
       await second.query("set lock_timeout = '300ms'");
+
       expect(
         await errorOf(
           second.query("select better_supabase.process_import_dry_run($1)", [
@@ -173,6 +174,7 @@ describe.skipIf(!live)("imports under concurrent sessions", () => {
         "select better_supabase.claim_import_chunk($1, 'customer', 0)",
         [run],
       );
+
       expect(
         await errorOf(
           client.query("select better_supabase.process_import_dry_run($1)", [
@@ -230,6 +232,7 @@ describe.skipIf(!live)("imports under concurrent sessions", () => {
 
       expect(rows).toHaveLength(2);
       expect(new Set(rows.map((row) => row.location)).size).toBe(1);
+
       await admin.query(
         "delete from better_supabase.stock_counts where id = any($1::uuid[])",
         [[one, two]],

@@ -275,6 +275,7 @@ describe("createLims", () => {
     });
 
     await lims.registerSample({ title: "Batch 42" }).orThrow();
+
     expect(seen).toEqual(["before", "after"]);
   });
 

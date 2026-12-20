@@ -40,6 +40,7 @@ describe.skipIf(!live)("signing-keys module", () => {
       expect(second).toMatchObject({ alg: "ES256", retired: first.kid });
 
       const jwks = await keys.jwks({ owner: OWNER }).orThrow();
+
       expect(new Set(jwks.keys.map((key) => key.kid))).toEqual(
         new Set([first.kid, second.kid]),
       );
@@ -50,15 +51,20 @@ describe.skipIf(!live)("signing-keys module", () => {
       expect(await keys.purge().orThrow()).toBe(0);
 
       await s.client.query("reset role");
+
       expect(
         await s.value<number>(
           "(select count(*)::int from vault.secrets where name like 'bs:signing:%' and name in ($1, $2))",
           [`bs:signing:${first.kid}`, `bs:signing:${second.kid}`],
         ),
       ).toBe(2);
+
       await s.client.query("set local role service_role");
+
       expect(await keys.remove(OWNER).orThrow()).toBe(2);
+
       await s.client.query("reset role");
+
       expect(
         await s.value<number>(
           "(select count(*)::int from vault.secrets where name in ($1, $2))",
@@ -77,6 +83,7 @@ describe.skipIf(!live)("signing-keys module", () => {
       await s.install(["signing-keys"]);
       const alice = await s.user("alice");
       await s.asRole(alice);
+
       expect(
         await s.hint(
           "select better_supabase.signing_jwks('organization', 'org-signing')",

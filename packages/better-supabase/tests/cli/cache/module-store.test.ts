@@ -32,6 +32,7 @@ describe("the disk module store", () => {
     const first = createDiskModuleStore(folder, "s1");
     setModuleRenderStore(first);
     const fresh = renderBlocks(names, {});
+
     expect(first.flush()).toBe(true);
 
     const second = createDiskModuleStore(folder, "s1");
@@ -55,11 +56,13 @@ describe("the disk module store", () => {
     setModuleRenderStore(createDiskModuleStore(folder, "s2"));
     const before = moduleRenderStats.hits;
     renderBlocks(["tasks"], {});
+
     expect(moduleRenderStats.hits - before).toBe(0);
 
     await writeFile(join(folder, "modules", "renders.json"), "{ nope");
     setModuleRenderStore(createDiskModuleStore(folder, "s1"));
     const damaged = moduleRenderStats.hits;
+
     expect(renderBlocks(["tasks"], {}).length).toBeGreaterThan(0);
     expect(moduleRenderStats.hits - damaged).toBe(0);
   });
@@ -69,13 +72,16 @@ describe("the disk module store", () => {
     renderBlocks(["tasks"], {});
     const before = moduleRenderStats.hits;
     renderBlocks(["tasks"], {});
+
     expect(moduleRenderStats.hits).toBeGreaterThan(before);
 
     setCacheEnabled(false);
     await installMemo(folder);
     const off = { ...moduleRenderStats };
     renderBlocks(["tasks"], {});
+
     expect(moduleRenderStats).toEqual(off);
+
     setCacheEnabled(true);
   });
 
@@ -91,6 +97,7 @@ describe("the disk module store", () => {
 
       const before = moduleRenderStats.misses;
       renderBlocks(all, {});
+
       expect(moduleRenderStats.misses).toBe(before);
     },
   );

@@ -13,12 +13,14 @@ const task = { from: entityNoun("work_item"), to: entityNoun("task") };
 describe("entityNames", () => {
   it("leaves identifiers alone without renames", () => {
     const names = entityNames();
+
     expect(names.renamed).toBe(false);
     expect(names.rename("create_work_item")).toBe("create_work_item");
   });
 
   it("renames every case form, singular and plural", () => {
     const names = entityNames([task]);
+
     expect(names.renamed).toBe(true);
     expect(names.rename("list_work_items")).toBe("list_tasks");
     expect(names.rename("work_item_id")).toBe("task_id");
@@ -57,6 +59,7 @@ describe("entityNames", () => {
 
   it("reverses a rename", () => {
     const names = entityNames([task]);
+
     expect(names.reverse("task_id")).toBe("work_item_id");
     expect(names.reverse("taskId")).toBe("workItemId");
     expect(names.reverse("tasks")).toBe("work_items");
@@ -64,6 +67,7 @@ describe("entityNames", () => {
 
   it("composes rename sets in one pass", () => {
     const names = composeNames(tenantNames("workspace"), entityNames([task]));
+
     expect(names.rename("work_item_organization_idx")).toBe(
       "task_workspace_idx",
     );
@@ -97,6 +101,7 @@ describe("keyed entities", () => {
 describe("tenantNames", () => {
   it("renames the tenant inside any identifier, lowercase forms only", () => {
     const names = tenantNames("workspace");
+
     expect(names.rename("create_organization")).toBe("create_workspace");
     expect(names.rename("organizations")).toBe("workspaces");
     expect(names.rename("member_organization_ids")).toBe(

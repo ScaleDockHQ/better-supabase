@@ -71,7 +71,9 @@ describe.skipIf(!live)("security-events module", () => {
       expect(await emit()).toMatchObject({ streams: 1, dispatched: 1 });
 
       await tx.setStatus({ id: stream.id, status: "paused" }).orThrow();
+
       expect(await emit()).toMatchObject({ held: 1 });
+
       await tx.setStatus({ id: stream.id, status: "enabled" }).orThrow();
 
       const deliveries = await s.client.query<{
@@ -148,6 +150,7 @@ describe.skipIf(!live)("security-events module", () => {
 
       expect(Object.keys(first.sets)).toHaveLength(1);
       expect(first.moreAvailable).toBe(true);
+
       const [jti, token] = Object.entries(first.sets)[0]!;
 
       const rx = createSsfReceiver({
@@ -195,6 +198,7 @@ describe.skipIf(!live)("security-events module", () => {
       await s.install(["security-events"]);
       await s.service();
       await s.client.query("set local role service_role");
+
       // Streams need a tenant unless appWideStreams is set.
       expect(
         await s.hint(
@@ -206,9 +210,11 @@ describe.skipIf(!live)("security-events module", () => {
           `select better_supabase.create_ssf_stream(gen_random_uuid(), 'rx', 'tenant-1', '{rx}', 'urn:ietf:rfc:8935', '{}', '{}', null, 'https://rx.example')`,
         ),
       ).toBe("SECURITY_EVENT_PUSH_UNAVAILABLE");
+
       await s.client.query("reset role");
       const alice = await s.user("alice");
       await s.asRole(alice);
+
       expect(await s.hint("select better_supabase.ssf_streams('rx')")).toMatch(
         /permission denied|SECURITY_EVENT_FORBIDDEN/,
       );

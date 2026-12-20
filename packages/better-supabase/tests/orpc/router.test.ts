@@ -145,12 +145,14 @@ describe("bsb.router", () => {
     const token = await signer.sign({ sub: "u1" });
 
     const list = await send("GET", "/customers?limit=1", undefined, token);
+
     expect(list.status).toBe(200);
     expect(await list.json()).toMatchObject({
       items: [{ id: "c1", name: "Acme" }],
     });
 
     const count = await send("POST", "/customers/count", {}, token);
+
     expect(count.status).toBe(200);
     expect(await count.json()).toBe(3);
   });
@@ -181,12 +183,14 @@ describe("bsb.router", () => {
     });
 
     const drafts = await send("POST", "/invoicing/drafts/list", [], token);
+
     expect(await drafts.json()).toEqual([{ id: "draft_1", total: 1 }]);
   });
 
   it("guards the caller and maps a DbError", async () => {
     const token = await signer.sign({ sub: "u1" });
     const anonymous = await send("POST", "/invoicing/create", { total: 5 });
+
     expect(anonymous.status).toBe(401);
 
     const refused = await send(

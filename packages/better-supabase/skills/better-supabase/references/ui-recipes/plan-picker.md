@@ -44,6 +44,8 @@ import type { PlanOption } from "../billing-queries";
 
 import { loadPlanCatalog, startCheckout } from "../billing-actions";
 
+const ZERO = 0n;
+
 async function getCatalog(): Promise<PlanCatalog<PlanOption>> {
   const result = await loadPlanCatalog({});
 
@@ -80,7 +82,7 @@ export function PlanPicker({
   });
 
   const price = (value: Money) =>
-    value.amount === 0n
+    value.amount === ZERO
       ? t("Free")
       : t("{price} per month", { price: formatMoney(value, locale) });
 

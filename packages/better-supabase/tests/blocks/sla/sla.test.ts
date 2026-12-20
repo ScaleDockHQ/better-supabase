@@ -271,6 +271,7 @@ describe("sla block", () => {
 
     const sla = createSla({ transport: t });
     const ticket = { type: "ticket", id: "t1" };
+
     expect(
       (await sla.start({ subject: ticket, priority: "urgent" }).orThrow())[0],
     ).toMatchObject({ subject: ticket, state: "paused", secondsLeft: 3600 });
@@ -281,7 +282,9 @@ describe("sla block", () => {
 
     expect(met[0]?.metAt).toBeDefined();
     expect(met[0]?.secondsLeft).toBeUndefined();
+
     await sla.clocks(ticket).orThrow();
+
     expect(await sla.check().orThrow()).toBe(2);
 
     const due = await sla
@@ -300,7 +303,9 @@ describe("sla block", () => {
       {},
       { start: "2026-10-16T14:00:00Z", minutes: 120, business: true },
     ]);
+
     await sla.start({ subject: ticket }).orThrow();
+
     expect(t.calls[5]?.[1]).toMatchObject({ priority: null });
   });
 
@@ -332,6 +337,7 @@ describe("sla block", () => {
         policyId: "p9",
       })
       .orThrow();
+
     expect(t.calls[0]).toEqual([
       "sla_priority_of",
       {

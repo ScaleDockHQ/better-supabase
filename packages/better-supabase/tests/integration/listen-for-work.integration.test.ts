@@ -58,6 +58,7 @@ describe.skipIf(!live)("listenForWork", () => {
       await new Promise((done) => {
         setTimeout(done, 200);
       });
+
       expect(drained).not.toHaveBeenCalled();
 
       await pool.query("select better_supabase.enqueue_job($1, $2)", [

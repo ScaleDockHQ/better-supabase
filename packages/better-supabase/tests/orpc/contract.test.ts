@@ -104,14 +104,18 @@ describe("a contract-first router under Hono", () => {
   it("serves the contract's routes with the caller in context", async () => {
     const token = await signer.sign({ sub: USER });
     const me = await call("/api/me", {}, token);
+
     expect(me.status).toBe(200);
     expect(await me.json()).toEqual({ id: USER });
+
     const found = await call("/api/customers/c1", {}, token);
+
     expect(await found.json()).toEqual({ id: "c1", name: "Acme" });
   });
 
   it("rejects an anonymous caller before the handler runs", async () => {
     const response = await call("/api/me");
+
     expect(response.status).toBe(401);
     expect(response.headers.get("content-type")).toBe(
       "application/problem+json",
@@ -129,6 +133,7 @@ describe("a contract-first router under Hono", () => {
   it("answers DbErrors with their status and Problem Details", async () => {
     const token = await signer.sign({ sub: USER });
     const missing = await call("/api/customers/missing", {}, token);
+
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({
       type: "about:blank",
@@ -139,6 +144,7 @@ describe("a contract-first router under Hono", () => {
     });
 
     const unmatched = await call("/api/nowhere", {}, token);
+
     expect(unmatched.status).toBe(404);
     expect(unmatched.headers.get("content-type")).toBe(
       "application/problem+json",
@@ -214,12 +220,14 @@ describe("a permission on one contract procedure", () => {
 
   it("runs the procedure when the authorizer allows the permission", async () => {
     const response = await call("GET");
+
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id: "c1", name: "user" });
   });
 
   it("refuses the procedure when the authorizer denies it", async () => {
     const response = await call("DELETE");
+
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
       status: 403,

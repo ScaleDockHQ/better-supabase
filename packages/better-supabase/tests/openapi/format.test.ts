@@ -85,6 +85,7 @@ describe("openapiFormat versions", () => {
 
   it("3.1 validates and carries 3.2 fields as x-oai extensions", () => {
     const { document, diagnostics } = api.openapi({ version: "3.1" });
+
     expect(valid(document, "openapi-3.1.json")).toEqual([]);
     expect(document["x-oai-$self"]).toBe("https://api.test/openapi.json");
     expect(document.servers).toEqual([
@@ -132,6 +133,7 @@ describe("openapiFormat versions", () => {
   it("3.1 documents webhooks with Standard Webhooks headers", () => {
     const { document } = api.openapi();
     const paid = document.webhooks?.["invoice.paid"];
+
     expect(paid).toMatchObject({
       post: {
         operationId: "onInvoicePaid",
@@ -155,6 +157,7 @@ describe("openapiFormat versions", () => {
 
   it("3.2 validates and uses the native fields", () => {
     const { document, diagnostics } = api.openapi({ version: "3.2" });
+
     expect(diagnostics).toEqual([]);
     expect(valid(document, "openapi-3.2.json")).toEqual([]);
     expect(document.$self).toBe("https://api.test/openapi.json");
@@ -185,6 +188,7 @@ describe("openapiFormat versions", () => {
 
   it("3.0 lowers schemas and leaves out what it cannot describe", () => {
     const { document, diagnostics } = api.openapi({ version: "3.0" });
+
     expect(document.openapi).toBe("3.0.4");
     expect(document).not.toHaveProperty("jsonSchemaDialect");
     expect(document).not.toHaveProperty("webhooks");
@@ -205,6 +209,7 @@ describe("openapiFormat versions", () => {
 
   it("3.3-preview adds Path Item security and the preview marker", () => {
     const { document, diagnostics } = api.openapi({ version: "3.3-preview" });
+
     expect(document.openapi).toBe("3.3.0");
     expect(document["x-better-supabase-preview"]).toBe(
       SPEC_PINS.openapi33Preview,
@@ -220,6 +225,7 @@ describe("openapiFormat versions", () => {
 
   it("hoists shared path parameters to the Path Item", () => {
     const { document } = api.openapi();
+
     expect(Object.keys(document.paths["/customers/{id}"] ?? {})).toEqual([
       "parameters",
       "get",
@@ -239,6 +245,7 @@ describe("openapiFormat versions", () => {
   it("only references components that exist", () => {
     for (const version of ["3.0", "3.1", "3.2", "3.3-preview"] as const) {
       const { document, diagnostics } = api.openapi({ version });
+
       expect(refsIn(document).length).toBeGreaterThan(10);
       expect(
         diagnostics.filter(
@@ -271,6 +278,7 @@ describe("openapiFormat: fragments and extend", () => {
     });
 
     const { document, diagnostics } = fragmented.openapi();
+
     expect(document.info.description).toBe("Added");
     expect(document.paths["/notes/{id}"]?.["get"]).toMatchObject({
       summary: "From extend",
@@ -320,6 +328,7 @@ describe("openapiFormat: security profiles", () => {
     };
 
     const preview = openapiFormat.lower(profileModel(), "3.3-preview", ctx);
+
     expect(preview.components.securitySchemes["agents"]).toMatchObject({
       type: "profile",
     });
@@ -331,6 +340,7 @@ describe("openapiFormat: security profiles", () => {
     expect(diagnostics).toEqual([]);
 
     const stable = openapiFormat.lower(profileModel(), "3.2", ctx);
+
     expect(stable.components.securitySchemes["agents"]).toBeUndefined();
     expect(stable.security).not.toContainEqual({ agents: [] });
     expect(stable.components).not.toHaveProperty("securityProfileRequirements");
@@ -454,6 +464,7 @@ describe("lowering", () => {
     );
 
     api.openapi({ version: "3.0" });
+
     expect(api.model.operations).toEqual(before);
   });
 });

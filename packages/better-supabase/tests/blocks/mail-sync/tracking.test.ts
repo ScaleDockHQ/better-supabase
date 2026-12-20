@@ -290,6 +290,7 @@ describe("createMailSync tracking", () => {
         draft: { to: [{ address: "bob@globex.test" }], subject: "Text" },
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "record_sent_mail",
@@ -475,12 +476,14 @@ describe("createMailSync tracking", () => {
     ).toEqual([
       { templateVersionId: "v1", sent: 3, opened: 2, clicked: 1, replied: 1 },
     ]);
+
     await mail
       .templateStats({
         organizationId: "org",
         since: Temporal.Instant.from(AT),
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "mail_template_stats",

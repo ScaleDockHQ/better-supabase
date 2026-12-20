@@ -206,6 +206,7 @@ describe("vercelSandboxes", () => {
     expect(sdk.calls.some(([call]) => call === "update")).toBe(false);
 
     await result.data?.session.run({ command: "true" });
+
     expect(registry.touched).toEqual(["row_1"]);
   });
 
@@ -326,6 +327,7 @@ describe("vercelSandboxes", () => {
     });
 
     await adapter.stop(row());
+
     expect(sdk.calls).toEqual([
       ["get", { name: "chat-chat_1" }],
       ["stop", "chat-chat_1"],

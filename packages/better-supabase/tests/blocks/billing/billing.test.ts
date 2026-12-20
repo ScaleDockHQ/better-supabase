@@ -89,6 +89,7 @@ describe("createBilling", () => {
     });
 
     const billing = createBilling({ ...t, schema: "app" });
+
     expect(
       await billing.portal({
         organizationId: "org",
@@ -172,6 +173,7 @@ describe("createBilling", () => {
         },
       })
       .orThrow();
+
     expect(t.stripeCalls.at(-1)).toMatchObject([
       "checkout.create",
       {
@@ -187,6 +189,7 @@ describe("createBilling", () => {
         },
       },
     ]);
+
     await billing
       .checkout({
         organizationId: "org",
@@ -198,6 +201,7 @@ describe("createBilling", () => {
       })
       .orThrow();
     const [, last] = t.stripeCalls.at(-1) as [string, { params: object }];
+
     expect(last.params).toMatchObject({
       mode: "payment",
       metadata: { organization_id: "org" },
@@ -211,6 +215,7 @@ describe("createBilling", () => {
     );
 
     const billing = createBilling({ transport: t.transport, stripe: t.stripe });
+
     expect(
       await billing.ensureCustomer({ organizationId: "org" }).orThrow(),
     ).toBe("cus_first");
@@ -251,6 +256,7 @@ describe("createBilling", () => {
     expect(
       await billing.syncSeats({ organizationId: "org" }).orThrow(),
     ).toEqual({ quantity: 3, previousQuantity: undefined, changed: false });
+
     item = {
       subscription: "sub",
       item: "si",
@@ -258,14 +264,17 @@ describe("createBilling", () => {
       quantity: 3,
       status: "active",
     };
+
     expect(
       await billing.syncSeats({ organizationId: "org" }).orThrow(),
     ).toMatchObject({ changed: false });
     expect(
       t.calls.find(([fn]) => fn === "billing_subscription_item")?.[1],
     ).toEqual({ tenant: "org", price: "price_seat" });
+
     item = { ...(item as object), quantity: 1 };
     await billing.syncSeats({ organizationId: "org" }).orThrow();
+
     expect(t.stripeCalls.at(-1)).toMatchObject([
       "items.update",
       { params: { quantity: 3, proration_behavior: "none" } },
@@ -290,7 +299,9 @@ describe("createBilling", () => {
     );
 
     const billing = createBilling(t);
+
     expect(await billing.cancelSubscription("org").orThrow()).toBeUndefined();
+
     item = {
       subscription: "sub_1",
       item: "si",
@@ -298,6 +309,7 @@ describe("createBilling", () => {
       quantity: 3,
       status: "active",
     };
+
     expect(await billing.cancelSubscription("org").orThrow()).toBe("sub_1");
     expect(cancelled).toEqual(["sub_1"]);
 
@@ -357,6 +369,7 @@ describe("createBilling", () => {
       },
     ]);
     const updates = t.stripeCalls.filter(([name]) => name === "items.update");
+
     expect(updates).toEqual([
       [
         "items.update",
@@ -593,6 +606,7 @@ describe("createBilling", () => {
         },
       })
       .orThrow();
+
     expect(t.seen).toEqual([
       {
         type: "billing.customer_linked",
@@ -658,6 +672,7 @@ describe("createBilling", () => {
         options: { plan: "pro", interval: "year", successUrl: "https://a" },
       })
       .orThrow();
+
     expect(t.stripeCalls.at(-1)).toMatchObject([
       "checkout.create",
       { params: { line_items: [{ price: "price_pro_year", quantity: 1 }] } },
@@ -738,6 +753,7 @@ describe("createBilling", () => {
         },
       })
       .orThrow();
+
     expect(t.stripeCalls.at(-1)).toMatchObject([
       "checkout.create",
       {
@@ -756,7 +772,9 @@ describe("createBilling", () => {
       { plan: "pro", billing_interval: undefined, variant: "annual-team" },
       { plan: "credits", billing_interval: undefined, variant: "5000" },
     ]);
+
     const before = t.stripeCalls.length;
+
     expect(
       await billing.checkout({
         organizationId: "org",
@@ -787,6 +805,7 @@ describe("createBilling", () => {
     });
 
     const billing = createBilling(t);
+
     expect(await billing.subscription("org").orThrow()).toEqual({
       id: "sub_1",
       items: [],
@@ -802,7 +821,9 @@ describe("createBilling", () => {
       "billing_all_subscriptions",
       { for_status: "active", max_rows: 10, before_created: 99 },
     ]);
+
     await billing.allSubscriptions().orThrow();
+
     expect(t.calls.at(-1)![1]).toEqual({
       for_status: undefined,
       max_rows: 100,
@@ -820,7 +841,9 @@ describe("createBilling", () => {
     expect(await invoices.allInvoices({ status: "open" }).orThrow()).toEqual([
       { organizationId: "org", customerId: "cus_1", row: { id: "in_1" } },
     ]);
+
     const none = createBilling(setup(() => null));
+
     expect(await none.allInvoices().orThrow()).toEqual([]);
     expect(await none.subscription("org").orThrow()).toBeUndefined();
     expect(await none.allSubscriptions().orThrow()).toEqual([]);
@@ -868,6 +891,7 @@ describe("createBilling", () => {
     );
 
     const billing = createBilling(t);
+
     expect(await billing.taxIds({ organizationId: "org" }).orThrow()).toEqual(
       [],
     );
@@ -895,6 +919,7 @@ describe("createBilling", () => {
       ["list", "cus_new", { limit: 100 }],
       ["delete", "cus_new", "txi_1"],
     ]);
+
     linked = "cus_1";
     const bare = createBilling(setup(() => "cus_1"));
 
@@ -936,6 +961,7 @@ describe("createBilling", () => {
     );
 
     const customers = await createBilling(t).allCustomers().orThrow();
+
     expect(
       customers.map((entry) => ({
         ...entry,
@@ -991,6 +1017,7 @@ describe("createBilling", () => {
     );
 
     const billing = createBilling(t);
+
     expect(
       await billing
         .taxIds({ organizationId: "org", options: { from: "sync" } })
@@ -1030,7 +1057,9 @@ describe("createBilling", () => {
       },
     ]);
     expect(t.calls).toEqual([["billing_tax_ids", { tenant: "org" }]]);
+
     const empty = createBilling(setup(() => null));
+
     expect(
       await empty
         .taxIds({ organizationId: "org", options: { from: "sync" } })
@@ -1075,6 +1104,7 @@ describe("createBilling", () => {
     );
 
     const billing = createBilling(t);
+
     expect(await billing.invoices({ organizationId: "org" }).orThrow()).toEqual(
       [{ id: "in_1", status: "open" }],
     );
@@ -1148,6 +1178,7 @@ describe("createBilling", () => {
     }
 
     const none = createBilling(setup(() => null));
+
     expect(
       await none.changePlan({ organizationId: "org", change: { price: "p" } }),
     ).toMatchObject({ ok: false, error: { hint: "BILLING_NO_SUBSCRIPTION" } });
@@ -1340,6 +1371,7 @@ describe("createBilling with customerAccounts", () => {
         options: { price: "price_1", successUrl: "https://a/ok" },
       })
       .orThrow();
+
     expect(
       t.stripeCalls.filter(([name]) => name === "accounts.create"),
     ).toHaveLength(1);
@@ -1382,6 +1414,7 @@ describe("createBilling with customerAccounts", () => {
         options: { price: "price_1", successUrl: "https://a" },
       })
       .orThrow();
+
     expect(t.stripeCalls.at(-1)).toMatchObject([
       "checkout.create",
       { customer: "cus_old" },
@@ -1405,6 +1438,7 @@ describe("createBilling with customerAccounts", () => {
     );
 
     t.rows["org"]!.customer = "cus_linked";
+
     expect(
       await billing.ensureCustomer({ organizationId: "org" }).orThrow(),
     ).toBe("cus_linked");
@@ -1586,6 +1620,7 @@ describe("customerAccounts edge cases", () => {
     );
 
     const failing = createBilling({ ...t, customerAccounts: true });
+
     expect(
       await failing.ensureCustomer({ organizationId: "org" }),
     ).toMatchObject({ ok: false });
@@ -1612,6 +1647,7 @@ describe("customerAccounts edge cases", () => {
     })
       .ensureAccount({ organizationId: "org" })
       .orThrow();
+
     expect(t.stripeCalls[0]?.[1]).toEqual({
       configuration: { customer: {} },
       dashboard: "none",
@@ -1622,6 +1658,7 @@ describe("customerAccounts edge cases", () => {
     await createBilling({ ...plain, customerAccounts: true })
       .ensureAccount({ organizationId: "org" })
       .orThrow();
+
     expect(plain.stripeCalls[0]?.[1]).toEqual({
       configuration: { customer: {} },
       metadata: { organization_id: "org" },
@@ -1634,6 +1671,7 @@ describe("customerAccounts edge cases", () => {
     await createBilling(t)
       .portal({ organizationId: "org", options: { returnUrl: "https://a" } })
       .orThrow();
+
     expect(t.stripeCalls.at(-1)).toEqual([
       "portal.create",
       { customer_account: "acct_1", return_url: "https://a" },
@@ -2270,6 +2308,7 @@ describe("createBilling admin calls", () => {
     await createBilling(t)
       .updateCustomer({ organizationId: "org", update: { name: "Acme" } })
       .orThrow();
+
     expect(t.stripeCalls.at(-1)).toEqual([
       "customers.update",
       { id: "cus_1", params: { name: "Acme" } },

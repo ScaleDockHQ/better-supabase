@@ -43,10 +43,14 @@ describe("remote handoffs", () => {
     const second = handOff(key(), snapshot);
 
     expect(takeHandoff(key())).toBe(snapshot);
+
     first();
     first();
+
     expect(takeHandoff(key())).toBe(snapshot);
+
     second();
+
     expect(takeHandoff(key())).toBeUndefined();
   });
 

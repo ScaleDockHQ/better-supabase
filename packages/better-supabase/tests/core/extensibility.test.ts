@@ -52,6 +52,7 @@ describe("betterSupabase.cache", () => {
       .orThrow();
     await db.tags.delete("t1").orThrow();
     await db.tags.list({ limit: 1 }).orThrow();
+
     expect(cache.invalidated).toEqual([
       { table: "tags", tables: ["tags"], ids: ["t1"], tenant: ACME },
       {
@@ -66,6 +67,7 @@ describe("betterSupabase.cache", () => {
     await db.tags
       .create({ id: "t2", name: "b", organizationId: ACME })
       .orThrow();
+
     expect(cache.invalidated).toHaveLength(2);
   });
 
@@ -88,6 +90,7 @@ describe("betterSupabase.cache", () => {
       .tags.create({ id: "t1", name: "a", organizationId: ACME });
 
     await Promise.resolve();
+
     expect(created.ok).toBe(true);
     expect(logger.messages).toEqual([
       'cache adapter "sync" failed',
@@ -187,8 +190,11 @@ describe("per-definition state", () => {
       const second = Object.create(Temporal) as typeof Temporal;
       createSupabase(schema, { logger, temporal: first });
       createSupabase(schema, { logger, temporal: first });
+
       expect(logger.messages).toEqual([]);
+
       createSupabase(schema, { logger, temporal: second });
+
       expect(logger.messages).toHaveLength(1);
       expect(logger.messages[0]).toMatch(/different `temporal` namespace/);
     } finally {
@@ -207,7 +213,9 @@ describe("defineRepository", () => {
     }));
 
     expect(tags.name).toBe("repository:tags");
+
     const db = base.use(tags).connect(echo());
+
     await expect(db.tags.named("a").orThrow()).resolves.toEqual({
       id: "t1",
       name: "a",
@@ -221,6 +229,7 @@ describe("defineRepository", () => {
     }));
 
     const clash = defineRepository(base, "tags", () => ({ list: () => 1 }));
+
     expect(() => base.use(scoped).use(clash)).toThrow(/already installed/);
     expect(() => base.use(clash).connect(echo()).tags).toThrow(
       /redefines "tags.list"/,
@@ -262,6 +271,7 @@ describe("pipeline consistency", () => {
       )
       .orThrow();
     await db.tags.list({ limit: 1 }).orThrow();
+
     expect(seen).toEqual([controller.signal, controller.signal, undefined]);
   });
 
@@ -320,6 +330,7 @@ describe("pipeline consistency", () => {
       .tags.list()
       .orThrow();
     await db.$withoutPlugins().tags.list().orThrow();
+
     expect(calls).toEqual(["trace"]);
     expect(() => db.$withoutPlugins({ keep: ["trcae"] })).toThrow(
       '$withoutPlugins({ keep }) names "trcae", which is not installed',
@@ -328,10 +339,13 @@ describe("pipeline consistency", () => {
 
   it("validates plugins in the constructor, not only in use()", () => {
     const plugin = definePlugin({ name: "twice" });
+
     expect(
       () => new BetterSupabase(createSupabase(schema).schema, [plugin, plugin]),
     ).toThrow('plugin "twice" is already installed');
+
     const future = { ...plugin, name: "future", apiVersion: 2 } as never;
+
     expect(
       () => new BetterSupabase(createSupabase(schema).schema, [future]),
     ).toThrow('plugin "future" targets plugin API v2');

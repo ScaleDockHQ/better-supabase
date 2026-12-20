@@ -107,6 +107,7 @@ const timeoutResult = {
 describe("single-row reads", () => {
   it("returns null from get with optional when nothing matches", async () => {
     const { db, select } = connect();
+
     expect(
       await db.customers.get({ id: "c1" }, { select: ["id"], optional: true }),
     ).toEqual(ok(null));
@@ -118,6 +119,7 @@ describe("single-row reads", () => {
 
   it("fails with not_found from get without optional", async () => {
     const { db } = connect();
+
     expect(await db.customers.get("c1")).toMatchObject({
       ok: false,
       error: { kind: "not_found", table: "customers" },
@@ -126,6 +128,7 @@ describe("single-row reads", () => {
 
   it("returns the row get finds", async () => {
     const { db } = connect(() => rowsOf([{ id: "a" }]));
+
     expect(
       await db.customers.get({ id: "a" }, { select: ["id"], optional: true }),
     ).toEqual(ok({ id: "a" }));
@@ -133,6 +136,7 @@ describe("single-row reads", () => {
 
   it("returns the only row a get filter matches and refuses several", async () => {
     const one = connect(() => rowsOf([{ id: "a" }]));
+
     expect(
       await one.db.customers.get(
         { where: { status: "lead" } },
@@ -140,14 +144,18 @@ describe("single-row reads", () => {
       ),
     ).toEqual(ok({ id: "a" }));
     expect(one.select(0)).toMatchObject({ limit: 2 });
+
     const none = connect();
+
     expect(
       await none.db.customers.get(
         { where: { status: "lead" } },
         { optional: true },
       ),
     ).toEqual(ok(null));
+
     const several = connect(() => rowsOf([{ id: "a" }, { id: "b" }]));
+
     expect(
       await several.db.customers.get(
         { where: { status: "lead" } },
@@ -189,6 +197,7 @@ describe("single-row reads", () => {
     ["offset", "10"],
   ] as const)("refuses %s %s", async (name, value) => {
     const { db, ops } = connect();
+
     expect(await db.customers.list({ [name]: value } as never)).toMatchObject({
       ok: false,
       error: {
@@ -205,6 +214,7 @@ describe("single-row reads", () => {
   it("accepts a limit and offset of zero", async () => {
     const { db, select } = connect();
     await db.customers.list({ limit: 0, offset: 0 }).orThrow();
+
     expect(select()).toMatchObject({ limit: 0, offset: 0 });
   });
 
@@ -226,6 +236,7 @@ describe("single-row reads", () => {
     await createSupabase(keyless)
       .connect(fake.executor)
       .tags.list({ select: ["id"] });
+
     expect(fake.select().orderBy).toEqual([]);
   });
 });
@@ -238,6 +249,7 @@ describe("count and aggregate", () => {
     ["estimated", "estimated"],
   ] as const)("counts with mode %s", async (mode, expected) => {
     const { db, select } = connect(() => rowsOf([], null));
+
     expect(
       await db.customers.count({
         where: { status: "lead" },
@@ -286,11 +298,13 @@ describe("count and aggregate", () => {
 
   it("passes count errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.count()).toEqual(timeoutResult);
   });
 
   it("rejects sorting an aggregate by a column outside groupBy", async () => {
     const { db, ops } = connect();
+
     expect(
       await db.customers.aggregate({
         groupBy: ["status"],
@@ -323,6 +337,7 @@ describe("count and aggregate", () => {
       ],
       limit: 3,
     });
+
     expect(select().orderBy).toEqual([
       { column: "*", direction: "desc", aggregate: "count" },
       { column: "id", direction: "desc", aggregate: "max" },
@@ -355,6 +370,7 @@ describe("count and aggregate", () => {
 
   it("returns empty aggregates when the database returns no row", async () => {
     const { db } = connect();
+
     expect(
       await db.customers.aggregate({ _count: true, _max: { name: true } }),
     ).toEqual(ok({ _count: 0, _max: { name: null } }));
@@ -362,6 +378,7 @@ describe("count and aggregate", () => {
 
   it("passes aggregate errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.aggregate({ _count: true })).toEqual(
       timeoutResult,
     );
@@ -371,6 +388,7 @@ describe("count and aggregate", () => {
 describe("create and createMany", () => {
   it("returns null without returning", async () => {
     const { db, op } = connect(() => rowsOf([], 1));
+
     expect(
       await db.tags.create(
         { organizationId: "o", name: "vip" },
@@ -386,6 +404,7 @@ describe("create and createMany", () => {
 
   it("returns null when no row comes back", async () => {
     const { db } = connect();
+
     expect(await db.tags.create({ organizationId: "o", name: "vip" })).toEqual(
       ok(null),
     );
@@ -393,6 +412,7 @@ describe("create and createMany", () => {
 
   it("passes create errors through", async () => {
     const { db } = connect(failing);
+
     expect(
       await db.customers.create({ organizationId: "o", name: "A" }),
     ).toEqual(timeoutResult);
@@ -403,6 +423,7 @@ describe("create and createMany", () => {
     [{ returning: false as const }, { count: 0 }],
   ])("skips the database for no rows (%j)", async (args, expected) => {
     const { db, ops } = connect();
+
     expect(await db.tags.create([], args)).toEqual(ok(expected));
     expect(ops).toHaveLength(0);
   });
@@ -428,6 +449,7 @@ describe("create and createMany", () => {
 
   it("returns the inserted rows", async () => {
     const { db, op } = connect(() => rowsOf([{ id: "t1" }]));
+
     expect(
       await db.tags.create([{ organizationId: "o", name: "a" }], {
         select: ["id"],
@@ -438,6 +460,7 @@ describe("create and createMany", () => {
 
   it("passes createMany errors through", async () => {
     const { db } = connect(failing);
+
     expect(
       await db.customers.create([{ organizationId: "o", name: "A" }]),
     ).toEqual(timeoutResult);
@@ -447,6 +470,7 @@ describe("create and createMany", () => {
 describe("update", () => {
   it("returns the updated row", async () => {
     const { db, op } = connect(() => rowsOf([{ id: "c1", name: "B" }]));
+
     expect(
       await db.customers.update(
         "c1",
@@ -463,6 +487,7 @@ describe("update", () => {
 
   it("returns null without returning when a row changed", async () => {
     const { db } = connect(() => rowsOf([], 1));
+
     expect(
       await db.customers.update("c1", { name: "B" }, { returning: false }),
     ).toEqual(ok(null));
@@ -539,6 +564,7 @@ describe("update", () => {
 
   it("passes update errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.update("c1", { name: "B" })).toEqual(
       timeoutResult,
     );
@@ -549,6 +575,7 @@ describe("update", () => {
     [null, 0],
   ])("update by filter returns the count (%s)", async (count, expected) => {
     const { db, op } = connect(() => rowsOf([], count));
+
     expect(
       await db.customers.update(
         { where: { status: "lead" } },
@@ -566,6 +593,7 @@ describe("update", () => {
 
   it("passes update-by-filter errors through", async () => {
     const { db } = connect(failing);
+
     expect(
       await db.customers.update(
         { where: {} },
@@ -579,6 +607,7 @@ describe("update", () => {
     "update refuses a where that filters nothing (%j)",
     async (where) => {
       const { db, ops } = connect();
+
       expect(
         await db.customers.update({ where: where as never }, { name: "B" }),
       ).toMatchObject({
@@ -597,6 +626,7 @@ describe("empty updates", () => {
   it("reads instead of writing for an update that sets no columns", async () => {
     const { db, ops } = connect(() => rowsOf([{ id: "c1" }]));
     const one = await db.customers.update("c1", {}, { select: ["id"] });
+
     expect(one).toMatchObject({ ok: true, data: { id: "c1" } });
 
     const many = await db.customers.update({ where: { id: "c1" } }, {});
@@ -613,6 +643,7 @@ describe("empty updates", () => {
     };
 
     const { db, ops } = connect(undefined, [idle]);
+
     expect(await db.customers.update("c1", {})).toMatchObject({
       ok: false,
       error: { kind: "invalid_request", table: "customers" },
@@ -629,6 +660,7 @@ describe("empty updates", () => {
     };
 
     const { db, ops } = connect(() => rowsOf([{ id: "c1" }]), [touch]);
+
     expect((await db.customers.update("c1", {})).ok).toBe(true);
     expect(ops).toHaveLength(1);
   });
@@ -659,6 +691,7 @@ describe("upsert and upsertMany", () => {
     ],
   ])("targets %s", async (_name, args, onConflict) => {
     const { db, op } = connect(() => rowsOf([{ id: "c1" }]));
+
     expect(
       await db.customers.upsert(
         { id: "c1", organizationId: "o", name: "A" },
@@ -693,6 +726,7 @@ describe("upsert and upsertMany", () => {
 
   it("returns null from upsert without returning or rows", async () => {
     const { db } = connect();
+
     expect(
       await db.customers.upsert(
         { organizationId: "o", name: "A" },
@@ -718,21 +752,27 @@ describe("upsert and upsertMany", () => {
       ],
       { onConflict: ["organizationId", "kvk"] },
     );
+
     expect(names()).toEqual(["A", "A2", "B", "C", "D"]);
+
     await db.tags.upsert([
       { id: 10, organizationId: "o", name: "b" },
       { id: 9, organizationId: "o", name: "a" },
     ] as never);
+
     expect(rows().map((row) => row["id"])).toEqual([9, 10]);
+
     await db.customers.create([
       { organizationId: "o", name: "Z" },
       { organizationId: "o", name: "Y" },
     ]);
+
     expect(names()).toEqual(["Z", "Y"]);
   });
 
   it("passes upsert errors through", async () => {
     const { db } = connect(failing);
+
     expect(
       await db.customers.upsert({ organizationId: "o", name: "A" }),
     ).toEqual(timeoutResult);
@@ -745,6 +785,7 @@ describe("upsert and upsertMany", () => {
     "upsertMany skips the database for no rows (%j)",
     async (args, expected) => {
       const { db, ops } = connect();
+
       expect(await db.tags.upsert([], args)).toEqual(ok(expected));
       expect(ops).toHaveLength(0);
     },
@@ -757,6 +798,7 @@ describe("upsert and upsertMany", () => {
     "upsertMany counts without returning (count %s)",
     async (count, expected) => {
       const { db, op } = connect(() => rowsOf([], count));
+
       expect(
         await db.tags.upsert([{ organizationId: "o", name: "a" }], {
           returning: false,
@@ -772,6 +814,7 @@ describe("upsert and upsertMany", () => {
 
   it("upsertMany returns the rows", async () => {
     const { db } = connect(() => rowsOf([{ id: "t1" }]));
+
     expect(await db.tags.upsert([{ organizationId: "o", name: "a" }])).toEqual(
       ok([{ id: "t1" }]),
     );
@@ -779,6 +822,7 @@ describe("upsert and upsertMany", () => {
 
   it("passes upsertMany errors through", async () => {
     const { db } = connect(failing);
+
     expect(
       await db.customers.upsert([{ organizationId: "o", name: "A" }]),
     ).toEqual(timeoutResult);
@@ -797,6 +841,7 @@ describe("delete", () => {
   ])("deletes by key and reads %s", async (_name, answer, outcome) => {
     const { db, op } = connect(answer);
     const result = await db.customers.delete("c1");
+
     expect(result.ok ? "deleted" : result.error.kind).toBe(outcome);
     expect(op()).toMatchObject({
       kind: "delete",
@@ -807,6 +852,7 @@ describe("delete", () => {
 
   it("refuses a null or undefined key without a request", async () => {
     const { db, ops } = connect();
+
     expect(await db.customers.delete(null as never)).toMatchObject({
       error: {
         kind: "invalid_request",
@@ -821,6 +867,7 @@ describe("delete", () => {
 
   it("passes delete errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.delete("c1")).toEqual(timeoutResult);
   });
 
@@ -834,6 +881,7 @@ describe("delete", () => {
     const { db, ops } = connect();
     // SAFETY: each case is a filter that matches every row.
     const { where } = args as { where: Record<string, never> };
+
     expect(await db.customers.delete({ where })).toEqual({
       ok: false,
       data: null,
@@ -852,6 +900,7 @@ describe("delete", () => {
     [null, 0],
   ])("delete by filter returns the count (%s)", async (count, expected) => {
     const { db, op } = connect(() => rowsOf([], count));
+
     expect(await db.customers.delete({ where: { status: "lead" } })).toEqual(
       ok({ count: expected }),
     );
@@ -864,6 +913,7 @@ describe("delete", () => {
 
   it("passes delete-by-filter errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.delete({ where: { status: "lead" } })).toEqual(
       timeoutResult,
     );
@@ -883,6 +933,7 @@ describe("offset pagination", () => {
     ],
   ])("rejects %s", async (_name, args, message) => {
     const { db, ops } = connect();
+
     expect((await db.customers.page(args as never)).error).toMatchObject({
       kind: "invalid_request",
       message,
@@ -930,6 +981,7 @@ describe("offset pagination", () => {
 
   it("passes errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.page({ size: 10 })).toEqual(timeoutResult);
   });
 
@@ -957,6 +1009,7 @@ describe("offset pagination", () => {
     ],
   ])("rejects %s", async (_name, args, message) => {
     const { db, ops } = connect();
+
     expect((await db.customers.page(args as never)).error).toMatchObject({
       kind: "invalid_request",
       message,
@@ -1006,6 +1059,7 @@ describe("cursor pagination", () => {
     ],
   ])("rejects %s", async (_name, args, message) => {
     const { db, ops } = connect();
+
     expect((await db.customers.page(args as never)).error).toMatchObject({
       kind: "invalid_request",
       message,
@@ -1115,6 +1169,7 @@ describe("cursor pagination", () => {
     };
 
     const isNull = col("archived_at", "is", null);
+
     // asc puts nulls last, so they follow every timestamp.
     expect(await whereAfter(["2026-01-01", "c2"], "asc")).toEqual({
       kind: "or",
@@ -1163,6 +1218,7 @@ describe("cursor pagination", () => {
 
   it("passes errors through", async () => {
     const { db } = connect(failing);
+
     expect(await db.customers.page({ size: 2, after: null })).toEqual(
       timeoutResult,
     );
@@ -1170,6 +1226,7 @@ describe("cursor pagination", () => {
 
   it("rejects a cursor that is not bound to a sort", async () => {
     const { db, ops } = connect();
+
     expect(
       (await db.customers.page({ size: 2, after: encodeCursor(["c2"]) })).error,
     ).toMatchObject({ kind: "invalid_request", message: "Invalid cursor" });
@@ -1301,6 +1358,7 @@ describe("plugins and options", () => {
     };
 
     const { db, ops } = connect(undefined, [plugin]);
+
     expect(await db.customers.list()).toEqual({
       ok: false,
       data: null,
@@ -1325,6 +1383,7 @@ describe("plugins and options", () => {
 
     const { db, ops } = connect(undefined, [plugin]);
     const result = await db.customers.delete({ where: { status: "lead" } });
+
     expect(result.error).toMatchObject({ kind: "unexpected", message: "bug" });
     expect(ops).toHaveLength(0);
   });
@@ -1384,6 +1443,7 @@ describe("plugins and options", () => {
         select: ["id"],
         audit: "x",
       } as never);
+
     expect(seen).toEqual([{ audit: "x" }, "upsert"]);
     expect(kinds).toEqual(["upsert"]);
   });
@@ -1411,11 +1471,13 @@ describe("plugins and options", () => {
     const db = betterSupabase.connect(fake.executor);
 
     await db.customers.create({ organizationId: "o", name: "A" });
+
     expect(keys).toEqual([[{ id: "c1" }]]);
     expect(copies).toBe(0);
 
     betterSupabase.on("mutation", (event) => names.push(event.rows));
     await db.customers.create({ organizationId: "o", name: "A" });
+
     expect(names).toEqual([[{ id: "c1", organizationId: "o", name: "A" }]]);
     expect(copies).toBe(1);
   });
@@ -1425,6 +1487,7 @@ describe("plugins and options", () => {
     const controller = new AbortController();
     await db.customers.list({ signal: controller.signal });
     await db.customers.list({ signal: "nope" as never });
+
     expect(contexts[0]?.signal).toBe(controller.signal);
     expect(contexts[1]).not.toHaveProperty("signal");
   });
@@ -1438,15 +1501,18 @@ describe("write bounds and request options", () => {
       { status: "active" },
       { maxAffected: 5, count: "estimated" },
     );
+
     expect(op(0)).toMatchObject({
       kind: "update",
       maxAffected: 5,
       count: "estimated",
     });
+
     await db.customers.delete(
       { where: { status: "lead" } },
       { maxAffected: 0 },
     );
+
     expect(op(1)).toMatchObject({ kind: "delete", maxAffected: 0 });
     expect(op(1)).not.toHaveProperty("count");
   });
@@ -1494,6 +1560,7 @@ describe("write bounds and request options", () => {
       count: "planned",
     });
     await db.tags.upsert(rows, { defaultToNull: true });
+
     expect(op(0)).toMatchObject({ kind: "insert", defaultToNull: false });
     expect(op(1)).toMatchObject({ defaultToNull: true, count: "planned" });
     expect(op(2)).toMatchObject({ defaultToNull: true });
@@ -1505,6 +1572,7 @@ describe("write bounds and request options", () => {
       { where: { status: "lead" } },
       { maxAffected: 3 },
     );
+
     expect(op()).toMatchObject({
       kind: "update",
       intent: "softDelete",
@@ -1524,6 +1592,7 @@ describe("write bounds and request options", () => {
       .tags.count({ retry: true })
       .map((n) => n > 0);
     await betterSupabase.connect(fake.executor).tags.list();
+
     expect(fake.contexts.map((context) => context.retry)).toEqual([
       false,
       false,
@@ -1569,6 +1638,7 @@ describe("write bounds and request options", () => {
   it("rejects a bad retry before the executor", async () => {
     const { db, ops } = connect();
     const result = await db.tags.list({ retry: "no" as never });
+
     expect(result.error).toMatchObject({
       kind: "invalid_request",
       message: '"retry" must be a boolean, got no',
@@ -1601,6 +1671,7 @@ describe("write bounds and request options", () => {
 
     const betterSupabase = createSupabase(schema);
     const db = betterSupabase.connect(executor, {}, { retry: false });
+
     expect(await db.$rpc("rs_workspace_summary", { p: null })).toEqual(ok(1));
     expect(contexts[0]?.retry).toBe(false);
 

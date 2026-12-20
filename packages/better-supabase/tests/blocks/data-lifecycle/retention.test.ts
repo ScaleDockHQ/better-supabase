@@ -101,6 +101,7 @@ describe("createRetention", () => {
     });
 
     const retention = createRetention({ transport });
+
     expect(
       await retention
         .placeHold({ reason: "Litigation", kind: "audit" })
@@ -110,13 +111,17 @@ describe("createRetention", () => {
       organizationId: undefined,
       releasedAt: undefined,
     });
+
     const done = await retention.releaseHold("h1").orThrow();
+
     expect(done?.releasedBy).toBe("u1");
     expect(done?.releasedAt?.toString()).toBe("2026-10-17T12:00:00Z");
     expect(
       await retention.holds({ includeReleased: true }).orThrow(),
     ).toHaveLength(1);
+
     await retention.holds().orThrow();
+
     expect(calls).toEqual([
       [
         "place_legal_hold",

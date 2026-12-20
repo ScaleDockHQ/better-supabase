@@ -81,6 +81,7 @@ describe("doctor command", () => {
 
   it("rejects conflicting or malformed claims before reading anything", async () => {
     const user = "8a6f1c3e-2b4d-4e5f-9a7b-1c2d3e4f5a6b";
+
     expect(
       await usageError(() => doctor(["--as", user, "--claims", "{}"])),
     ).toBe("Pass --as or --claims, not both");
@@ -177,6 +178,7 @@ describe("doctor command", () => {
     });
 
     const sarif = await doctor([], options(), config);
+
     expect(sarif.code).toBe(0);
 
     const written = JSON.parse(
@@ -189,6 +191,7 @@ describe("doctor command", () => {
 
     await rm(join(root, "doctor.sarif"));
     const json = await doctor(["--json"], options(), config);
+
     expect(findings(json).map((finding) => finding.code)).toEqual(["BS208"]);
     await expect(readFile(join(root, "doctor.sarif"), "utf-8")).rejects.toThrow(
       /ENOENT/,
@@ -223,6 +226,7 @@ describe("doctor command", () => {
     );
 
     const reported = findings(result);
+
     expect(reported.map((finding) => finding.code)).toEqual(["BS100", "BS200"]);
     expect(reported[0]!.message).toMatch(
       /^The security advisor could not run \(database \(splinter\)\): /,
@@ -258,7 +262,9 @@ describe("doctor command", () => {
 
     expect(findings(result).map((finding) => finding.code)).toEqual(["BS208"]);
     expect(open.urls).toEqual([]);
+
     const urls = api.calls.map((call) => call.url);
+
     expect(urls).toContain(
       "https://api.supabase.com/v1/projects/abc/advisors/security",
     );
@@ -737,6 +743,7 @@ describe("doctor command", () => {
     );
 
     expect(added.code).toBe(0);
+
     const dir = join(root, "supabase/schemas");
     const files = await readdir(dir);
 

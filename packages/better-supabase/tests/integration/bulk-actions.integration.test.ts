@@ -112,10 +112,13 @@ from generate_series(1, 9) n;`);
 
   it("needs bulk.run, a known action and at most the limit", async () => {
     await db.as(stranger);
+
     expect(await db.hint(apply("tasks.archive", ids(1)))).toBe(
       "BULK_FORBIDDEN",
     );
+
     await db.as(member);
+
     expect(await db.hint(apply("tasks.delete", ids(1)))).toBe(
       "BULK_ACTION_UNKNOWN",
     );
@@ -153,6 +156,7 @@ from generate_series(1, 9) n;`);
 
   it("rolls every row back when atomic", async () => {
     await db.as(member);
+
     expect(
       await db.hint(apply("tasks.archive", ids(4, 3), `{"label": "x"}`, true)),
     ).toBe("TASK_LOCKED");
@@ -187,11 +191,13 @@ from generate_series(1, 9) n;`);
   it("trashes rows through the trash block", async () => {
     await db.as(owner);
     const result = await db.value<Applied>(apply("trash.trash", ids(7, 7)));
+
     expect(result.succeeded).toBe(1);
     expect(result.results[1]?.error?.code).toBe("TRASH_NOT_FOUND");
     expect(
       await db.value<boolean>(`bulk_it.is_trashed('task', '${task(7)}')`),
     ).toBe(true);
+
     await db.service();
 
     const items = await db.rows<{ id: string }>(
@@ -213,7 +219,9 @@ from generate_series(1, 9) n;`);
     );
 
     expect(started).toMatchObject({ total: 5, topic: `bulk:${started.id}` });
+
     await db.asRole(member);
+
     expect(await db.hint(`bulk_it.bulk_step('${started.id}', 2)`)).not.toBe(
       "no error",
     );
@@ -230,6 +238,7 @@ from generate_series(1, 9) n;`);
     const transport = sqlTransport(db.sql);
     const bulk = createBulkActions({ transport, schema: "bulk_it" });
     const finished = await bulk.drain({ id: started.id, size: 2 }).orThrow();
+
     expect(finished).toMatchObject({
       status: "completed",
       total: 5,
@@ -253,10 +262,13 @@ from generate_series(1, 9) n;`);
 
     await db.asRole(member);
     const run = await bulk.get(started.id).orThrow();
+
     expect(run?.results.filter((row) => !row.ok).map((row) => row.id)).toEqual([
       task(3),
     ]);
+
     await db.asRole(owner);
+
     expect(await bulk.get(started.id).orThrow()).toBeNull();
   });
 });

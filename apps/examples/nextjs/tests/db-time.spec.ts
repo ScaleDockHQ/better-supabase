@@ -150,11 +150,14 @@ for (const entry of openableRoutes(ROUTES)) {
     const heading = page.getByRole("heading", { level: 1 }).first();
 
     await page.goto(entry.url);
+
     await expect(heading).toBeVisible({ timeout: 20_000 });
 
     await admin.query("select pg_stat_statements_reset()");
     await page.goto(entry.url);
+
     await expect(heading).toBeVisible({ timeout: 20_000 });
+
     await page.waitForTimeout(300);
 
     const rows = await statements();

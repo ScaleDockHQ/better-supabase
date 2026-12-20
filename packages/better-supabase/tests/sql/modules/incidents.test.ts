@@ -34,11 +34,16 @@ describe("incidents module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { incidents: { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(INCIDENTS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["incidents"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "open_incident",
@@ -50,6 +55,7 @@ describe("incidents module", () => {
 
   it("keeps postmortem action items as tasks only with the tasks block", () => {
     const without = sqlOf();
+
     expect(without).not.toContain("incident_postmortem_actions");
     expect(without).not.toContain(
       'function "better_supabase"."create_incident_postmortem_action"',

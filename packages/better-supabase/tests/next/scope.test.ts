@@ -143,6 +143,7 @@ describe("bsb.tenant(ref)", () => {
 
   it("ends the render with notFound for an unknown tenant", async () => {
     await signIn("org-1");
+
     expect(await digest(() => bsb.tenant("nope", "agenda.read"))).toBe(
       "NEXT_HTTP_ERROR_FALLBACK;404",
     );
@@ -150,6 +151,7 @@ describe("bsb.tenant(ref)", () => {
 
   it("never hands a non-member the db", async () => {
     await signIn("org-1");
+
     expect(await digest(() => bsb.tenant("other", "agenda.read"))).not.toBe(
       "resolved",
     );
@@ -157,6 +159,7 @@ describe("bsb.tenant(ref)", () => {
 
   it("refuses a missing permission", async () => {
     await signIn("org-1");
+
     expect(await digest(() => bsb.tenant("acme", "agenda.delete"))).not.toBe(
       "resolved",
     );
@@ -170,6 +173,7 @@ describe("bsb.tenant(ref)", () => {
 describe("bsb.activeTenant()", () => {
   it("ends the render with notFound when the route names no tenant", async () => {
     await signIn("org-1");
+
     expect(await digest(() => bsb.activeTenant("agenda.read"))).toBe(
       "NEXT_HTTP_ERROR_FALLBACK;404",
     );
@@ -201,7 +205,9 @@ describe("gate: true", () => {
 
     expect(scope.tenant.id).toBe("org-1");
     expect(scope.user).toBeDefined();
+
     await scope.db.customers.list();
+
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 

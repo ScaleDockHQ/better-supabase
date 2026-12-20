@@ -113,6 +113,7 @@ describe("cachedIntrospect", () => {
     expect(calls()).toBe(1);
 
     fingerprint = "b";
+
     expect(await cachedIntrospect(root, db, ["public"], read)).toEqual(
       snapshot("second"),
     );
@@ -126,6 +127,7 @@ describe("cachedIntrospect", () => {
     await cachedIntrospect(root, db, [["public"], []], read);
     await cachedIntrospect(root, db, [["public", "api"], []], read);
     await cachedIntrospect(root, db, [["public", "api"], ["hook"]], read);
+
     expect(calls()).toBe(3);
   });
 
@@ -134,6 +136,7 @@ describe("cachedIntrospect", () => {
     const { read, calls } = reader("any");
     await cachedIntrospect(root, db, [], read);
     await cachedIntrospect(root, db, [], read);
+
     expect(calls()).toBe(2);
   });
 
@@ -141,6 +144,7 @@ describe("cachedIntrospect", () => {
     const db = source(() => "a");
     const { read } = reader("unsaved");
     await writeFile(join(root, "node_modules"), "a file, not a folder");
+
     expect(await cachedIntrospect(root, db, [], read)).toEqual(
       snapshot("unsaved"),
     );
@@ -152,6 +156,7 @@ describe("cachedIntrospect", () => {
     await cachedIntrospect(root, db, [], read);
     const [file] = await readdir(join(root, CACHE_DIR));
     await writeFile(join(root, CACHE_DIR, file!), "{not json");
+
     expect(await cachedIntrospect(root, db, [], read)).toEqual(
       snapshot("fresh"),
     );
@@ -163,6 +168,7 @@ describe("cachedIntrospect", () => {
     const { read } = reader("typed");
     await cachedIntrospect(root, db, [], read);
     const files = await readdir(join(root, CACHE_DIR));
+
     expect(files).toEqual([expect.stringMatching(/^snapshot-\w+\.json$/)]);
 
     const entry = JSON.parse(
@@ -194,6 +200,7 @@ describe("cachedIntrospect", () => {
     const { read, calls } = reader("old", "new");
     await cachedIntrospect(root, db, [], read);
     installed = "0.12.0";
+
     expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("new"));
     expect(calls()).toBe(2);
   });
@@ -202,13 +209,16 @@ describe("cachedIntrospect", () => {
     const db = source(() => "a");
     const { read, calls } = reader("v1", "v2", "v3");
     rememberConfigImports(root, "cfg-a");
+
     expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v1"));
     expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v1"));
 
     implHash = "impl-v2";
+
     expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v2"));
 
     rememberConfigImports(root, "cfg-b");
+
     expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("v3"));
     expect(calls()).toBe(3);
   });
@@ -227,17 +237,22 @@ describe("cachedDatabaseTypes", () => {
     expect(await cachedDatabaseTypes(root, ["a"], produce)).toBe("types 1");
     expect(await cachedDatabaseTypes(root, ["a"], produce)).toBe("types 1");
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 2");
+
     await writeFile(join(root, CACHE_DIR, "database-types.json"), "{");
+
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 3");
     expect(calls).toBe(3);
 
     installed = "0.12.0";
+
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 4");
 
     implHash = "impl-v2";
+
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 5");
 
     rememberConfigImports(root, "cfg-types-change");
+
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 6");
   });
 });
@@ -292,6 +307,7 @@ describe("cachedTypesModule", () => {
     ).not.toBe(base);
 
     installed = "0.12.0";
+
     expect(
       await typesModuleKey(
         config(() => [{ path: "a", contents: "" }]),
@@ -302,6 +318,7 @@ describe("cachedTypesModule", () => {
 
     installed = TYPEGEN_VERSION;
     implHash = "impl-v2";
+
     expect(
       await typesModuleKey(
         config(() => [{ path: "a", contents: "" }]),
@@ -312,6 +329,7 @@ describe("cachedTypesModule", () => {
 
     implHash = "impl-v1";
     rememberConfigImports("/app", "imported-helper-changed");
+
     expect(
       await typesModuleKey(
         config(() => [{ path: "a", contents: "" }]),
@@ -319,6 +337,7 @@ describe("cachedTypesModule", () => {
         snapshot("public"),
       ),
     ).not.toBe(base);
+
     rememberConfigImports("/app", "");
   });
 
@@ -346,6 +365,7 @@ describe("cachedTypesModule", () => {
     expect(await lastTypesModule(root, "other.ts")).toBeUndefined();
 
     await storeTypesModule(root, output, "k3", "stored");
+
     expect(await cachedTypesModule(root, output, "k3", produce)).toBe("stored");
     expect(calls).toBe(2);
     expect(
@@ -375,10 +395,12 @@ describe("writeAtomic", () => {
     const file = join(root, "nested/out.json");
     await writeAtomic(file, "one");
     await writeAtomic(file, "two");
+
     expect(await readFile(file, "utf-8")).toBe("two");
 
     const folder = join(root, "folder");
     await mkdir(join(folder, "child"), { recursive: true });
+
     await expect(writeAtomic(folder, "x")).rejects.toMatchObject({
       code: expect.any(String),
     });

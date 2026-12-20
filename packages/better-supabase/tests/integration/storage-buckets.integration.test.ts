@@ -43,7 +43,9 @@ describe.skipIf(!live)("Storage buckets through the API", () => {
   it("creates, then updates, a bucket with apply()", async () => {
     expect((await reports.apply(admin)).data).toEqual({ created: true });
     expect((await reports.apply(admin)).data).toEqual({ created: false });
+
     const { data } = await admin.storage.getBucket(reports.id);
+
     expect(data).toMatchObject({
       public: false,
       file_size_limit: 1_048_576,
@@ -53,9 +55,12 @@ describe.skipIf(!live)("Storage buckets through the API", () => {
 
   it("creates a vector bucket and searches it", async () => {
     const connected = embeddings.connect(admin);
+
     expect((await connected.apply()).data).toEqual({ created: ["documents"] });
     expect((await connected.apply()).data).toEqual({ created: [] });
+
     const docs = connected.index<{ kind: string }>("documents");
+
     expect(
       (
         await docs.put([
@@ -64,7 +69,9 @@ describe.skipIf(!live)("Storage buckets through the API", () => {
         ])
       ).data,
     ).toBe(2);
+
     const hits = await docs.query([1, 0, 0], { topK: 2 });
+
     expect(hits.data?.map((hit) => hit.key)).toEqual(["a", "b"]);
     expect(hits.data?.[0]?.metadata).toEqual({ kind: "pdf" });
     expect((await docs.get(["b"], { vector: true })).data).toEqual([

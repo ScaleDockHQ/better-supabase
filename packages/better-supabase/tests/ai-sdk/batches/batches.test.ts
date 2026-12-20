@@ -196,6 +196,7 @@ describe("aiBatches", () => {
         metadata: { job: "nightly" },
       } as never)
       .orThrow();
+
     expect(start.mock.calls[0]?.[0]).not.toHaveProperty("metadata");
     expect(recorded[0]).toEqual({
       provider: "openai",
@@ -297,6 +298,7 @@ describe("aiBatches", () => {
     });
 
     await batches.poll().orThrow();
+
     expect(saved).toEqual([
       [{ requestId: "r0", status: "succeeded", output: "custom" }],
     ]);
@@ -320,6 +322,7 @@ describe("aiBatches", () => {
     });
 
     await batches.poll().orThrow();
+
     expect(seen).toEqual([output]);
   });
 
@@ -422,6 +425,7 @@ describe("aiBatches", () => {
     });
 
     await picked.list().orThrow();
+
     expect(list).toHaveBeenLastCalledWith({});
   });
 });

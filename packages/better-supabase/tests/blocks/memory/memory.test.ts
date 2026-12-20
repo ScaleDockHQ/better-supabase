@@ -186,7 +186,9 @@ describe("createMemory", () => {
       ns: {},
       origin: undefined,
     });
+
     const listed = await memory.core.list({ organizationId: "o1" }).orThrow();
+
     expect(listed[0]).toMatchObject({
       scope: "user",
       kind: "archival",
@@ -249,6 +251,7 @@ describe("createMemory", () => {
     await createMemory({ transport, service: transport })
       .saveExtracted({ organizationId: "o1", facts: ["likes tea"] })
       .orThrow();
+
     expect(calls.find((c) => c.fn === "memory_save")?.args).toMatchObject({
       origin: "agent",
     });
@@ -263,6 +266,7 @@ describe("createMemory", () => {
     const { transport } = fakeTransport({ memory_list: () => files });
     const memory = createMemory({ transport, maxRender: 120 });
     const text = await memory.render({ organizationId: "o1" }).orThrow();
+
     expect(text).toContain(
       '<memory path="/memories/a.md" origin="user">\nx <\\/memory> y\n</memory>',
     );
@@ -358,6 +362,7 @@ describe("createMemory", () => {
     await plain.archival
       .upsert({ organizationId: "o1", content: "x" })
       .orThrow();
+
     expect(calls.at(-1)?.args).toMatchObject({
       embedding: undefined,
       model: undefined,
@@ -524,8 +529,10 @@ describe("createMemory", () => {
 
     expect(saved.map((record) => record.content)).toEqual(["lives in Utrecht"]);
     expect(batches).toEqual([["likes tea", "drinks tea", "lives in Utrecht"]]);
+
     const searched = server.calls.filter((c) => c.fn === "memory_search");
     const stored = server.calls.find((c) => c.fn === "memory_save");
+
     expect(stored?.args["embedding"]).toBe(
       searched.at(-1)?.args["query_embedding"],
     );
@@ -563,6 +570,7 @@ describe("createMemory", () => {
     });
 
     const memory = createMemory({ transport, embedder });
+
     expect(
       await memory.recall
         .index({
@@ -631,6 +639,7 @@ describe("createMemory", () => {
     });
 
     const memory = createMemory({ transport, service: transport, embedder });
+
     expect(await memory.embedPending({ batch: 10 }).orThrow()).toBe(1);
     expect(calls.map((c) => c.fn)).toEqual([
       "pending_memory_embeddings",
@@ -666,6 +675,7 @@ describe("createMemory", () => {
     });
 
     const shortResult = await short.embedPending();
+
     expect(shortResult.ok ? undefined : shortResult.error.hint).toBe(
       "EMBEDDING_INVALID",
     );
@@ -691,8 +701,10 @@ describe("createMemory", () => {
     });
 
     expect((await unstored.embedPending()).ok).toBe(false);
+
     const aborted = new AbortController();
     aborted.abort();
+
     expect(
       await createMemory({
         transport: fakeTransport({ pending_memory_embeddings: () => [] })

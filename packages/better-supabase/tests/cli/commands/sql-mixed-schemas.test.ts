@@ -233,6 +233,7 @@ create index if not exists customers_block_idx on public.customers (organization
     await sql(["sync"]);
 
     const invoices = addedColumns(await read(INVOICES), "public.invoices");
+
     expect(invoices).toEqual(expect.arrayContaining(["kind", "updated_at"]));
     expect(invoices).not.toEqual(
       expect.arrayContaining(["status", "number", "currency", "note"]),
@@ -240,6 +241,7 @@ create index if not exists customers_block_idx on public.customers (organization
     expect(invoices).not.toContain("organization_id");
 
     const contacts = addedColumns(await read(CONTACTS), "public.contacts");
+
     expect(contacts).toEqual(
       expect.arrayContaining(["phone", "lifecycle", "updated_at"]),
     );
@@ -356,6 +358,7 @@ create index if not exists customers_block_idx on public.customers (organization
     await writeFile(join(root, INVOICES), edited);
 
     const kept = await sql(["sync"]);
+
     expect(kept.code).toBe(1);
     expect(kept.error).toContain("was edited by hand");
     expect(await read(INVOICES)).toBe(edited);

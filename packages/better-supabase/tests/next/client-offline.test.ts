@@ -57,6 +57,7 @@ describe("next/client offline block hooks", () => {
     expect(calls).toEqual(["list"]);
     expect(view.result.data).toEqual(["a"]);
     expect(view.result.offline).toBeUndefined();
+
     view.unmount();
   });
 
@@ -75,6 +76,7 @@ describe("next/client offline block hooks", () => {
 
     expect(calls).toEqual(["list"]);
     expect(view.result).toMatchObject({ data: ["a"], offline: false });
+
     view.unmount();
   });
 
@@ -84,6 +86,7 @@ describe("next/client offline block hooks", () => {
     const view = renderHook(() => useBlockMutation(tasks, "rename"), undefined);
 
     const pending = view.result.mutate("t1");
+
     expect(calls).toEqual([]);
 
     mocks.offline = false;
@@ -93,6 +96,7 @@ describe("next/client offline block hooks", () => {
 
     expect(result.ok && result.data).toBe("t1");
     expect(calls).toEqual(["rename:t1"]);
+
     view.unmount();
   });
 
@@ -104,6 +108,7 @@ describe("next/client offline block hooks", () => {
     await flush();
 
     expect(calls).toEqual([]);
+
     view.unmount();
   });
 
@@ -117,7 +122,9 @@ describe("next/client offline block hooks", () => {
     );
 
     await flush();
+
     expect(read.result.data).toEqual(["a"]);
+
     read.unmount();
 
     const write = renderHook(
@@ -126,7 +133,9 @@ describe("next/client offline block hooks", () => {
     );
 
     const result = await write.result.mutate("t2");
+
     expect(result.ok && result.data).toBe("t2");
+
     write.unmount();
   });
 });
@@ -171,13 +180,16 @@ describe("useOfflineConnection", () => {
     }, undefined);
 
     await flush();
+
     expect(calls).toEqual(["stop", "disconnect"]);
 
     mocks.offline = false;
     view.rerender(undefined);
     await flush();
+
     expect(calls).toEqual(["stop", "disconnect", "start", "connect"]);
     expect(onOnline).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 
@@ -198,9 +210,13 @@ describe("useOfflineConnection", () => {
     );
 
     await flush();
+
     expect(calls).toEqual(["stop", "disconnect"]);
+
     view.unmount();
+
     expect(calls).toEqual(["stop", "disconnect", "start", "connect"]);
+
     mocks.offline = false;
   });
 });

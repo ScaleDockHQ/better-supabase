@@ -90,6 +90,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
     );
 
     await db.asRole(member);
+
     expect(await db.hint(revert(entry))).toBe("AUDIT_ENTRY_NOT_FOUND");
   });
 
@@ -114,6 +115,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
 
     await db.asRole(owner);
     await db.value(revert(...result.entries));
+
     expect(await title(2)).toBe("final");
   });
 
@@ -130,6 +132,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
       `update revert_it.notes set title = 'c' where id = '${note(3)}'`,
     );
     await db.asRole(owner);
+
     expect(await db.hint(revert(entry))).toBe("ROW_CHANGED_SINCE");
   });
 
@@ -140,6 +143,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
 
     await db.asRole(owner);
     await db.value(revert(inserted));
+
     expect(await title(4)).toBeNull();
 
     await write(
@@ -153,6 +157,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
     await db.asRole(owner);
     await db.value(revert(deleted));
     await db.service();
+
     expect(
       await db.rows(
         `select name, position from revert_it.labels where id = '${note(5)}'`,
@@ -170,6 +175,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
     );
 
     await db.asRole(owner);
+
     expect(await db.hint(revert(secret))).toBe("AUDIT_ENTRY_REDACTED");
 
     const deleted = await write(
@@ -177,6 +183,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
     );
 
     await db.asRole(owner);
+
     expect(await db.hint(revert(deleted))).toBe("AUDIT_ENTRY_REDACTED");
 
     await db.service();
@@ -186,6 +193,7 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
     );
 
     await db.asRole(owner);
+
     expect(await db.hint(revert(event))).toBe("AUDIT_ENTRY_NOT_REVERTIBLE");
   });
 
@@ -201,12 +209,14 @@ grant select, insert, update, delete on revert_it.labels to authenticated;`);
     await db.asRole(owner);
     const transport = sqlTransport(db.sql);
     const reverted = await createAudit({ transport }).revert([entry]).orThrow();
+
     expect(reverted.reverted).toBe(1);
     expect(await title(7)).toBe("before");
     expect(reverted.undo).not.toBeNull();
 
     await db.asRole(owner);
     await createUndo({ transport }).apply(reverted.undo!).orThrow();
+
     expect(await title(7)).toBe("after");
   });
 });

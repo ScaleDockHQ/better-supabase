@@ -285,7 +285,9 @@ describe("createDeadlines", () => {
       keep_jurisdiction: "ca",
       pending_only: true,
     });
+
     await deadlines.forget({ subjectType: "case", subjectId: "c1" }).orThrow();
+
     expect(t.calls[2]?.[1]).toMatchObject({
       keep_jurisdiction: null,
       pending_only: false,

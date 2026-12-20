@@ -35,10 +35,13 @@ describe("StatsCollector", () => {
     });
 
     const recorder = collector.recorderFor("r1");
+
     expect(collector.recorderFor("r1")).toBe(recorder);
+
     recorder.begin("customers")();
     recorder.begin("notes")();
     vi.advanceTimersByTime(300);
+
     expect(log.warn).toHaveBeenCalledOnce();
     expect(log.warn.mock.calls[0]![0]).toMatch(
       /request r1 made 2 database calls in 2 waves, over the budget of 2 calls and 1 waves/,
@@ -63,6 +66,7 @@ describe("StatsCollector", () => {
     collector.recorderFor("b");
     collector.recorderFor("c");
     vi.advanceTimersByTime(300);
+
     expect(log.warn).not.toHaveBeenCalled();
     expect(collector.get("a")).toBeUndefined();
     expect(collector.get("c")).toMatchObject({ calls: 0 });
@@ -89,6 +93,7 @@ describe("sharedCollector", () => {
     quietRecorder.begin("customers")();
     quietRecorder.begin("notes")();
     vi.advanceTimersByTime(300);
+
     expect(strictLog.warn).toHaveBeenCalledOnce();
     expect(quietLog.warn).not.toHaveBeenCalled();
     expect(strict.get("shared-quiet")).toMatchObject({ calls: 2 });
@@ -138,13 +143,16 @@ describe("debug.log", () => {
     const recorder = collector.recorderFor("r1");
     recorder.begin("customers")();
     recorder.begin("employees")();
+
     expect(log.info).not.toHaveBeenCalled();
 
     deferred[0]!();
     deferred[0]!();
 
     expect(log.info).toHaveBeenCalledOnce();
+
     const [line, fields] = log.info.mock.calls[0]!;
+
     expect(line).toMatch(
       /^bsb\.request r1: 2 calls in 2 waves, [\d.]+ ms; slowest: (customers|employees) [\d.]+ ms \(wave \d\)$/,
     );

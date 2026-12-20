@@ -129,6 +129,7 @@ describe("access module", () => {
 
   it("maps the provider model onto the provider's templates", () => {
     const sql = provider();
+
     expect(sql).toContain("authz.ids_organization(permission)");
     expect(sql).toContain("authz.is_platform(permission)");
     expect(sql).toContain(
@@ -326,14 +327,19 @@ describe("access module", () => {
 
   it("answers for another user through the provider's _for templates", () => {
     const callerOnly = provider({}, CALLER_ONLY);
+
     expect(callerOnly).toContain("hint = 'ACCESS_CALLER_ONLY'");
     expect(callerOnly).not.toContain("_for(");
+
     const sql = provider();
+
     expect(sql).toContain("authz.ids_organization_for(member, permission)");
     expect(sql).toContain("authz.is_platform_for(member, permission)");
     expect(sql).not.toContain("hint = 'ACCESS_CALLER_ONLY'");
+
     const { isPlatformFor: _, ...partialFunctions } = PROVIDER.functions;
     const partial = provider({}, { ...PROVIDER, functions: partialFunctions });
+
     expect(partial).toContain("authz.ids_organization_for");
     expect(partial).not.toContain("is_platform_for");
     expect(partial).toContain("hint = 'ACCESS_CALLER_ONLY'");
@@ -399,7 +405,9 @@ describe("access module", () => {
     }
 
     expect(sql).not.toContain("null::boolean");
+
     const roles = access({});
+
     expect(roles).not.toContain("ACCESS_CALLER_ONLY");
     expect(
       roles.slice(roles.indexOf("function better_supabase.can_user(")),
@@ -424,7 +432,9 @@ describe("access module", () => {
 
     for (const sql of [access({}), access(CATALOG), provider(), custom]) {
       expect(body(sql, "member_can")).toContain("tenant_disabled(tenant)");
+
       const deleting = body(sql, "member_can_while_deleting");
+
       expect(deleting).toContain("user_disabled(member)");
       expect(deleting).not.toContain("tenant_disabled");
       expect(sql).toContain(
@@ -599,6 +609,7 @@ describe("access module", () => {
 
   it("keeps tenant and platform roles apart in the managed catalog", () => {
     const sql = access({ model: "catalog" });
+
     expect(sql).toContain(`check ("scope" in ('tenant', 'platform'))`);
     expect(sql).toContain(`r."scope"::text = 'tenant'`);
     expect(sql).toContain(
@@ -623,6 +634,7 @@ describe("access module", () => {
     expect(sql).toContain("PERMISSIONS_SELF_LOCKOUT");
 
     const roles = access({ model: "roles" });
+
     expect(roles).not.toContain(
       'function "better_supabase"."list_roles"(tenant',
     );
@@ -638,6 +650,7 @@ describe("access module", () => {
 
   it("renders the id type in every signature", () => {
     const sql = access({ idType: "bigint" }, { idType: "bigint" });
+
     expect(sql).toContain("can(text, bigint, text)");
     expect(sql).toContain("returns setof bigint");
   });
@@ -699,6 +712,7 @@ describe("access module with the provider's permissionsFor", () => {
 
   it("keeps both empty without permissionsFor", () => {
     const sql = provider();
+
     expect(sql).toMatch(
       /function better_supabase\.member_permissions[\s\S]*?select '\{\}'::text\[\]/,
     );

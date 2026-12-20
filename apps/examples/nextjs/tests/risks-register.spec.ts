@@ -24,6 +24,7 @@ test("the register sorts by a declared sort and writes it to the URL", async ({
 }) => {
   await signIn(page);
   await page.goto("/risks");
+
   await expect(register(page)).toBeVisible();
 
   await page.getByRole("combobox", { name: "Sort by" }).click();
@@ -43,6 +44,7 @@ test("the register headers sort by one column and add more with shift-click", as
 }) => {
   await signIn(page);
   await page.goto("/risks");
+
   await expect(register(page)).toBeVisible();
 
   // No generated seed creates risks (EX-1265), so an empty register has no headers.
@@ -55,12 +57,14 @@ test("the register headers sort by one column and add more with shift-click", as
     register(page).getByRole("columnheader").getByRole("button", { name });
 
   await header("Number").click();
+
   await expect(page).toHaveURL(/[?&]sort=number:asc(&|$)/);
   await expect(
     register(page).getByRole("columnheader", { name: /Number/ }),
   ).toHaveAttribute("aria-sort", "ascending");
 
   await header("Next review").click({ modifiers: ["Shift"] });
+
   await expect(page).toHaveURL(
     /[?&]sort=number:asc(,|%2C)nextReviewOn:asc(&|$)/,
   );
@@ -69,6 +73,7 @@ test("the register headers sort by one column and add more with shift-click", as
   ).toHaveAttribute("aria-sort", "ascending");
 
   await header("Number").click();
+
   await expect(page).toHaveURL(/[?&]sort=number:desc(&|$)/);
 });
 
@@ -77,6 +82,7 @@ test("an unfinished filter rule stays in the chips while the URL changes", async
 }) => {
   await signIn(page);
   await page.goto("/risks");
+
   await expect(register(page)).toBeVisible();
 
   await page.getByRole("button", { name: "Add filter" }).click();
@@ -87,6 +93,7 @@ test("an unfinished filter rule stays in the chips while the URL changes", async
 
   await page.getByRole("combobox", { name: "Sort by" }).click();
   await page.getByRole("option", { name: "Number" }).click();
+
   await expect(page).toHaveURL(/[?&]sort=number/);
 
   await expect(page.getByText("Status", { exact: true }).first()).toBeVisible();

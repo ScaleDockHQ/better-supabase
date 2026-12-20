@@ -15,6 +15,7 @@ function fakeTransport(results: Record<string, unknown>) {
   return {
     call(schema: string, fn: string) {
       expect(schema).toBe("app");
+
       const result = results[fn];
 
       return result instanceof Error
@@ -117,6 +118,7 @@ describe("saas block clients", () => {
       .update({ id: "t1", name: "Ops", options: { description: null } })
       .orThrow();
     await teams.update({ id: "t1", name: "Ops" }).orThrow();
+
     expect(await teams.restore("t1").orThrow()).toBe(true);
     expect(calls).toEqual([
       [
@@ -149,17 +151,21 @@ describe("saas block clients", () => {
 
   it("allocates a number from a bigint, a string, or rejects anything else", async () => {
     const numbers = createNumbering(options({ next_number: 7n }));
+
     expect(
       await numbers
         .next({ organizationId: "org", entity: "invoice" })
         .orThrow(),
     ).toBe("7");
+
     const text = createNumbering(options({ next_number: "8" }));
+
     expect(
       await text
         .next({ organizationId: "org", entity: "invoice", at: "2026-01-01" })
         .orThrow(),
     ).toBe("8");
+
     const broken = createNumbering(options({ next_number: {} }));
 
     const result = await broken.next({
@@ -187,6 +193,7 @@ describe("saas block clients", () => {
     await numbers
       .next({ organizationId: "org", entity: "invoice", at: "2026-01-01" })
       .orThrow();
+
     expect(calls).toEqual([
       { at: "2026-01-01", p_entity: "invoice", tenant: "org" },
     ]);
@@ -211,9 +218,11 @@ describe("saas block clients", () => {
         .preview({ organizationId: "org", entity: "invoice" })
         .orThrow(),
     ).toBe("INV-0042");
+
     await numbers
       .preview({ organizationId: "org", entity: "invoice", at: "2026-01-01" })
       .orThrow();
+
     expect(calls).toEqual([
       ["preview_number", { p_entity: "invoice", p_tenant: "org" }],
       [
@@ -223,6 +232,7 @@ describe("saas block clients", () => {
     ]);
 
     const broken = createNumbering(options({ preview_number: 7 }));
+
     expect(
       (await broken.preview({ organizationId: "org", entity: "invoice" })).ok,
     ).toBe(false);
@@ -230,12 +240,15 @@ describe("saas block clients", () => {
 
   it("transitions a subject", async () => {
     const machine = createStateMachine(options({ transition: true }));
+
     expect(
       await machine
         .transition({ subject: { type: "quotes", id: "q1" }, to: "sent" })
         .orThrow(),
     ).toBe(true);
+
     const denied = createStateMachine(options({ transition: false }));
+
     expect(
       await denied
         .transition({
@@ -299,6 +312,7 @@ describe("saas block clients", () => {
       undefined as never,
       new AbortController().signal,
     );
+
     expect(await reminders.deliver(payload).orThrow()).toBe(false);
     expect(notified).toEqual([payload]);
     await expect(
@@ -328,6 +342,7 @@ describe("saas block clients", () => {
 
   it("starts an import and suggests a header mapping", async () => {
     const imports = createImports(options({ start_import: { id: "i1" } }));
+
     expect(
       (
         await imports
@@ -512,12 +527,15 @@ describe("saas block clients", () => {
     };
 
     const tags = createTags({ transport });
+
     expect(
       await tags
         .reorder({ id: "g1", neighbors: { previous: "V", next: "W" } })
         .orThrow(),
     ).toBe("VV");
+
     const fields = createCustomFields({ transport });
+
     expect(
       await fields
         .reorderDefinition({ id: "d1", neighbors: { next: "V" } })

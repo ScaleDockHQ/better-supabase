@@ -114,13 +114,13 @@ export async function OrderDetail({ id, tab }: { id: string; tab: string }) {
 
   const totals: readonly (readonly [string, Money])[] = [
     [t("Subtotal"), view.subtotal],
-    ...(view.discountTotal.amount > 0n
+    ...(view.discountTotal.amount > ZERO
       ? [[t("Discount"), negateMoney(view.discountTotal)] as const]
       : []),
-    ...(view.shippingTotal.amount > 0n
+    ...(view.shippingTotal.amount > ZERO
       ? [[t("Shipping"), view.shippingTotal] as const]
       : []),
-    ...(view.kind === "order" && view.taxTotal.amount > 0n
+    ...(view.kind === "order" && view.taxTotal.amount > ZERO
       ? [[t("Tax"), view.taxTotal] as const]
       : []),
   ];

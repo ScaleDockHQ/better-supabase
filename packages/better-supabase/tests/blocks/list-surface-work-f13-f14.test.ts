@@ -142,6 +142,7 @@ async function run(block: unknown, methods: readonly string[]): Promise<void> {
       }
 
       expect(method).toBeTypeOf("function");
+
       await Promise.resolve(
         method?.({ organizationId: "org-1", tenant: "org-1" }),
       ).catch(() => undefined);
@@ -162,6 +163,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
       "countVulnerabilities",
       "getAdvisory",
     ]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -169,6 +171,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
     const t = transport();
 
     await run(createAnnouncements({ transport: t }), [...LIST, "get"]);
+
     expect(t.calls.map(([fn]) => fn)).toContain("page_announcements");
   });
 
@@ -181,6 +184,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
       "countBookings",
       "getBooking",
     ]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -195,6 +199,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
       "getCalendar",
       "getEvent",
     ]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -202,6 +207,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
     const t = transport();
 
     await run(createCarePlans({ transport: t }), [...LIST, "get"]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -216,6 +222,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
       "countDefinitions",
       "getDefinition",
     ]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -223,6 +230,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
     const t = transport();
 
     await run(createCustomFields({ transport: t }), [...LIST, "getDefinition"]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -231,6 +239,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
 
     await run(createImports({ transport: t }).runs, [...LIST, "get"]);
     await run(createIncidents({ transport: t }), [...LIST, "getIncident"]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -259,6 +268,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
     ]);
     await run(createReminders({ transport: t }), [...LIST, "get"]);
     await run(createSavedViews({ transport: t }), [...LIST, "get"]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -276,6 +286,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
     ]);
     await run(createTimeEntries({ transport: t }), [...LIST, "get"]);
     await run(createTrash({ transport: t }), [...LIST, "get"]);
+
     expect(t.calls.length).toBeGreaterThan(0);
   });
 });

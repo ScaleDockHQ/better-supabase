@@ -16,6 +16,7 @@ describe("reads", () => {
     await db.customers.list({
       select: ["id", "organizationId", "primaryContactId"],
     });
+
     expect(last().path).toBe("/rest/v1/customers");
     expect(query(last())).toEqual([
       "select=id,organizationId:organization_id,primaryContactId:primary_contact_id",
@@ -30,6 +31,7 @@ describe("reads", () => {
       select: ["id"],
       orderBy: [{ organization: { name: "desc" } }, { name: "asc" }],
     });
+
     expect(query(last())).toEqual([
       "select=id,_bs1:organizations!customers_organization_id_fkey()",
       "order=_bs1(name).desc,name.asc",
@@ -45,6 +47,7 @@ describe("reads", () => {
       orderBy: { organization: { name: "asc" } },
       size: 10,
     });
+
     expect(query(last())).toEqual([
       "select=id,organization:organizations!customers_organization_id_fkey(name)",
       "order=organization(name).asc",
@@ -79,6 +82,7 @@ describe("reads", () => {
     const { client, last } = capturingClient();
     const db = sbSnake.connect(client);
     await db.customers.list({ select: ["id", "organization_id"] });
+
     expect(query(last())).toEqual([
       "select=id,organization_id",
       "order=id.asc",
@@ -104,6 +108,7 @@ describe("reads", () => {
       limit: 10,
       offset: 20,
     });
+
     expect(query(last())).toEqual([
       "select=id",
       "status=in.(lead,active)",
@@ -127,6 +132,7 @@ describe("reads", () => {
         NOT: { status: "archived" },
       },
     });
+
     expect(query(last())).toEqual([
       "select=id",
       'or=(name.eq."a,b",and(status.eq."lead",kvk.not.is.null))',
@@ -145,6 +151,7 @@ describe("reads", () => {
         locations: { every: { isPrimary: true } },
       },
     });
+
     expect(query(last())).toEqual([
       "select=id,_bs1:notes!notes_customer_id_fkey!inner(),_bs2:notes!notes_customer_id_fkey(),_bs3:locations!locations_customer_id_fkey()",
       "_bs1.kind=eq.call",
@@ -163,6 +170,7 @@ describe("reads", () => {
       select: ["id"],
       where: { organization: { slug: "acme" }, primaryContact: null },
     });
+
     expect(query(last())).toEqual([
       "select=id,_bs1:organizations!customers_organization_id_fkey!inner(),_bs2:contacts!customers_primary_contact_id_fkey()",
       "_bs1.slug=eq.acme",
@@ -178,6 +186,7 @@ describe("reads", () => {
       select: ["id"],
       where: { OR: [{ name: "x" }, { notes: { some: { kind: "email" } } }] },
     });
+
     expect(query(last())).toEqual([
       "select=id,_bs1:notes!notes_customer_id_fkey()",
       "_bs1.kind=eq.email",
@@ -205,6 +214,7 @@ describe("reads", () => {
         },
       },
     });
+
     expect(query(last())).toEqual([
       "select=id,name,organization:organizations!customers_organization_id_fkey(name),notes:notes!notes_customer_id_fkey(id::text,body),customerTags:customer_tags!customer_tags_customer_id_fkey(tagId:tag_id,tag:tags!customer_tags_tag_id_fkey(name,color))",
       "notes.kind=eq.call",
@@ -218,6 +228,7 @@ describe("reads", () => {
     const { client, requests } = capturingClient();
     const db = sbCamel.connect(client);
     const result = await db.customers.list({ where: { id: { in: [] } } });
+
     expect(result).toEqual({ ok: true, data: [], error: null });
     expect(requests).toHaveLength(0);
   });
@@ -249,11 +260,13 @@ describe("reads", () => {
 
     const db = sbCamel.connect(client);
     const result = await db.customers.count({ where: { status: "active" } });
+
     expect(result.data).toBe(42);
     expect(last().method).toBe("HEAD");
     expect(last().headers.get("prefer")).toContain("count=estimated");
 
     await db.customers.count({ where: { status: "active" }, mode: "exact" });
+
     expect(last().headers.get("prefer")).toContain("count=exact");
   });
 
@@ -296,7 +309,9 @@ describe("reads", () => {
 
     expect(first.data?.items).toEqual(rows.slice(0, 2));
     expect(first.data?.hasMore).toBe(true);
+
     const cursor = first.data?.nextCursor;
+
     expect(typeof cursor).toBe("string");
 
     await db.customers.page({
@@ -305,6 +320,7 @@ describe("reads", () => {
       size: 2,
       after: cursor ?? null,
     });
+
     expect(query(last())).toEqual([
       "select=id,name",
       "name=gte.Beta",
@@ -367,7 +383,9 @@ describe("reads", () => {
       items: [],
       page: { number: 11, size: 5, total: 8, pages: 2, hasMore: false },
     });
+
     const unreadable = sbCamel.connect(capturingClient(pastEnd("")).client);
+
     expect(
       (
         await unreadable.customers.page({
@@ -451,6 +469,7 @@ describe("writes", () => {
       { organizationId: "organization", name: "Acme", kvk: "123" },
       { onConflict: "customers_organization_id_kvk_key", select: ["id"] },
     );
+
     expect(query(last())).toEqual([
       "on_conflict=organization_id,kvk",
       "select=id",
@@ -763,6 +782,7 @@ describe("writes", () => {
 
     const db = sbCamel.connect(client);
     const result = await db.tags.create({ organizationId: "o", name: "vip" });
+
     expect(result.error).toMatchObject({
       kind: "conflict",
       status: 409,
@@ -862,6 +882,7 @@ describe("events", () => {
 
     console.error = original;
     off();
+
     expect(result.ok).toBe(true);
     expect(seen).toEqual(["query:insert", "tags:insert"]);
   });
@@ -944,6 +965,7 @@ describe("row caps and default order", () => {
     await db.customers.list({ select: ["id"] });
     await db.customers.list({ select: ["id"], orderBy: { name: "desc" } });
     await db.customers.list({ select: ["id"], limit: 1 });
+
     expect(requests.map(query)).toEqual([
       ["select=id", "order=id.asc"],
       ["select=id", "order=name.desc"],
@@ -956,6 +978,7 @@ describe("row caps and default order", () => {
     const db = sbCamel.connect(client);
     await db.customerTags.list({ select: ["customerId"] });
     await db.customerTags.list({ select: ["customerId"] });
+
     expect(query(last())).toEqual([
       "select=customerId:customer_id",
       "order=customer_id.asc,tag_id.asc",

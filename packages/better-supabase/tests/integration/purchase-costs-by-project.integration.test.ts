@@ -158,6 +158,7 @@ describe.skipIf(!live)("purchase costs by project", () => {
         .orThrow();
 
       expect(moved.dimensions).toEqual({ project: gemini.id });
+
       await expenses
         .updateLine({
           lineId: withProject.id,

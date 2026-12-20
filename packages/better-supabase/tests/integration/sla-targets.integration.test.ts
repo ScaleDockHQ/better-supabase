@@ -130,6 +130,7 @@ describe.skipIf(!live)("service levels and targets", () => {
           warnAtBps: 5000,
         })
         .orThrow();
+
       expect(
         hint(
           await sla.savePolicy({
@@ -151,6 +152,7 @@ describe.skipIf(!live)("service levels and targets", () => {
       await s.as(agent);
       const subject = { type: "ticket", id: ticket?.id ?? "" };
       let clocks = await sla.clocks(subject).orThrow();
+
       expect(
         clocks
           .map((clock) => `${clock.metric}:${clock.state}`)
@@ -165,12 +167,14 @@ describe.skipIf(!live)("service levels and targets", () => {
       await s.as(agent);
       clocks = await sla.clocks(subject).orThrow();
       const first = clocks.find((clock) => clock.metric === "first_response");
+
       expect(first?.dueAt.since(first.startedAt).total("minutes")).toBeCloseTo(
         30,
         0,
       );
 
       clocks = await sla.record({ subject, event: "responded" }).orThrow();
+
       expect(
         clocks.find((clock) => clock.metric === "first_response")?.state,
       ).toBe("met");
@@ -184,11 +188,13 @@ describe.skipIf(!live)("service levels and targets", () => {
         [subject.id],
       );
       await s.as(agent);
+
       expect(
         (await sla.clocks(subject).orThrow()).find(
           (clock) => clock.metric === "resolution",
         )?.state,
       ).toBe("paused");
+
       await s.asRole(agent);
       await s.client.query(
         "update sla_it.tickets set status = 'open' where id = $1",
@@ -199,6 +205,7 @@ describe.skipIf(!live)("service levels and targets", () => {
         [subject.id],
       );
       await s.as(agent);
+
       expect(
         (await sla.clocks(subject).orThrow()).every(
           (clock) => clock.state === "met",
@@ -210,6 +217,7 @@ describe.skipIf(!live)("service levels and targets", () => {
         "update better_supabase.sla_clocks set started_at = now() - interval '2 hours', due_at = now() - interval '1 minute', met_at = null where subject_id = $1 and metric = 'resolution'",
         [subject.id],
       );
+
       expect(await sla.check().orThrow()).toBe(1);
       expect(
         await s.value<number>(
@@ -217,7 +225,9 @@ describe.skipIf(!live)("service levels and targets", () => {
           [org],
         ),
       ).toBe(1);
+
       await s.as(agent);
+
       expect(
         hint(
           await sla.savePolicy({
@@ -288,6 +298,7 @@ describe.skipIf(!live)("service levels and targets", () => {
           },
         })
         .orThrow();
+
       expect(
         hint(
           await targets.upsert({

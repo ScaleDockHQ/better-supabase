@@ -60,20 +60,24 @@ describe("createOptionSetsController", () => {
 
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(client.ensure).toHaveBeenCalledOnce();
     expect(view().sets).toEqual([SET]);
 
     await view().moveItem({ optionSetId: "s1", itemId: "c", afterItemId: "a" });
+
     expect(client.reorderItem).toHaveBeenCalledWith({
       itemId: "c",
       neighbors: { previous: "F", next: "V" },
     });
 
     await view().archiveItem({ itemId: "b", replacementId: "a" });
+
     expect(client.archiveItem).toHaveBeenCalledWith({
       itemId: "b",
       replacementId: "a",
     });
+
     unmount();
   });
 });

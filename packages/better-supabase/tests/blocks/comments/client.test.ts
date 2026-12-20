@@ -81,6 +81,7 @@ describe("createCommentsController", () => {
     const { list, get, create, edit, remove, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(list).toHaveBeenCalledExactlyOnceWith({
       subject: CUSTOMER,
       limit: 20,
@@ -105,6 +106,7 @@ describe("createCommentsController", () => {
     expect(remove).toHaveBeenCalledWith("c2");
     expect(get).toHaveBeenCalledWith("c2");
     expect(edit).toHaveBeenCalledOnce();
+
     unmount();
   });
 
@@ -113,19 +115,27 @@ describe("createCommentsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     create.mockReturnValue(failed("no create"));
+
     expect((await view().add({ body: "x" })).ok).toBe(false);
     expect(view().error?.message).toBe("no create");
+
     edit.mockReturnValue(failed("no edit"));
+
     expect((await view().edit({ id: "c1", edit: { body: "x" } })).ok).toBe(
       false,
     );
     expect(view().error?.message).toBe("no edit");
+
     remove.mockReturnValue(failed("no remove"));
+
     expect((await view().remove("c1")).ok).toBe(false);
     expect(view().error?.message).toBe("no remove");
+
     list.mockReturnValue(failed("down"));
     await view().refresh();
+
     expect(view().error?.message).toBe("down");
+
     unmount();
   });
 
@@ -136,6 +146,7 @@ describe("createCommentsController", () => {
 
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(topic.open()).toEqual(["messages:conv-1"]);
     expect(view().status).toBe("subscribed");
 
@@ -145,6 +156,7 @@ describe("createCommentsController", () => {
       threadId: "c1",
     });
     await flush();
+
     expect(get.mock.calls.map(([id]) => id)).toEqual(["c3", "c1"]);
     expect(view().comments?.map((each) => [each.id, each.body])).toEqual([
       ["c1", "Fetched c1"],
@@ -155,19 +167,25 @@ describe("createCommentsController", () => {
     topic.emit("messages:conv-1", "message", {});
     topic.emit("messages:conv-1", "message", "not an object");
     await flush();
+
     expect(get).toHaveBeenCalledTimes(3);
     expect(list).toHaveBeenCalledOnce();
 
     get.mockReturnValueOnce(failed("gone"));
     topic.emit("messages:conv-1", "message_deleted", { messageId: "c3" });
     await flush();
+
     expect(view().comments).toHaveLength(2);
     expect(view().error).toBeUndefined();
 
     topic.rejoin("messages:conv-1");
+
     expect(list).toHaveBeenCalledTimes(2);
+
     auth.set(SIGNED_OUT);
+
     expect(topic.open()).toEqual([]);
+
     unmount();
   });
 
@@ -179,11 +197,15 @@ describe("createCommentsController", () => {
     await flush();
     topic.emit("messages:conv-1", "message", { messageId: "c3" });
     await flush();
+
     expect(get).toHaveBeenCalledWith("c3");
     expect(view().comments).toBeUndefined();
+
     slow.release();
     await flush();
+
     expect(view().comments?.map((each) => each.id)).toEqual(["c1", "c3"]);
+
     unmount();
   });
 
@@ -191,12 +213,18 @@ describe("createCommentsController", () => {
     const { topic, conversation, controller } = setup({ topic: "chat" });
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(conversation).toHaveBeenCalledWith({ subject: CUSTOMER });
     expect(topic.open()).toEqual([]);
+
     await view().add({ body: "First" });
+
     expect(topic.open()).toEqual(["chat:conv-1"]);
+
     await view().add({ body: "Second" });
+
     expect(topic.open()).toEqual(["chat:conv-1"]);
+
     unmount();
   });
 
@@ -208,12 +236,14 @@ describe("createCommentsController", () => {
 
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(conversation).not.toHaveBeenCalled();
     expect((await view().resolve({ id: "c1" })).ok).toBe(true);
     expect((await view().pin({ id: "c1", pinned: false })).ok).toBe(true);
     expect(resolve).toHaveBeenCalledWith({ id: "c1", resolved: undefined });
     expect(pin).toHaveBeenCalledWith({ id: "c1", pinned: false });
     expect(topic.open()).toEqual([]);
+
     unmount();
   });
 
@@ -222,12 +252,14 @@ describe("createCommentsController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     await view().refresh();
+
     expect(await view().add({ body: "x" })).toMatchObject({
       ok: false,
       error: { kind: "invalid_input" },
     });
     expect(list).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
+
     unmount();
   });
 
@@ -240,7 +272,9 @@ describe("createCommentsController", () => {
     await view().add({ body: "New" });
     slow.release();
     await flush();
+
     expect(view().comments?.map((each) => each.id)).toEqual(["c2"]);
+
     unmount();
   });
 });

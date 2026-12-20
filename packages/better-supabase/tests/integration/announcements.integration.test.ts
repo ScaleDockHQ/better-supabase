@@ -30,6 +30,7 @@ describe.skipIf(!live)("announcements", () => {
       });
 
       await s.as(admin);
+
       expect(
         await announcements
           .publish({ title: "No" })
@@ -108,16 +109,21 @@ describe.skipIf(!live)("announcements", () => {
           .toSorted();
 
       await s.as(admin);
+
       expect(await titles(tenant)).toEqual(["Admins", "Everyone", "Ours"]);
       expect(await titles(other)).toEqual(["Everyone"]);
       expect(await titles()).toEqual(["Everyone"]);
+
       await s.as(member);
+
       expect(await titles(tenant)).toEqual(["Everyone", "Ours"]);
 
       expect(await announcements.dismiss(everyone.id).orThrow()).toBe(true);
       expect(await announcements.dismiss(everyone.id).orThrow()).toBe(false);
       expect(await titles(tenant)).toEqual(["Ours"]);
+
       await s.as(admin);
+
       expect(
         await announcements
           .dismiss(admins.id)
@@ -158,10 +164,13 @@ describe.skipIf(!live)("announcements", () => {
           })
           .then((r) => !r.ok && r.error.hint),
       ).toBe("ANNOUNCEMENT_NOT_FOUND");
+
       const all = await announcements.list().orThrow();
+
       expect(all.map((a) => a.id)).toContain(ended.id);
 
       const archived = await announcements.archive(ended.id).orThrow();
+
       expect(archived.archivedAt).toBeDefined();
       expect(
         (await announcements.list().orThrow()).map((a) => a.id),
@@ -181,13 +190,16 @@ describe.skipIf(!live)("announcements", () => {
       expect(await announcements.purge(ended.id).orThrow()).toBe(false);
 
       await s.as(member);
+
       expect(
         await announcements.list().then((r) => !r.ok && r.error.hint),
       ).toBe("ANNOUNCEMENT_FORBIDDEN");
       expect(await titles(tenant)).toEqual(
         ["Admins and members", "Ours"].toSorted(),
       );
+
       await s.as("anon");
+
       expect(
         await announcements.dismiss(ours.id).then((r) => !r.ok && r.error.hint),
       ).toBe("ANNOUNCEMENT_FORBIDDEN");

@@ -49,6 +49,7 @@ describe("leave module", () => {
 
   it("keeps a ledger account per member, type and year", () => {
     const sql = sqlOf(BASE);
+
     expect(sql).toContain(
       `'leave:' || leave_post.type_id::text || ':' || leave_post.user_id::text || ':' || leave_post.period::text`,
     );
@@ -87,6 +88,7 @@ describe("leave module", () => {
 
   it("lets approvals book the leave on the final approval", () => {
     const approvals = sqlOf(BASE, {}, "approvals");
+
     expect(approvals).toContain(`"better_supabase"."leave_approval_decided"(`);
     expect(approvals).toContain("'leave_request'");
     expect(sqlOf(["approvals"], {}, "approvals")).not.toContain(
@@ -96,6 +98,7 @@ describe("leave module", () => {
 
   it("carries a year's balance up to carryoverMax and expires the rest", () => {
     const sql = sqlOf(BASE);
+
     expect(sql).toContain(
       `'carryover', -v_row.carry, close_leave_year.period,`,
     );
@@ -112,8 +115,11 @@ describe("leave module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { leave: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     const [contract] = customContracts(["leave"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "request_leave",
       "leave_working_days",
@@ -129,7 +135,9 @@ describe("leave module", () => {
 
   it("keys requests to employees with employees", () => {
     expect(sqlOf(BASE)).not.toContain("add column if not exists employee_id");
+
     const sql = sqlOf(["approvals", "employees", "leave"]);
+
     expect(sql).toContain(
       'alter table "better_supabase"."leave_requests" add column employee_id uuid',
     );

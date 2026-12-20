@@ -58,6 +58,7 @@ describe.skipIf(!live)("templates module", () => {
 
       expect(await service.sync([starter]).orThrow()).toBe(1);
       expect(await service.sync([starter]).orThrow()).toBe(0);
+
       await createWorkflowEditor({
         transport: sqlTransport(s.sql),
         steps: [{ name: "email.send", title: "Send an email" }],
@@ -95,6 +96,7 @@ describe.skipIf(!live)("templates module", () => {
       });
 
       const [system] = await templates.list({ organizationId: null }).orThrow();
+
       expect(system).toMatchObject({
         scope: "system",
         key: "launch",
@@ -121,12 +123,15 @@ describe.skipIf(!live)("templates module", () => {
       });
 
       await s.service();
+
       expect(
         await service
           .sync([{ ...starter, body: { tasks: ["Kickoff", "Retro"] } }])
           .orThrow(),
       ).toBe(1);
+
       await s.asRole(owner);
+
       expect((await templates.get(fork.id).orThrow())?.behind).toBe(true);
 
       const draft = await templates.versions
@@ -164,12 +169,15 @@ describe.skipIf(!live)("templates module", () => {
         .orThrow();
 
       expect(version.inputSchema).toMatchObject({ required: ["owner"] });
+
       await builder.versions.publish({ version: version.id }).orThrow();
+
       expect(
         await templates.workflows
           .attach({ template: fork.id, definition: definition.id })
           .then(hint),
       ).toBe("TEMPLATE_WORKFLOW_INPUT_INVALID");
+
       await templates.workflows
         .attach({
           template: fork.id,
@@ -179,6 +187,7 @@ describe.skipIf(!live)("templates module", () => {
         .orThrow();
 
       await s.asRole(outsider);
+
       expect(
         await templates
           .apply({ template: fork.id, options: { into: tenant } })
@@ -186,6 +195,7 @@ describe.skipIf(!live)("templates module", () => {
       ).toBe("TEMPLATE_FORBIDDEN");
 
       await s.asRole(member);
+
       expect(
         await templates
           .upsert({
@@ -234,6 +244,7 @@ describe.skipIf(!live)("templates module", () => {
       ).toMatchObject([{ id: applied.application.id, appliedBy: member.id }]);
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           "select type from better_supabase.outbox_events where type like '%template.%' order by position",

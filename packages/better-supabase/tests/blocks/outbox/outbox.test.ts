@@ -126,7 +126,9 @@ describe("createOutbox", () => {
         tracestate: null,
       },
     });
+
     const seen: string[] = [];
+
     expect(
       await outbox.consume({
         consumer: "search",
@@ -156,6 +158,7 @@ describe("createOutbox", () => {
     });
 
     const outbox = createOutbox({ transport: sqlTransport(sql), ...OPTIONS });
+
     expect(
       await outbox.register({
         consumer: "billing",
@@ -164,7 +167,9 @@ describe("createOutbox", () => {
       }),
     ).toMatchObject({ ok: true, data: 0 });
     expect(calls[0]!.args).toEqual(["billing", ["invoice.*"], true]);
+
     const purged = await outbox.purge({ olderThan: "7 days" });
+
     expect(purged.ok).toBe(false);
     expect(purged.error).toMatchObject({ hint: "OUTBOX_UNKNOWN_CONSUMER" });
     expect((await outbox.purge({ batch: 500 })).data).toBe(3);
@@ -376,6 +381,7 @@ describe("createOutbox", () => {
 
     const outbox = createOutbox({ transport: sqlTransport(sql), ...OPTIONS });
     const letters = await outbox.deadLetters({ consumer: "crm" });
+
     expect(letters.data).toHaveLength(1);
     expect(letters.data?.[0]).toMatchObject({
       consumer: "crm",
@@ -480,6 +486,7 @@ describe("createOutbox", () => {
     };
 
     const event = outboxCloudEvent({ ...base, payload: { n: 1 } }, OPTIONS);
+
     expect(event.data).toEqual({ n: 1 });
     expect(event).not.toHaveProperty("actorid");
   });
@@ -601,6 +608,7 @@ describe("relayRoute", () => {
 
   it("needs a secret", () => {
     const { sql } = fakeSql({});
+
     expect(() =>
       createOutbox({ transport: sqlTransport(sql), ...OPTIONS }).relayRoute({
         secret: undefined,
@@ -651,6 +659,7 @@ describe("relayRoute", () => {
 
     const response = await route(request("POST"));
     const body = await response.json();
+
     expect(body).toMatchObject({
       consumers: {
         good: { delivered: 1 },
@@ -686,6 +695,7 @@ describe("createOutbox subscribers", () => {
     });
 
     const seen: number[] = [];
+
     expect(
       await outbox.consume({
         consumer: "search",

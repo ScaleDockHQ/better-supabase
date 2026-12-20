@@ -82,8 +82,11 @@ describe("better-supabase/hono after @supabase/server's withSupabase through toH
     });
 
     const reused = await call(combined, token);
+
     expect(reused.status).toBe(200);
+
     const body = await reused.json();
+
     expect(body).toEqual(await (await call(own, token)).json());
     expect(body).toMatchObject({
       auth: { sub: USER },
