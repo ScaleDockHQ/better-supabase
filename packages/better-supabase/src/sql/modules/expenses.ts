@@ -31,6 +31,7 @@ import {
   expensePolicy,
   expensesFunctions,
 } from "./expenses-functions.ts";
+import { withSessionCheck } from "./expenses-session.ts";
 import { standaloneContract } from "./expenses-standalone-contract.ts";
 import {
   EXPENSE_SUBJECT,
@@ -374,11 +375,14 @@ function build(ctx: BlockSqlContext): string {
     }
   }
 
-  return `${schemaPreamble(ctx)}
+  return withSessionCheck(
+    ctx,
+    `${schemaPreamble(ctx)}
 -- Expenses: reports of lines in categories, spend policies checked on
 -- submit, approval through the approvals block, and the approved total and
 -- its reimbursement posted on the ledger.
-${tables(ctx)}${expensesFunctions(ctx)}${accountingSourcesSql(ctx, expenseAccountingSources(ctx))}`;
+${tables(ctx)}${expensesFunctions(ctx)}${accountingSourcesSql(ctx, expenseAccountingSources(ctx))}`,
+  );
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -542,7 +546,14 @@ export const EXPENSES: BlockSqlDefinition = {
       ? REQUIRES.filter((name) => name !== "approvals")
       : [...REQUIRES];
   },
-  integrates: ["outbox", "audit", "attachments", "employees", "accounting"],
+  integrates: [
+    "outbox",
+    "audit",
+    "attachments",
+    "employees",
+    "accounting",
+    "sessions",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

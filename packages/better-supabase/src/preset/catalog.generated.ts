@@ -6610,6 +6610,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "attachments",
         "employees",
         "accounting",
+        "sessions",
         "approvals"
       ],
       "manifest": "expenses",
